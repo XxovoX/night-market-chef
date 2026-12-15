@@ -137,6 +137,7 @@ class Thing {
   fire = 0
   slow = 0
   fragile = 0
+  flash = 0
   next = 0
   dash = 0
   hits = new Set<Thing>()
@@ -157,7 +158,7 @@ class Pool {
     p.x = x
     p.y = y
     p.life = life
-    p.hp = p.r = p.age = p.angle = p.wait = p.fire = p.slow = p.fragile = p.next = p.dash = p.power = 0
+    p.hp = p.r = p.age = p.angle = p.wait = p.fire = p.slow = p.fragile = p.flash = p.next = p.dash = p.power = 0
     p.hits.clear()
     p.label = ''
     this.items.push(p)
@@ -222,6 +223,8 @@ export function buy(s: Save, i: number) {
   return true
 }
 
+export type EffectKind = 'hit' | 'crit' | 'fed' | 'fever' | 'boom' | 'hurt' | 'evo'
+
 export class Game {
   player = { x: 0, y: 0 }
   height = 1334
@@ -261,7 +264,12 @@ export class Game {
   boss?: Thing
   hurt = 0
 
-  constructor(public save: Save, public sound = (id: number) => {}, public persist = () => {}) {
+  constructor(
+    public save: Save,
+    public sound = (id: number) => {},
+    public persist = () => {},
+    public onEffect = (_kind: EffectKind, _x: number, _y: number) => {}
+  ) {
     this.max = this.hp = 100 + 15 * save.mods[3]
   }
 
@@ -337,6 +345,7 @@ export class Game {
       this.weapons[idx] = 6
       this.save.book[idx] = true
       this.persist()
+      this.onEffect('evo', this.player.x, this.player.y)
       this.say('招牌套餐：' + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.hp = Math.min(this.max, this.hp + 35)
     else if (i === WEAPON_COUNT * 3 + 1) this.coins += 50
@@ -350,6 +359,7 @@ export class Game {
     this.fever = 8
     this.bursts++
     this.sound(3)
+    this.onEffect('fever', this.player.x, this.player.y)
     this.say('满街飘香！')
   }
 
@@ -437,7 +447,9 @@ export class Game {
       (1 + 0.05 * this.save.mods[0])
     this.output[i] += Math.min(e.hp, dmg)
     e.hp -= dmg
+    e.flash = 0.09
     this.sound(0)
+    this.onEffect(crit ? 'crit' : 'hit', e.x, e.y)
     if (match) this.popup(e, '对味！')
     if (e.hp > 0) {
       if (e.kind === 3 && spicy && rand(1) < 0.35) {
@@ -449,6 +461,7 @@ export class Game {
     }
     e.life = 0
     this.sound(1)
+    this.onEffect('fed', e.x, e.y)
     if (e.kind === 6) {
       this.gotCat = true
       this.cat = 20
@@ -697,6 +710,7 @@ export class Game {
           if (up && q.power === 5) {
             this.grid.around(q, 128, (b) => this.hit(b, 3, 80))
             this.loot.add(1, q.x, q.y).power = 5 * (this.fever > 0 ? 2 : 1)
+            this.onEffect('boom', q.x, q.y)
             this.popup(q, '爆香！')
           }
           const next = this.nearest(q, e)
@@ -739,6 +753,7 @@ export class Game {
       e.fire -= dt
       e.slow -= dt
       e.fragile -= dt
+      e.flash -= dt
       e.wait -= dt
       if (k === 7 && e.age >= e.next) {
         e.next += 8
@@ -779,6 +794,7 @@ export class Game {
     if (damage && this.hurt <= 0) {
       this.hp -= damage * 0.25
       this.hurt = 0.25
+      this.onEffect('hurt', p.x, p.y)
       if (this.hp <= 0) {
         this.hp = 0
         this.finish('爆单崩溃')

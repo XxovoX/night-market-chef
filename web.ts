@@ -17,6 +17,7 @@ import {
   restore,
   spices,
 } from './assets/scripts/game';
+import { DISH_ICONS, FxPool, MOD_ICONS, NightMarketBGM, SPICE_ICONS } from './assets/scripts/polish';
 
 const STORAGE_KEY = 'night_market_chef_save_v1';
 const VIEW_W = 750;
@@ -118,6 +119,7 @@ const CHOICE_META = (game: Game, id: number) => {
       '召唤自动寻敌的糖画小兽，对甜党拍客双倍暴击',
     ][id];
     return {
+      icon: DISH_ICONS[id],
       tag: lv === 0 ? `新主菜 (${game.equippedWeapons}/${MAX_SLOTS})` : `主菜 Lv.${lv} → Lv.${lv + 1}`,
       title: dishes[id],
       desc,
@@ -129,6 +131,7 @@ const CHOICE_META = (game: Game, id: number) => {
     const idx = id - WEAPON_COUNT;
     const lv = game.passives[idx];
     return {
+      icon: SPICE_ICONS[idx],
       tag: lv === 0 ? `新调料 (${game.equippedPassives}/${MAX_SLOTS})` : `调料 Lv.${lv} → Lv.${lv + 1}`,
       title: spices[idx],
       desc: `${effects[idx]} · 搭档「${dishes[idx]}」`,
@@ -139,7 +142,8 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT * 3) {
     const idx = id - WEAPON_COUNT * 2;
     return {
-      tag: '招牌套餐进化',
+      icon: DISH_ICONS[idx],
+      tag: '★ 招牌套餐进化',
       title: packageNames[idx],
       desc: packageEffects[idx],
       accent: '#f5a623',
@@ -147,12 +151,12 @@ const CHOICE_META = (game: Game, id: number) => {
     };
   }
   if (id === WEAPON_COUNT * 3) {
-    return { tag: '紧急补给', title: '冰镇酸梅汤', desc: '立刻恢复 35 点摊主耐心值', accent: '#3aa0ff', evo: false };
+    return { icon: '🧋', tag: '紧急补给', title: '冰镇酸梅汤', desc: '立刻恢复 35 点摊主耐心值', accent: '#3aa0ff', evo: false };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { tag: '夜市红包', title: '回头客打赏', desc: '立刻获得 50 枚夜市金币', accent: '#f5b82e', evo: false };
+    return { icon: '🧧', tag: '夜市红包', title: '回头客打赏', desc: '立刻获得 50 枚夜市金币', accent: '#f5b82e', evo: false };
   }
-  return { tag: '锅气拉满', title: '猛火颠勺', desc: '立刻触发 8 秒「满街飘香」爆单时刻', accent: '#ff5252', evo: false };
+  return { icon: '🔥', tag: '锅气拉满', title: '猛火颠勺', desc: '立刻触发 8 秒「满街飘香」爆单时刻', accent: '#ff5252', evo: false };
 };
 
 const STYLES = `
@@ -203,23 +207,30 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .modal-title{margin:0;font-size:20px;font-weight:900;color:#fff3d6}
 .choice-list{display:flex;flex-direction:column;gap:10px}
-.choice-card{width:100%;text-align:left;background:var(--panel-light);border:2px solid rgba(255,255,255,.14);border-radius:16px;padding:13px 14px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;gap:5px}
-.choice-card:hover{border-color:var(--gold)}
-.choice-card.evo{background:linear-gradient(135deg,#47280a,#2d1822);border-color:var(--gold);box-shadow:0 0 18px rgba(255,214,90,.28)}
+.choice-card{width:100%;text-align:left;background:var(--panel-light);border:2px solid rgba(255,255,255,.14);border-radius:16px;padding:12px 14px;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:12px;transition:transform .1s,border-color .15s}
+.choice-card:hover{border-color:var(--gold);transform:translateY(-1px)}
+.choice-card:active{transform:scale(.98)}
+.choice-card.evo{background:linear-gradient(135deg,#4d2a08,#2d1624);border-color:var(--gold);box-shadow:0 0 22px rgba(255,214,90,.34)}
+.choice-ico{width:46px;height:46px;border-radius:14px;background:rgba(12,8,18,.55);border:1.5px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
+.choice-body{display:flex;flex-direction:column;gap:3px;min-width:0}
 .choice-tag{font-size:11px;font-weight:900;letter-spacing:.03em}
-.choice-name{font-size:17px;font-weight:900}
-.choice-desc{font-size:12.5px;color:var(--muted);line-height:1.45}
+.choice-name{font-size:16.5px;font-weight:900}
+.choice-desc{font-size:12px;color:var(--muted);line-height:1.45}
 .shop-item,.book-item{background:var(--panel-light);border:1.5px solid var(--line);border-radius:14px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .book-item{flex-direction:column;align-items:flex-start}
 .book-item.locked{opacity:.58}
 .buy-btn{border:none;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:900;cursor:pointer;background:linear-gradient(180deg,#ffd45a,#f59e0b);color:#261202;white-space:nowrap}
 .buy-btn:disabled{background:#473d52;color:#9b8fa8;cursor:not-allowed}
-.receipt{width:100%;max-width:360px;background:#faf5e8;color:#221c18;border-radius:6px;padding:20px 18px;box-shadow:0 16px 40px rgba(0,0,0,.55);font-family:"SF Mono","Menlo","PingFang SC",monospace;position:relative}
+.receipt{width:100%;max-width:360px;background:#faf5e8;color:#221c18;border-radius:2px;padding:24px 18px 20px;box-shadow:0 18px 46px rgba(0,0,0,.62);font-family:"SF Mono","Menlo","PingFang SC",monospace;position:relative}
+.receipt::before,.receipt::after{content:"";position:absolute;left:0;right:0;height:8px;background-size:16px 8px}
+.receipt::before{top:-8px;background-image:linear-gradient(135deg,transparent 50%,#faf5e8 50%),linear-gradient(225deg,transparent 50%,#faf5e8 50%)}
+.receipt::after{bottom:-8px;background-image:linear-gradient(45deg,transparent 50%,#faf5e8 50%),linear-gradient(315deg,transparent 50%,#faf5e8 50%)}
 .receipt h2{margin:0;text-align:center;font-size:21px;letter-spacing:.08em}
 .receipt .sub{text-align:center;font-size:12px;color:#6e6258;margin:4px 0 10px}
 .receipt .sep{border-top:1.5px dashed #9d8f80;margin:10px 0}
 .receipt .r-row{display:flex;justify-content:space-between;font-size:13.5px;margin:6px 0;font-weight:700}
-.receipt .stamp{margin:10px auto;text-align:center;border:2px solid #c9372c;color:#c9372c;border-radius:8px;padding:6px 10px;font-weight:900;font-size:15px;transform:rotate(-2deg);background:rgba(201,55,44,.06)}
+.receipt .stamp{margin:10px auto;text-align:center;border:2.5px solid #c9372c;color:#c9372c;border-radius:8px;padding:6px 10px;font-weight:900;font-size:15px;transform:rotate(-2deg);background:rgba(201,55,44,.06)}
+.barcode{height:26px;margin:10px 14px 4px;background:repeating-linear-gradient(90deg,#221c18 0 2px,transparent 2px 5px,#221c18 5px 9px,transparent 9px 11px,#221c18 11px 12px,transparent 12px 15px);opacity:.78}
 .receipt-actions{width:100%;max-width:360px;display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .hint-foot{font-size:12px;color:var(--muted);opacity:.85}
 `;
@@ -315,6 +326,7 @@ export function mountWebGame() {
           <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
           <div class="sep"></div>
           <div class="stamp" id="rc-title">夜市新锐摊主</div>
+          <div class="barcode"></div>
           <div class="sub" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
         </div>
         <div class="receipt-actions">
@@ -354,6 +366,8 @@ export function mountWebGame() {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const ctx = canvas.getContext('2d')!;
   const sound = new SoundBox();
+  const fx = new FxPool();
+  const bgm = new NightMarketBGM();
 
   let save = loadSave();
   let game: Game | null = null;
@@ -361,6 +375,7 @@ export function mountWebGame() {
   let viewH = 1334;
   let lastChoicesKey = '';
   let receiptShown = false;
+  let steamAccum = 0;
 
   const keys = new Set<string>();
   const joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0 };
@@ -400,7 +415,7 @@ export function mountWebGame() {
       row.className = 'shop-item';
       row.innerHTML = `
         <div>
-          <div style="font-weight:900;font-size:15px">${mods[i]} <span style="color:#ffd65a">Lv.${lv}/5</span></div>
+          <div style="font-weight:900;font-size:15px">${MOD_ICONS[i]} ${mods[i]} <span style="color:#ffd65a">Lv.${lv}/5</span></div>
           <div style="font-size:12px;color:#c9b8cf;margin-top:3px">每级 ${benefits[i]}</div>
         </div>
         <button class="buy-btn" type="button" ${maxed || save.coins < cost ? 'disabled' : ''}>${maxed ? '已满级' : `${cost} 金币`}</button>
@@ -429,7 +444,7 @@ export function mountWebGame() {
       item.className = `book-item${has ? '' : ' locked'}`;
       item.innerHTML = `
         <div style="display:flex;width:100%;justify-content:space-between;align-items:center">
-          <strong style="font-size:15px;color:${has ? '#ffd65a' : '#d0c4da'}">${has ? packageNames[i] : '？？？未解锁招牌套餐'}</strong>
+          <strong style="font-size:15px;color:${has ? '#ffd65a' : '#d0c4da'}">${has ? `${DISH_ICONS[i]} ${packageNames[i]}` : '🔒 ？？？未解锁招牌套餐'}</strong>
           <span style="font-size:11px;color:#c9b8cf">${has ? '已点亮' : `${dishes[i]} Lv.5 + ${spices[i]}`}</span>
         </div>
         <div style="font-size:12.5px;color:#d6c7de;line-height:1.5;margin-top:4px">${has ? `${lore[i]} ${packageLore[i]}` : '在局内合成对应招牌套餐后，即可点亮该地方风物图鉴。'}</div>
@@ -444,7 +459,8 @@ export function mountWebGame() {
     game = new Game(
       save,
       (id) => sound.play(id),
-      () => persistSave(save)
+      () => persistSave(save),
+      (kind, x, y) => fx.trigger(kind, x, y)
     );
     game.height = viewH;
     paused = false;
@@ -671,12 +687,12 @@ export function mountWebGame() {
       const lv = game.weapons[i];
       if (!lv) continue;
       const isEvo = lv === 6;
-      slotsHtml += `<div class="slot${isEvo ? ' evo' : ''}">${isEvo ? packageNames[i] : `${dishes[i]} Lv.${lv}`}</div>`;
+      slotsHtml += `<div class="slot${isEvo ? ' evo' : ''}">${DISH_ICONS[i]} ${isEvo ? packageNames[i] : `${dishes[i]} Lv.${lv}`}</div>`;
     }
     for (let i = 0; i < WEAPON_COUNT; i++) {
       const lv = game.passives[i];
       if (!lv) continue;
-      slotsHtml += `<div class="slot">${spices[i]} Lv.${lv}</div>`;
+      slotsHtml += `<div class="slot">${SPICE_ICONS[i]} ${spices[i]} Lv.${lv}</div>`;
     }
     slots.innerHTML = slotsHtml;
 
@@ -702,9 +718,12 @@ export function mountWebGame() {
           card.type = 'button';
           card.className = `choice-card${m.evo ? ' evo' : ''}`;
           card.innerHTML = `
-            <div class="choice-tag" style="color:${m.accent}">[${idx + 1}] ${m.tag}</div>
-            <div class="choice-name">${m.title}</div>
-            <div class="choice-desc">${m.desc}</div>
+            <div class="choice-ico">${m.icon}</div>
+            <div class="choice-body">
+              <div class="choice-tag" style="color:${m.accent}">[${idx + 1}] ${m.tag}</div>
+              <div class="choice-name">${m.title}</div>
+              <div class="choice-desc">${m.desc}</div>
+            </div>
           `;
           card.onclick = () => {
             game?.choose(cid);
@@ -779,10 +798,16 @@ export function mountWebGame() {
       }
     }
 
-    if (!game) return;
+    if (!game) {
+      // 首页背景也挂一串轻轻摇曳的夜市灯笼
+      drawLanterns(now);
+      return;
+    }
 
+    const sx = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
+    const sy = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
     ctx.save();
-    ctx.translate(cx - camX, cy - camY);
+    ctx.translate(cx - camX + sx, cy - camY + sy);
 
     // 1. 热辣蒸汽井盖
     for (const v of game.vents) {
@@ -922,8 +947,8 @@ export function mountWebGame() {
       ctx.ellipse(0, e.r * 0.78, e.r * 0.85, e.r * 0.35, 0, 0, TAU);
       ctx.fill();
 
-      // 身体
-      ctx.fillStyle = e.fire > 0 ? '#ff3b30' : e.slow > 0 ? '#60a5fa' : palette[e.kind];
+      // 身体（受击闪白 + 喷火通红 + 减速冰蓝）
+      ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.fire > 0 ? '#ff3b30' : e.slow > 0 ? '#60a5fa' : palette[e.kind];
       ctx.strokeStyle = e.kind === 5 || e.kind === 7 ? '#ffd65a' : '#1b111d';
       ctx.lineWidth = e.kind === 5 || e.kind === 7 ? 4 : 3;
       drawRoundedRect(-e.r * 0.85, -e.r * 0.9, e.r * 1.7, e.r * 1.8, e.r * 0.55);
@@ -1231,6 +1256,9 @@ export function mountWebGame() {
       ctx.restore();
     }
 
+    // 8.5 打击火花、满足爱心与锅气烟雾粒子
+    fx.draw(ctx);
+
     // 9. 飘字
     ctx.textAlign = 'center';
     for (const t of game.texts.items) {
@@ -1247,11 +1275,13 @@ export function mountWebGame() {
 
     ctx.restore();
 
-    // 10. Fever 屏幕边缘暖橙热气光晕
+    // 10. 夜市头顶灯笼串与 Fever 暖橙热气光晕
+    drawLanterns(now);
     if (game.fever > 0) {
+      const pulse = 0.28 + Math.sin(now * 0.012) * 0.08;
       const edge = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.55, cx, cy, Math.max(cx, cy) * 1.1);
       edge.addColorStop(0, 'rgba(255, 136, 40, 0)');
-      edge.addColorStop(1, 'rgba(255, 118, 36, 0.34)');
+      edge.addColorStop(1, `rgba(255, 118, 36, ${pulse.toFixed(2)})`);
       ctx.fillStyle = edge;
       ctx.fillRect(0, 0, VIEW_W, viewH);
     }
@@ -1274,6 +1304,37 @@ export function mountWebGame() {
     }
   }
 
+  function drawLanterns(now: number) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 214, 140, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 26);
+    ctx.quadraticCurveTo(VIEW_W / 2, 62, VIEW_W, 26);
+    ctx.stroke();
+    for (let i = 1; i <= 5; i++) {
+      const t = i / 6;
+      const lx = VIEW_W * t;
+      const ly = 26 + 4 * t * (1 - t) * 36;
+      const sway = Math.sin(now * 0.0025 + i * 1.1) * 4;
+      const g = ctx.createRadialGradient(lx + sway, ly + 16, 2, lx + sway, ly + 16, 36);
+      g.addColorStop(0, 'rgba(255, 140, 66, 0.32)');
+      g.addColorStop(1, 'rgba(255, 140, 66, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(lx + sway, ly + 16, 36, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#e63946';
+      ctx.strokeStyle = '#ffd65a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(lx + sway, ly + 14, 11, 14, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   let last = performance.now();
   let hudAccum = 0;
 
@@ -1281,7 +1342,8 @@ export function mountWebGame() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
-    if (game && !paused && !game.result && !game.choices.length) {
+    const playing = !!(game && !paused && !game.result && !game.choices.length);
+    if (playing && game) {
       let ix = joy.active ? joy.dx : 0;
       let iy = joy.active ? joy.dy : 0;
       if (keys.has('w') || keys.has('arrowup')) iy -= 1;
@@ -1289,7 +1351,17 @@ export function mountWebGame() {
       if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
       if (keys.has('d') || keys.has('arrowright')) ix += 1;
       game.tick(dt, ix, iy);
+      steamAccum += dt;
+      if (steamAccum >= 0.14) {
+        steamAccum = 0;
+        fx.emitSteam(game.player.x, game.player.y);
+        for (const e of game.guests.items) {
+          if (e.fire > 0) fx.emitFlame(e.x, e.y);
+        }
+      }
     }
+    fx.update(dt);
+    bgm.tick(dt, sound.ctx, playing, sound.muted, !!(game && game.fever > 0));
 
     drawScene(now);
     hudAccum += dt;
