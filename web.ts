@@ -5,7 +5,6 @@ import {
   Game,
   HEX_AUGMENTS,
   MAX_MOD_LEVEL,
-  MAX_SLOTS,
   MAX_WEAPON_LV,
   MILESTONES,
   SYNERGY_INFO,
@@ -13,7 +12,6 @@ import {
   SynergyId,
   TAU,
   WEAPON_COUNT,
-  benefits,
   buy,
   claimMilestone,
   dishes,
@@ -23,7 +21,6 @@ import {
   mods,
   names,
   packageEffects,
-  packageLore,
   packageNames,
   restore,
   spices,
@@ -387,7 +384,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .btn-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .menu-sub-row{margin-top:4px}
 .btn-badge{position:relative}
-.dot-new{position:absolute;top:-7px;right:8px;background:#ff4d4f;color:#fff;font-size:10px;font-weight:900;padding:1px 7px;border-radius:999px;border:1.5px solid #fff3db;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.dot-new{background:#ff4d4f;color:#fff;font-size:10.5px;font-weight:900;padding:1.5px 7px;border-radius:999px;border:1px solid rgba(255,243,219,.75);box-shadow:0 2px 6px rgba(255,77,79,.35);line-height:1.3;flex-shrink:0}
 .btn-sub-pill{font-size:11px;font-weight:900;padding:1px 7px;border-radius:999px;background:rgba(255,214,90,.18);color:#ffe49c;border:1px solid rgba(255,214,90,.35)}
 
 /* 通用弹窗（固定头尾 + 暗色自定义滚动条，永不把关闭按钮挤出视口） */
@@ -542,71 +539,88 @@ export function mountWebGame() {
   app.innerHTML = `
     <div id="stage">
       <canvas id="game-canvas"></canvas>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
       <div id="hud" class="hud hidden">
-        <div class="hud-top">
-          <div class="hud-row">
-            <div class="pill" id="hud-clock">19:00 · 06:00</div>
-            <div class="pill" id="hud-stats">喂饱 0 · 金币 0</div>
-            <div style="display:flex;gap:6px">
-              <button class="icon-btn" id="btn-mute" type="button" style="display:inline-flex;align-items:center;justify-content:center">${ico(UI_ICONS.soundOn, 'ico')}</button>
-              <button class="icon-btn" id="btn-pause" type="button">暂停</button>
-            </div>
+        <div>
+          <div class="xp-strip">
+            <div class="xp-fill" id="bar-xp" style="width:0%"></div>
           </div>
-          <div class="bars">
-            <div class="bar-wrap">
-              <div class="bar-fill" id="bar-hp" style="width:100%;background:linear-gradient(90deg,#ff5e57,#ff9f43)"></div>
-              <div class="bar-text" id="txt-hp">耐心 100 / 100</div>
+          <div class="hud-top">
+            <div class="hud-row">
+              <div class="hud-left-group">
+                <span class="lv-chip" id="txt-lv">Lv.1</span>
+                <div class="pill" id="hud-clock">19:00 · 05:00</div>
+              </div>
+              <div class="pill" id="hud-stats">喂饱 0 · 0</div>
+              <div class="hud-actions">
+                <button class="icon-btn" id="btn-mute" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
+                <button class="icon-btn" id="btn-pause" type="button" aria-label="暂停游戏" title="暂停游戏">暂停</button>
+              </div>
             </div>
-            <div class="bar-wrap">
-              <div class="bar-fill" id="bar-xp" style="width:0%;background:linear-gradient(90deg,#38bdf8,#6366f1)"></div>
-              <div class="bar-text" id="txt-xp">Lv.1 · 0 / 30</div>
-            </div>
-            <div class="bar-wrap">
-              <div class="bar-fill" id="bar-heat" style="width:0%;background:linear-gradient(90deg,#f59e0b,#ef4444)"></div>
-              <div class="bar-text" id="txt-heat">锅气 0%</div>
+            <div class="mini-bars">
+              <div class="bar-wrap">
+                <div class="bar-fill" id="bar-hp" style="width:100%;background:linear-gradient(90deg,#ff5e57,#ff9f43)"></div>
+                <div class="bar-text" id="txt-hp">耐心 100/100</div>
+              </div>
+              <div class="bar-wrap">
+                <div class="bar-fill" id="bar-heat" style="width:0%;background:linear-gradient(90deg,#f59e0b,#ef4444)"></div>
+                <div class="bar-text" id="txt-heat">锅气 0%</div>
+              </div>
             </div>
             <div class="bar-wrap boss-bar hidden" id="boss-wrap">
               <div class="bar-fill" id="bar-boss" style="width:100%;background:linear-gradient(90deg,#ef4444,#f97316)"></div>
               <div class="bar-text" id="txt-boss">500万粉毒舌探店博主</div>
             </div>
-          </div>
-          <div class="slots" id="hud-slots"></div>
-          <div class="synergy-bar" id="hud-synergy"></div>
-          <div class="combo-badge hidden" id="hud-combo">10 连喂！</div>
-          <div class="notice hidden" id="hud-notice"></div>
-          <div class="danmaku-bar hidden" id="boss-danmaku"></div>
-          <div class="rival-banner hidden" id="rival-banner">
-            <img src="./sprites/guest_boss.png" alt="" />
-            <div>
-              <div class="rival-name">500万粉毒舌探店博主</div>
-              <div class="rival-text" id="rival-text"></div>
+            <div class="hud-meta-row">
+              <div class="equip-strip" id="hud-slots"></div>
+              <div class="hud-right-stack">
+                <div class="synergy-bar" id="hud-synergy"></div>
+                <div class="combo-badge hidden" id="hud-combo">10 连喂！</div>
+              </div>
+            </div>
+            <div class="notice hidden" id="hud-notice"></div>
+            <div class="rival-banner hidden" id="rival-banner">
+              <img src="./sprites/guest_boss.png" alt="" />
+              <div class="rival-text"><span class="rival-name">毒舌博主</span><span id="rival-text"></span></div>
             </div>
           </div>
+          <div class="danmaku-bar hidden" id="boss-danmaku"></div>
         </div>
-        <button class="dash-btn" id="btn-dash" type="button"><span>颠勺</span><span class="dash-sub" id="dash-sub">空格</span></button>
-        <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动摇杆移动 · 空格/右下角按钮「颠勺滑步」</div>
+        <button class="dash-btn" id="btn-dash" type="button" aria-label="颠勺滑步">
+          <svg class="dash-ring" viewBox="0 0 84 84" aria-hidden="true">
+            <circle class="dash-ring-bg" cx="42" cy="42" r="39"></circle>
+            <circle class="dash-ring-fg" id="dash-ring-fg" cx="42" cy="42" r="39" stroke-dasharray="245.04" stroke-dashoffset="0"></circle>
+          </svg>
+          <span>颠勺</span>
+          <span class="dash-sub" id="dash-sub">就绪</span>
+        </button>
+        <div class="hint-foot" id="hud-hint">滑动屏幕走位 · 点右下角按钮颠勺滑步</div>
       </div>
 
       <div id="menu-overlay" class="overlay menu-overlay">
         <div class="menu-top">
           <div class="menu-bar">
-            <div class="menu-pill" id="menu-coins">${ico(UI_ICONS.coin)} 金币 0</div>
-            <div class="menu-pill" id="menu-book-pill">${ico(UI_ICONS.book)} 图鉴 0/8</div>
+            <button class="menu-pill clickable" id="menu-coins" type="button" title="点击去改造小吃车">${ico(UI_ICONS.coin)} 金币 0</button>
+            <button class="icon-btn" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
           </div>
           <div class="brand-plaque">
             <h1 class="brand-title">夜市颠勺王</h1>
-            <p class="brand-sub">2.0 爆单版 · 今晚 19:00</p>
+            <p class="brand-sub">今晚 19:00 开市</p>
           </div>
           <div class="goal-strip" id="menu-goal">今晚悬念：500万粉毒舌博主放话砸场，喂服他！</div>
         </div>
         <div class="menu-dock">
           <div class="diff-bar" id="diff-bar"></div>
           <div class="starter-bar" id="starter-bar"></div>
-          <div class="starter-trait" id="starter-trait"></div>
+          <div class="starter-info" id="starter-info">
+            <div class="starter-info-main" id="starter-desc"></div>
+            <div class="starter-info-trait" id="starter-trait"></div>
+          </div>
           <button class="btn btn-primary" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
-          <div class="btn-row">
+          <div class="btn-row menu-sub-row">
             <button class="btn btn-secondary btn-badge" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-md')} 小吃车改造<span class="dot-new hidden" id="shop-dot">可升级</span></button>
-            <button class="btn btn-secondary" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-md')} 夜市图鉴</button>
+            <button class="btn btn-secondary" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-md')} 夜市图鉴 <span class="btn-sub-pill" id="menu-book-count">0/8</span></button>
           </div>
         </div>
       </div>
@@ -614,48 +628,89 @@ export function mountWebGame() {
       <div id="level-overlay" class="overlay hidden" style="padding:14px">
         <div class="hex-wrap">
           <div class="hex-head">
-            <h2 class="hex-title" id="level-title">选择强化</h2>
-            <span class="pill" id="level-badge">Lv.2</span>
+            <div class="hex-title-row">
+              <h2 class="hex-title" id="level-title">选择强化</h2>
+              <span class="lv-chip" id="level-badge">Lv.2</span>
+            </div>
+            <div class="hex-loadout" id="level-loadout"></div>
           </div>
           <div class="choice-list" id="choice-list"></div>
-          <button class="reroll-btn" id="btn-reroll" type="button">免费刷新 (剩 2 次)</button>
+          <button class="reroll-btn hidden" id="btn-reroll" type="button">换一批 (剩 2 次)</button>
         </div>
       </div>
 
       <div id="pause-overlay" class="overlay hidden">
-        <div class="modal-box" style="text-align:center">
-          <h2 class="modal-title">摊位暂歇中</h2>
-          <button class="btn btn-primary" id="btn-resume" type="button">继续颠勺</button>
-          <button class="btn btn-secondary" id="btn-settle-pause" type="button">提前收摊结算</button>
-          <button class="btn btn-secondary" id="btn-restart-pause" type="button">重新出摊</button>
-          <button class="btn btn-secondary" id="btn-home-pause" type="button">返回首页</button>
+        <div class="modal-box">
+          <div class="modal-head">
+            <h2 class="modal-title">摊位暂歇中</h2>
+            <div class="modal-head-right">
+              <button class="icon-btn" id="btn-mute-pause" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
+              <button class="modal-close" id="btn-close-pause" type="button" aria-label="继续游戏">×</button>
+            </div>
+          </div>
+          <div class="modal-body" id="pause-body">
+            <div class="pause-summary">
+              <div class="pause-stat"><div class="pause-stat-v" id="ps-time">00:00</div><div class="pause-stat-k">已营业</div></div>
+              <div class="pause-stat"><div class="pause-stat-v" id="ps-fed">0 人</div><div class="pause-stat-k">已喂饱</div></div>
+              <div class="pause-stat"><div class="pause-stat-v" id="ps-coins">0 金</div><div class="pause-stat-k">本局收入</div></div>
+            </div>
+            <div class="pause-section-title">当前主菜与进化路线</div>
+            <div class="build-list" id="ps-weapons"></div>
+            <div class="pause-section-title hidden" id="ps-spices-title">已备调料</div>
+            <div class="pause-spice-row hidden" id="ps-spices"></div>
+            <div class="pause-section-title hidden" id="ps-syn-title">已激活菜系羁绊</div>
+            <div class="build-list hidden" id="ps-synergies"></div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-primary" id="btn-resume" type="button">继续颠勺</button>
+            <button class="btn btn-secondary" id="btn-settle-pause" type="button">提前收摊结算</button>
+            <div class="danger-confirm hidden" id="pause-confirm-box">
+              <div class="danger-confirm-txt" id="pause-confirm-txt">放弃本局将不结算本局金币，确定吗？</div>
+              <div class="btn-row">
+                <button class="btn btn-ghost" id="btn-pause-cancel" type="button">取消</button>
+                <button class="btn btn-danger-solid" id="btn-pause-confirm" type="button">确认放弃</button>
+              </div>
+            </div>
+            <div id="pause-danger-wrap" style="display:flex;flex-direction:column;gap:5px">
+              <div class="pause-danger-row">
+                <button class="btn btn-danger" id="btn-restart-pause" type="button">放弃并重开</button>
+                <button class="btn btn-danger" id="btn-home-pause" type="button">放弃回首页</button>
+              </div>
+              <div class="pause-danger-note" id="pause-danger-note">以上两项不结算本局收入</div>
+            </div>
+          </div>
         </div>
       </div>
 
       <div id="receipt-overlay" class="overlay hidden">
-        <div class="receipt" id="receipt-card">
-          <h2>夜市销冠小票<span class="grade-badge" id="rc-grade">S</span></h2>
-          <div class="sub" id="rc-sub">NO.01 · 今晚营业结算</div>
-          <div class="sep"></div>
-          <div class="r-row"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
-          <div class="r-row"><span>营业结果</span><span id="rc-result">-</span></div>
-          <div class="r-row"><span>营业时长</span><span id="rc-time">00:00</span></div>
-          <div class="r-row"><span>喂饱食客</span><span id="rc-fed">0 人</span></div>
-          <div class="r-row"><span>最高连喂</span><span id="rc-combo">0 连</span></div>
-          <div class="r-row"><span>完美颠勺</span><span id="rc-perfect">0 次</span></div>
-          <div class="r-row"><span>爆单时刻</span><span id="rc-fever">0 次</span></div>
-          <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
-          <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
-          <div class="sep"></div>
-          <div class="stamp" id="rc-title">夜市新锐摊主</div>
-          <div class="barcode"></div>
-          <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
-        </div>
-        <div class="receipt-actions">
-          <button class="btn btn-primary" id="btn-save-receipt" type="button">保存热敏小票晒单</button>
-          <div class="btn-row">
-            <button class="btn btn-secondary" id="btn-again" type="button">再来一摊</button>
-            <button class="btn btn-secondary" id="btn-home-receipt" type="button">返回首页</button>
+        <div class="receipt-shell">
+          <div class="receipt" id="receipt-card">
+            <h2><span id="rc-heading">夜市销冠小票</span><span class="grade-badge" id="rc-grade">S</span></h2>
+            <div class="sub" id="rc-sub">营业时刻 19:00 · 夜市单局结算</div>
+            <div class="r-bonuses hidden" id="rc-bonuses"></div>
+            <div class="sep"></div>
+            <div class="r-row"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
+            <div class="r-row"><span>营业结果</span><span id="rc-result">-</span></div>
+            <div class="r-row"><span>营业时长</span><span id="rc-time">00:00</span></div>
+            <div class="r-row"><span>喂饱食客</span><span id="rc-fed">0 人</span></div>
+            <div class="r-row"><span>最高连喂</span><span id="rc-combo">0 连</span></div>
+            <div class="r-row"><span>完美颠勺</span><span id="rc-perfect">0 次</span></div>
+            <div class="r-row"><span>爆单时刻</span><span id="rc-fever">0 次</span></div>
+            <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
+            <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
+            <div class="sep"></div>
+            <div class="r-loadout" id="rc-loadout"></div>
+            <div class="stamp" id="rc-title">夜市新锐摊主</div>
+            <div class="barcode"></div>
+            <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
+          </div>
+          <div class="receipt-actions">
+            <button class="btn btn-primary" id="btn-again" type="button">${ico(UI_ICONS.fire, 'ico-md')} 再来一摊</button>
+            <button class="btn btn-secondary btn-badge hidden" id="btn-upgrade-receipt" type="button">${ico(UI_ICONS.cart, 'ico-md')} 金币够了，去改造摊车<span class="dot-new">可升级</span></button>
+            <div class="btn-row">
+              <button class="btn btn-secondary" id="btn-save-receipt" type="button">保存小票</button>
+              <button class="btn btn-secondary" id="btn-home-receipt" type="button">返回首页</button>
+            </div>
           </div>
         </div>
       </div>
@@ -663,13 +718,29 @@ export function mountWebGame() {
       <div id="shop-overlay" class="overlay hidden">
         <div class="modal-box">
           <div class="modal-head">
-            <h2 class="modal-title">小吃车改造</h2>
-            <span class="pill" id="shop-coins">金币 0</span>
+            <div class="modal-head-left">
+              <h2 class="modal-title">小吃车改造</h2>
+            </div>
+            <div class="modal-head-right">
+              <span class="pill" id="shop-coins">${ico(UI_ICONS.coin, 'ico-sm')} 0</span>
+              <button class="modal-close" id="btn-close-shop-x" type="button" aria-label="关闭改造弹窗">×</button>
+            </div>
           </div>
-          <div id="shop-list" style="display:flex;flex-direction:column;gap:10px"></div>
-          <div class="btn-row">
-            <button class="btn btn-secondary" id="btn-close-shop" type="button">返回</button>
-            <button class="btn btn-secondary" id="btn-reset-save" type="button" style="max-width:110px;font-size:12px;opacity:.75">重置存档</button>
+          <div class="modal-body">
+            <div id="shop-list" style="display:flex;flex-direction:column;gap:9px"></div>
+            <div class="danger-zone">
+              <button class="danger-trigger" id="btn-reset-save" type="button">清空全部存档数据</button>
+              <div class="danger-confirm hidden" id="reset-confirm-box">
+                <div class="danger-confirm-txt">将清空全部金币、摊车改造与图鉴进度，此操作无法恢复</div>
+                <div class="btn-row">
+                  <button class="btn btn-ghost" id="btn-reset-cancel" type="button">取消</button>
+                  <button class="btn btn-danger-solid" id="btn-reset-confirm" type="button">确认清空</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" id="btn-close-shop" type="button">完成并返回</button>
           </div>
         </div>
       </div>
@@ -677,11 +748,21 @@ export function mountWebGame() {
       <div id="book-overlay" class="overlay hidden">
         <div class="modal-box">
           <div class="modal-head">
-            <h2 class="modal-title">中华夜市图鉴</h2>
-            <span class="pill" id="book-progress">0 / 8</span>
+            <div class="modal-head-left">
+              <h2 class="modal-title">中华夜市图鉴</h2>
+            </div>
+            <div class="modal-head-right">
+              <span class="pill" id="book-progress">0 / 8</span>
+              <button class="modal-close" id="btn-close-book-x" type="button" aria-label="关闭图鉴弹窗">×</button>
+            </div>
           </div>
-          <div id="book-list" style="display:flex;flex-direction:column;gap:10px"></div>
-          <button class="btn btn-secondary" id="btn-close-book" type="button">返回</button>
+          <div class="modal-body">
+            <div class="book-banner" id="book-banner">局内合成招牌套餐即可点亮图鉴，每道永久增伤 +2%</div>
+            <div id="book-list" style="display:flex;flex-direction:column;gap:9px"></div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" id="btn-close-book" type="button">返回</button>
+          </div>
         </div>
       </div>
     </div>
@@ -695,14 +776,29 @@ export function mountWebGame() {
   const bgm = new NightMarketBGM();
 
   let save = loadSave();
+  const prefs = loadPrefs();
+  sound.muted = prefs.muted;
+
   let game: Game | null = null;
   let paused = false;
   let viewH = 1334;
   let lastChoicesKey = '';
+  let lastSlotKey = '';
+  let choiceUnlockAt = 0;
   let receiptShown = false;
   let steamAccum = 0;
-  let starterIdx = 0;
-  let difficultyIdx = 0;
+  let starterIdx = prefs.starterIdx;
+  let difficultyIdx = prefs.difficultyIdx;
+  let runStartBookCount = 0;
+  let runStartCleared = false;
+  let movedInRun = false;
+  let dashedInRun = false;
+  let hintDismissed = false;
+  let pendingPauseDanger: 'restart' | 'home' | null = null;
+  let toastTimer = 0;
+
+  let inputMode: 'touch' | 'keyboard' =
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard';
 
   // 预加载手绘美术贴图（离线本地相对路径）
   const loadImg = (src: string) => {
@@ -750,6 +846,57 @@ export function mountWebGame() {
   const shopOverlay = $('shop-overlay');
   const bookOverlay = $('book-overlay');
 
+  function showToast(msg: string) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      el.classList.remove('show');
+    }, 2200);
+  }
+
+  function syncMuteButtons() {
+    const iconHtml = ico(sound.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn, 'ico');
+    const label = sound.muted ? '已静音，点击开启声音' : '声音已开，点击静音';
+    for (const id of ['btn-mute', 'btn-mute-menu', 'btn-mute-pause']) {
+      const btn = $(id);
+      btn.innerHTML = iconHtml;
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+    }
+  }
+
+  function toggleMute() {
+    sound.muted = !sound.muted;
+    prefs.muted = sound.muted;
+    persistPrefs(prefs);
+    syncMuteButtons();
+    showToast(sound.muted ? '已静音' : '已开启音效');
+  }
+
+  function setInputMode(mode: 'touch' | 'keyboard') {
+    if (inputMode === mode) return;
+    inputMode = mode;
+    updateHintText();
+    if (game && game.choices.length) {
+      lastChoicesKey = '';
+      updateHud();
+    }
+  }
+
+  function updateHintText() {
+    const el = $('hud-hint');
+    el.textContent =
+      inputMode === 'keyboard'
+        ? 'WASD / 方向键走位 · 空格颠勺滑步 · Esc 暂停'
+        : '滑动屏幕走位 · 点右下角按钮颠勺滑步';
+  }
+
+  function hasAffordableUpgrade(): boolean {
+    return save.mods.some((lv) => lv < MAX_MOD_LEVEL && save.coins >= modCost(lv));
+  }
+
   function resize() {
     const rect = stage.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -760,24 +907,146 @@ export function mountWebGame() {
     if (game) game.height = viewH;
   }
 
+  function openShop() {
+    $('reset-confirm-box').classList.add('hidden');
+    $('btn-reset-save').classList.remove('hidden');
+    renderShop();
+    shopOverlay.classList.remove('hidden');
+  }
+
+  function closeShop() {
+    shopOverlay.classList.add('hidden');
+    $('reset-confirm-box').classList.add('hidden');
+    $('btn-reset-save').classList.remove('hidden');
+  }
+
+  function openBook() {
+    renderBook();
+    bookOverlay.classList.remove('hidden');
+  }
+
+  function closeBook() {
+    bookOverlay.classList.add('hidden');
+  }
+
+  function resetPauseConfirm() {
+    pendingPauseDanger = null;
+    $('pause-confirm-box').classList.add('hidden');
+    $('pause-danger-wrap').classList.remove('hidden');
+  }
+
+  function openPause() {
+    if (!game || game.result || game.choices.length) return;
+    paused = true;
+    keys.clear();
+    joy.active = false;
+    joy.dx = 0;
+    joy.dy = 0;
+    resetPauseConfirm();
+    renderPauseBuild();
+    pauseOverlay.classList.remove('hidden');
+  }
+
+  function closePause() {
+    paused = false;
+    resetPauseConfirm();
+    pauseOverlay.classList.add('hidden');
+  }
+
+  function renderPauseBuild() {
+    if (!game) return;
+    $('ps-time').textContent = formatDuration(game.time + game.overtime);
+    $('ps-fed').textContent = `${game.fed} 人`;
+    $('ps-coins').textContent = `${game.coins} 金`;
+    $('btn-settle-pause').textContent =
+      game.coins > 0 ? `提前收摊结算（保留 ${game.coins} 金币）` : '提前收摊结算';
+
+    const wEl = $('ps-weapons');
+    wEl.innerHTML = '';
+    for (let i = 0; i < WEAPON_COUNT; i++) {
+      const lv = game.weapons[i];
+      if (!lv) continue;
+      const isEvo = lv === 6;
+      const hasSpice = game.passives[i] > 0;
+      const row = document.createElement('div');
+      row.className = 'build-row';
+      let rightHtml = '';
+      let rightCls = 'build-right';
+      if (isEvo) {
+        rightCls += ' evo';
+        rightHtml = '招牌套餐已成型';
+      } else if (hasSpice) {
+        rightCls += ' ready';
+        rightHtml = `${ico(SPICE_ICONS[i], 'ico-xs')} ${lv >= MAX_WEAPON_LV ? '下级进化' : `已配齐 · Lv.${MAX_WEAPON_LV}进化`}`;
+      } else {
+        rightHtml = `${ico(SPICE_ICONS[i], 'ico-xs')} 需 ${spices[i]}`;
+      }
+      row.innerHTML = `
+        <div class="build-left">${ico(DISH_ICONS[i], 'ico-md')}<span>${isEvo ? packageNames[i] : dishes[i]}</span><span style="color:#ffd65a;font-size:11px">${isEvo ? 'MAX' : `Lv.${lv}`}</span></div>
+        <div class="${rightCls}">${rightHtml}</div>
+      `;
+      wEl.appendChild(row);
+    }
+
+    const pTitle = $('ps-spices-title');
+    const pEl = $('ps-spices');
+    pEl.innerHTML = '';
+    let hasAnySpice = false;
+    for (let i = 0; i < WEAPON_COUNT; i++) {
+      if (!game.passives[i]) continue;
+      hasAnySpice = true;
+      const chip = document.createElement('span');
+      chip.className = 'pause-spice-chip';
+      chip.innerHTML = `${ico(SPICE_ICONS[i], 'ico-xs')} ${spices[i]} Lv.${game.passives[i]}`;
+      pEl.appendChild(chip);
+    }
+    pTitle.classList.toggle('hidden', !hasAnySpice);
+    pEl.classList.toggle('hidden', !hasAnySpice);
+
+    const sTitle = $('ps-syn-title');
+    const sEl = $('ps-synergies');
+    sEl.innerHTML = '';
+    let hasAnySyn = false;
+    for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
+      const lv = game.synergyLevel(tag);
+      if (!lv) continue;
+      hasAnySyn = true;
+      const info = SYNERGY_INFO[tag];
+      const row = document.createElement('div');
+      row.className = 'build-row';
+      row.innerHTML = `
+        <div class="build-left"><span class="syn-pill">${info.name} ${lv}件套</span></div>
+        <div class="build-right" style="white-space:normal;text-align:right;max-width:66%">${lv >= 3 ? info.desc3 : info.desc2}</div>
+      `;
+      sEl.appendChild(row);
+    }
+    sTitle.classList.toggle('hidden', !hasAnySyn);
+    sEl.classList.toggle('hidden', !hasAnySyn);
+
+    const noLoss = game.coins === 0 && game.fed < 10;
+    $('pause-danger-note').classList.toggle('hidden', noLoss);
+  }
+
   function refreshMenu() {
     $('menu-coins').innerHTML = `${ico(UI_ICONS.coin)} 金币 ${save.coins}`;
     const unlocked = save.book.filter(Boolean).length;
-    $('menu-book-pill').innerHTML = `${ico(UI_ICONS.book)} 图鉴 ${unlocked}/${WEAPON_COUNT}`;
-    const canUpgrade = save.mods.some((lv) => lv < MAX_MOD_LEVEL && save.coins >= modCost(lv));
+    $('menu-book-count').textContent = `${unlocked}/${WEAPON_COUNT}`;
+    const canUpgrade = hasAffordableUpgrade();
     $('shop-dot').classList.toggle('hidden', !canUpgrade);
 
     // 里程碑目标与一键领奖
     const goalEl = $('menu-goal');
     const readyIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx] && m.progress(save) >= m.target);
     const nextIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx]);
+    goalEl.classList.toggle('claimable', readyIdx >= 0);
     if (readyIdx >= 0) {
       const m = MILESTONES[readyIdx];
-      goalEl.innerHTML = `<span>达成：${m.title}</span><button class="claim-btn" id="btn-claim-goal" type="button">领 ${m.reward} 金币</button>`;
+      goalEl.innerHTML = `<span>已达成 · ${m.title}</span><button class="claim-btn" id="btn-claim-goal" type="button">领 ${m.reward} 金币</button>`;
       $('btn-claim-goal').onclick = () => {
         if (claimMilestone(save, readyIdx)) {
           persistSave(save);
           sound.play('pickup_chest');
+          showToast(`领取里程碑奖励 +${m.reward} 金币`);
           refreshMenu();
         }
       };
@@ -786,70 +1055,86 @@ export function mountWebGame() {
       const cur = Math.min(m.target, m.progress(save));
       goalEl.textContent = `目标：${m.title}（${cur}/${m.target} · 奖 ${m.reward} 金币）`;
     } else if (canUpgrade) {
-      goalEl.textContent = '金币够了！点下方「小吃车改造」继续变强';
+      goalEl.textContent = '金币够了，去「小吃车改造」升级摊车属性';
     } else {
       goalEl.textContent = `已称霸夜市 ${save.wins} 次 · 图鉴永久增伤 +${unlocked * 2}%`;
     }
 
-    // 三档夜市难度选择
+    // 三档夜市难度选择（完整档位名 + 收益倍率，绝不截断）
     const diffBar = $('diff-bar');
     diffBar.innerHTML = '';
     for (const d of DIFFICULTIES) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `diff-chip${difficultyIdx === d.id ? ' on' : ''}`;
-      const cleared = save.clears[d.id] ? ' · 已通' : '';
-      btn.textContent = `${d.badge} · ${d.name.slice(0, 4)}${cleared}`;
-      btn.title = d.desc;
+      const info = DIFF_SHORT[d.id] || { label: d.badge, sub: '' };
+      const clearTag = save.clears[d.id] ? '<span class="diff-clear">已通</span>' : '';
+      btn.innerHTML = `<span class="diff-name">${info.label}${clearTag}</span><span class="diff-sub">${info.sub}</span>`;
+      btn.title = `${d.name}：${d.desc}`;
       btn.onclick = () => {
         difficultyIdx = d.id;
+        prefs.difficultyIdx = d.id;
+        persistPrefs(prefs);
         sound.play('hex_hover');
         refreshMenu();
       };
       diffBar.appendChild(btn);
     }
 
-    // 8 把初始主菜全开放自选 + 开局专属特质提示
+    // 8 把初始主菜自选 + 清晰定位与特质分栏展示
     const bar = $('starter-bar');
-    const shortNames = ['烤串', '蒸笼', '火锅', '牛肉丸', '烤冷面', '工夫茶', '臭豆腐', '糖画'];
     bar.innerHTML = '';
     for (let i = 0; i < WEAPON_COUNT; i++) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `starter-chip${starterIdx === i ? ' on' : ''}`;
-      btn.innerHTML = `${ico(DISH_ICONS[i], 'ico-lg')}${shortNames[i]}`;
+      const dot = starterIdx === i ? '<span class="starter-check"></span>' : '';
+      btn.innerHTML = `${dot}${ico(DISH_ICONS[i], 'ico-lg')}${DISH_SHORT_NAMES[i]}`;
       btn.onclick = () => {
         starterIdx = i;
+        prefs.starterIdx = i;
+        persistPrefs(prefs);
         sound.play('hex_hover');
         refreshMenu();
       };
       bar.appendChild(btn);
     }
-    $('starter-trait').textContent = `开局特质 · ${dishes[starterIdx]}：${starterTraits[starterIdx]}（${DIFFICULTIES[difficultyIdx].desc}）`;
+    $('starter-desc').textContent = `${dishes[starterIdx]} · ${DISH_ROLES[starterIdx]}`;
+    $('starter-trait').textContent = starterTraits[starterIdx];
   }
 
   function renderShop() {
-    $('shop-coins').textContent = `金币 ${save.coins}`;
+    $('shop-coins').innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} ${save.coins}`;
     const list = $('shop-list');
     list.innerHTML = '';
     for (let i = 0; i < mods.length; i++) {
       const lv = save.mods[i] || 0;
       const cost = modCost(lv);
       const maxed = lv >= MAX_MOD_LEVEL;
+      const lack = Math.max(0, cost - save.coins);
+      const pips = Array.from({ length: MAX_MOD_LEVEL }, (_, p) => `<span class="shop-pip${p < lv ? ' on' : ''}"></span>`).join('');
+      const statLine = maxed
+        ? `当前 <strong>${modStatText(i, lv)}</strong>（已达最高级）`
+        : lv === 0
+          ? `升至 Lv.1：<strong>${modStatText(i, 1)}</strong>`
+          : `${modStatText(i, lv)} → <strong>${modStatText(i, lv + 1)}</strong>`;
+      const btnLabel = maxed ? '已满级' : lack > 0 ? `差 ${lack} 金` : `${cost} 金币`;
       const row = document.createElement('div');
       row.className = 'shop-item';
       row.innerHTML = `
-        <div>
-          <div style="font-weight:900;font-size:15px;display:flex;align-items:center;gap:6px">${ico(MOD_ICONS[i] || UI_ICONS.fire, 'ico-md')} ${mods[i]} <span style="color:#ffd65a">Lv.${lv}/${MAX_MOD_LEVEL}</span></div>
-          <div style="font-size:12px;color:#c9b8cf;margin-top:3px">每级 ${benefits[i]}</div>
+        <div class="shop-info">
+          <div style="font-weight:900;font-size:14.5px;display:flex;align-items:center;gap:6px">${ico(MOD_ICONS[i] || UI_ICONS.fire, 'ico-md')} ${mods[i]} <span style="color:#ffd65a;font-size:12px">Lv.${lv}/${MAX_MOD_LEVEL}</span></div>
+          <div class="shop-pips">${pips}</div>
+          <div class="shop-stat">${statLine}</div>
         </div>
-        <button class="buy-btn" type="button" ${maxed || save.coins < cost ? 'disabled' : ''}>${maxed ? '已满级' : `${cost} 金币`}</button>
+        <button class="buy-btn${maxed ? ' maxed' : ''}" type="button" ${maxed || lack > 0 ? 'disabled' : ''}>${btnLabel}</button>
       `;
       const btn = row.querySelector('button')!;
       btn.onclick = () => {
         if (buy(save, i)) {
           persistSave(save);
           sound.play(2);
+          showToast(`${mods[i]} 升至 Lv.${save.mods[i]}`);
           renderShop();
           refreshMenu();
         }
@@ -860,20 +1145,37 @@ export function mountWebGame() {
 
   function renderBook() {
     const unlocked = save.book.filter(Boolean).length;
-    $('book-progress').textContent = `${unlocked} / ${WEAPON_COUNT} · 增伤 +${unlocked * 2}%`;
+    $('book-progress').textContent = `${unlocked} / ${WEAPON_COUNT} · +${unlocked * 2}% 伤`;
+    $('book-banner').textContent =
+      unlocked >= WEAPON_COUNT
+        ? `已集齐全部 ${WEAPON_COUNT} 道招牌套餐 · 全局永久 +${unlocked * 2}% 伤`
+        : '合成招牌套餐点亮图鉴 · 每道永久 +2% 伤';
     const list = $('book-list');
     list.innerHTML = '';
     for (let i = 0; i < WEAPON_COUNT; i++) {
       const has = save.book[i];
       const item = document.createElement('div');
       item.className = `book-item${has ? '' : ' locked'}`;
-      item.innerHTML = `
-        <div style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px">
-          <strong style="font-size:15px;display:flex;align-items:center;gap:6px;color:${has ? '#ffd65a' : '#d0c4da'}">${has ? `${ico(DISH_ICONS[i], 'ico-md')} ${packageNames[i]}` : `${ico(UI_ICONS.lock, 'ico')} 未解锁招牌套餐`}</strong>
-          <span style="font-size:11px;color:#c9b8cf;white-space:nowrap">${has ? '已点亮 +2%伤' : `${dishes[i]} Lv.${MAX_WEAPON_LV} + ${spices[i]}`}</span>
-        </div>
-        <div style="font-size:12.5px;color:#d6c7de;line-height:1.5;margin-top:4px">${has ? `${lore[i]} ${packageLore[i]}` : '在局内合成对应招牌套餐后，即可点亮该地方风物图鉴并获得全局永久 +2% 投喂伤害。'}</div>
-      `;
+      const recipeHtml = `<div class="book-recipe">${ico(DISH_ICONS[i], 'ico-sm')}<span>${dishes[i]} Lv.${MAX_WEAPON_LV}</span><span style="opacity:.6">+</span>${ico(SPICE_ICONS[i], 'ico-sm')}<span>${spices[i]}</span></div>`;
+      if (has) {
+        item.innerHTML = `
+          <div class="book-head">
+            <strong style="font-size:14.5px;display:flex;align-items:center;gap:6px;color:#ffd65a">${ico(DISH_ICONS[i], 'ico-md')} ${packageNames[i]}</strong>
+            <span class="diff-clear">已点亮 +2%</span>
+          </div>
+          ${recipeHtml}
+          <div class="book-effect">${packageEffects[i]}</div>
+          <div class="book-lore">${lore[i]}</div>
+        `;
+      } else {
+        item.innerHTML = `
+          <div class="book-head">
+            <strong style="font-size:14px;display:flex;align-items:center;gap:6px;color:#d0c4da">${ico(UI_ICONS.lock, 'ico-sm')} 未解锁招牌套餐</strong>
+            <span style="font-size:11px;color:#a89bb4">点亮后 +2% 伤</span>
+          </div>
+          ${recipeHtml}
+        `;
+      }
       list.appendChild(item);
     }
   }
@@ -881,6 +1183,8 @@ export function mountWebGame() {
   function startRun() {
     sound.unlock();
     save = loadSave();
+    runStartBookCount = save.book.filter(Boolean).length;
+    runStartCleared = !!save.clears[difficultyIdx];
     game = new Game(
       save,
       (ev) => sound.play(ev),
@@ -892,10 +1196,18 @@ export function mountWebGame() {
     game.height = viewH;
     paused = false;
     lastChoicesKey = '';
+    lastSlotKey = '';
+    choiceUnlockAt = 0;
     receiptShown = false;
+    movedInRun = false;
+    dashedInRun = false;
+    hintDismissed = false;
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
+    keys.clear();
+    updateHintText();
+    $('hud-hint').classList.remove('fade-out', 'hidden');
     menuOverlay.classList.add('hidden');
     shopOverlay.classList.add('hidden');
     bookOverlay.classList.add('hidden');
@@ -906,34 +1218,46 @@ export function mountWebGame() {
     updateHud();
   }
 
-  function goHome() {
+  function goHome(openShopAfter = false) {
     game = null;
     paused = false;
+    keys.clear();
+    joy.active = false;
+    joy.dx = 0;
+    joy.dy = 0;
     hud.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     receiptOverlay.classList.add('hidden');
     levelOverlay.classList.add('hidden');
     menuOverlay.classList.remove('hidden');
     refreshMenu();
+    if (openShopAfter) openShop();
   }
 
   function downloadReceipt() {
     if (!game) return;
+    const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
+    const heading = receiptHeading(game.result);
     const c = document.createElement('canvas');
     c.width = 560;
-    c.height = 760;
+    c.height = 840;
     const g = c.getContext('2d')!;
-    g.fillStyle = '#faf5e8';
+    g.fillStyle = isBlackGold ? '#17121b' : '#faf5e8';
     g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = '#221c18';
+    if (isBlackGold) {
+      g.strokeStyle = '#ffd65a';
+      g.lineWidth = 6;
+      g.strokeRect(12, 12, c.width - 24, c.height - 24);
+    }
+    g.fillStyle = isBlackGold ? '#f7e2a8' : '#221c18';
     g.textAlign = 'center';
     g.font = 'bold 34px "PingFang SC", sans-serif';
-    g.fillText('夜市颠勺王 · 销冠小票', 280, 74);
-    g.fillStyle = '#6e6258';
+    g.fillText(`${heading} [${game.grade}]`, 280, 74);
+    g.fillStyle = isBlackGold ? '#d4bc84' : '#6e6258';
     g.font = '18px monospace';
-    g.fillText(`营业时间 ${formatNightClock(game.time)} · 单局结算`, 280, 112);
+    g.fillText(`营业时刻 ${formatNightClock(game.time)} · 单局结算`, 280, 112);
 
-    g.strokeStyle = '#9d8f80';
+    g.strokeStyle = isBlackGold ? '#8a6d3b' : '#9d8f80';
     g.setLineDash([8, 6]);
     g.beginPath();
     g.moveTo(48, 140);
@@ -941,100 +1265,149 @@ export function mountWebGame() {
     g.stroke();
 
     const rows: [string, string][] = [
-      ['夜市档位', `${game.diffCfg.name} · ${game.grade}`],
+      ['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`],
       ['营业结果', game.result],
       ['营业时长', formatDuration(game.time + game.overtime)],
       ['喂饱食客', `${game.fed} 人`],
+      ['最高连喂', `${game.maxCombo} 连`],
       ['完美颠勺', `${game.perfectCount} 次`],
+      ['爆单时刻', `${game.bursts} 次`],
       ['王牌菜品', game.ace],
       ['本局收入', `${game.coins} 金币`],
     ];
     g.setLineDash([]);
-    g.font = 'bold 22px "PingFang SC", sans-serif';
+    g.font = 'bold 21px "PingFang SC", sans-serif';
     rows.forEach(([k, v], idx) => {
-      const y = 196 + idx * 54;
-      g.fillStyle = '#4e433a';
+      const y = 192 + idx * 49;
+      g.fillStyle = isBlackGold ? '#d4bc84' : '#4e433a';
       g.textAlign = 'left';
       g.fillText(k, 56, y);
-      g.fillStyle = '#1b1410';
+      g.fillStyle = isBlackGold ? '#fff4d6' : '#1b1410';
       g.textAlign = 'right';
       g.fillText(v, 504, y);
     });
 
     g.save();
-    g.translate(280, 620);
+    g.translate(280, 688);
     g.rotate(-0.04);
-    g.strokeStyle = '#c9372c';
+    g.strokeStyle = isBlackGold ? '#ffd65a' : '#c9372c';
     g.lineWidth = 4;
-    g.strokeRect(-150, -34, 300, 68);
-    g.fillStyle = '#c9372c';
+    g.strokeRect(-156, -32, 312, 64);
+    g.fillStyle = isBlackGold ? '#ffd65a' : '#c9372c';
     g.textAlign = 'center';
-    g.font = 'bold 28px "PingFang SC", sans-serif';
+    g.font = 'bold 27px "PingFang SC", sans-serif';
     g.fillText(game.title, 0, 10);
     g.restore();
 
-    g.fillStyle = '#7c6f64';
+    g.fillStyle = isBlackGold ? '#d4bc84' : '#7c6f64';
     g.textAlign = 'center';
     g.font = '17px "PingFang SC", sans-serif';
-    g.fillText('感谢光临 · 欢迎明天继续来吃', 280, 712);
+    g.fillText('感谢光临 · 欢迎明天继续来吃', 280, 782);
 
     const a = document.createElement('a');
     a.href = c.toDataURL('image/png');
-    a.download = `夜市销冠小票-${Date.now()}.png`;
+    a.download = `${heading}-${Date.now()}.png`;
     a.click();
+
+    const btn = $('btn-save-receipt');
+    btn.textContent = '已保存小票';
+    showToast('热敏小票已保存到本地');
+    window.setTimeout(() => {
+      btn.textContent = '保存小票';
+    }, 2000);
+  }
+
+  function requestPauseDanger(action: 'restart' | 'home') {
+    if (!game) {
+      if (action === 'restart') startRun();
+      else goHome();
+      return;
+    }
+    const hasProgress = game.coins > 0 || game.fed >= 10 || game.time >= 15;
+    if (!hasProgress) {
+      if (action === 'restart') startRun();
+      else goHome();
+      return;
+    }
+    pendingPauseDanger = action;
+    const actionLabel = action === 'restart' ? '放弃并重开' : '放弃并返回首页';
+    $('pause-confirm-txt').textContent =
+      game.coins > 0
+        ? `当前已赚 ${game.coins} 金币，${actionLabel}将不保留本局收入（点上方「提前收摊结算」可保留金币）`
+        : `当前已营业 ${formatDuration(game.time + game.overtime)}，确定要${actionLabel}吗？`;
+    $('btn-pause-confirm').textContent = action === 'restart' ? '确认放弃重开' : '确认放弃返回';
+    $('pause-danger-wrap').classList.add('hidden');
+    $('pause-confirm-box').classList.remove('hidden');
   }
 
   $('btn-start').onclick = startRun;
   $('btn-again').onclick = startRun;
-  $('btn-restart-pause').onclick = startRun;
-  $('btn-home-pause').onclick = goHome;
-  $('btn-home-receipt').onclick = goHome;
+  $('btn-home-receipt').onclick = () => goHome(false);
+  $('btn-upgrade-receipt').onclick = () => goHome(true);
   $('btn-save-receipt').onclick = downloadReceipt;
-  $('btn-shop').onclick = () => {
-    renderShop();
-    shopOverlay.classList.remove('hidden');
-  };
-  $('btn-close-shop').onclick = () => shopOverlay.classList.add('hidden');
-  let resetConfirm = false;
+  $('menu-coins').onclick = openShop;
+  $('btn-shop').onclick = openShop;
+  $('btn-close-shop').onclick = closeShop;
+  $('btn-close-shop-x').onclick = closeShop;
+  shopOverlay.addEventListener('click', (e) => {
+    if (e.target === shopOverlay) closeShop();
+  });
+
   $('btn-reset-save').onclick = () => {
-    const btn = $('btn-reset-save');
-    if (!resetConfirm) {
-      resetConfirm = true;
-      btn.textContent = '再点确认';
-      setTimeout(() => {
-        resetConfirm = false;
-        btn.textContent = '重置存档';
-      }, 3000);
-      return;
-    }
-    resetConfirm = false;
-    btn.textContent = '重置存档';
+    $('btn-reset-save').classList.add('hidden');
+    const box = $('reset-confirm-box');
+    box.classList.remove('hidden');
+    window.requestAnimationFrame(() => {
+      box.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+  };
+  $('btn-reset-cancel').onclick = () => {
+    $('reset-confirm-box').classList.add('hidden');
+    $('btn-reset-save').classList.remove('hidden');
+  };
+  $('btn-reset-confirm').onclick = () => {
     save = restore(null);
     persistSave(save);
+    $('reset-confirm-box').classList.add('hidden');
+    $('btn-reset-save').classList.remove('hidden');
     renderShop();
     refreshMenu();
+    showToast('已清空全部存档数据');
   };
-  $('btn-book').onclick = () => {
-    renderBook();
-    bookOverlay.classList.remove('hidden');
+
+  $('btn-book').onclick = openBook;
+  $('btn-close-book').onclick = closeBook;
+  $('btn-close-book-x').onclick = closeBook;
+  bookOverlay.addEventListener('click', (e) => {
+    if (e.target === bookOverlay) closeBook();
+  });
+  // 桌面宽屏点击舞台两侧暗区同样可关闭改造/图鉴弹窗
+  app.addEventListener('click', (e) => {
+    if (e.target !== app) return;
+    if (!shopOverlay.classList.contains('hidden')) closeShop();
+    else if (!bookOverlay.classList.contains('hidden')) closeBook();
+  });
+
+  $('btn-mute').onclick = toggleMute;
+  $('btn-mute-menu').onclick = toggleMute;
+  $('btn-mute-pause').onclick = toggleMute;
+  $('btn-pause').onclick = openPause;
+  $('btn-resume').onclick = closePause;
+  $('btn-close-pause').onclick = closePause;
+  $('btn-restart-pause').onclick = () => requestPauseDanger('restart');
+  $('btn-home-pause').onclick = () => requestPauseDanger('home');
+  $('btn-pause-cancel').onclick = resetPauseConfirm;
+  $('btn-pause-confirm').onclick = () => {
+    const act = pendingPauseDanger;
+    resetPauseConfirm();
+    if (act === 'restart') startRun();
+    else if (act === 'home') goHome();
   };
-  $('btn-close-book').onclick = () => bookOverlay.classList.add('hidden');
-  $('btn-mute').onclick = () => {
-    sound.muted = !sound.muted;
-    $('btn-mute').innerHTML = ico(sound.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn, 'ico');
-  };
-  $('btn-pause').onclick = () => {
-    if (!game || game.result || game.choices.length) return;
-    paused = true;
-    pauseOverlay.classList.remove('hidden');
-  };
-  $('btn-resume').onclick = () => {
-    paused = false;
-    pauseOverlay.classList.add('hidden');
-  };
-  $('btn-reroll').onclick = () => {
+
+  function doReroll() {
+    if (!game || !game.choices.length || performance.now() < choiceUnlockAt) return;
     sound.unlock();
-    if (game && game.reroll()) {
+    if (game.reroll()) {
       const tiers = game.choices.map((c) => game!.tierOf(c));
       if (tiers.includes('prism')) {
         setTimeout(() => sound.play('hex_reveal_prism'), 160);
@@ -1044,10 +1417,13 @@ export function mountWebGame() {
       lastChoicesKey = '';
       updateHud();
     }
-  };
+  }
+  $('btn-reroll').onclick = doReroll;
+
   $('btn-settle-pause').onclick = () => {
     if (!game) return;
     paused = false;
+    resetPauseConfirm();
     pauseOverlay.classList.add('hidden');
     game.finish('提前打烊');
     updateHud();
@@ -1061,36 +1437,63 @@ export function mountWebGame() {
     if (keys.has('s') || keys.has('arrowdown')) iy += 1;
     if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
     if (keys.has('d') || keys.has('arrowright')) ix += 1;
-    game.dash(ix, iy);
+    if (game.dash(ix, iy)) {
+      dashedInRun = true;
+    }
   }
 
   $('btn-dash').addEventListener('pointerdown', (e) => {
     e.stopPropagation();
+    if (e.pointerType === 'touch') setInputMode('touch');
     sound.unlock();
     triggerDash();
   });
 
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    setInputMode('keyboard');
     keys.add(k);
     if ((e.code === 'Space' || k === 'shift') && game && !paused && !game.result && !game.choices.length) {
       e.preventDefault();
       triggerDash();
     }
-    if (game && game.choices.length && (k === '1' || k === '2' || k === '3')) {
-      sound.unlock();
-      const choice = game.choices[Number(k) - 1];
-      if (choice !== undefined) {
-        game.choose(choice);
-        updateHud();
+    if (game && game.choices.length && performance.now() >= choiceUnlockAt) {
+      if (k === '1' || k === '2' || k === '3') {
+        sound.unlock();
+        const choice = game.choices[Number(k) - 1];
+        if (choice !== undefined) {
+          game.choose(choice);
+          updateHud();
+        }
+      } else if (k === 'r' && game.rerolls > 0) {
+        doReroll();
       }
     }
-    if (k === 'escape' && game && !game.result && !game.choices.length) {
-      paused = !paused;
-      pauseOverlay.classList.toggle('hidden', !paused);
+    if (k === 'escape') {
+      if (!shopOverlay.classList.contains('hidden')) {
+        closeShop();
+      } else if (!bookOverlay.classList.contains('hidden')) {
+        closeBook();
+      } else if (paused) {
+        if (pendingPauseDanger) resetPauseConfirm();
+        else closePause();
+      } else if (game && !game.result && !game.choices.length) {
+        openPause();
+      }
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+  // 切后台或窗口失焦时自动暂停，保护战斗中不掉血
+  const autoPauseIfPlaying = () => {
+    if (game && !paused && !game.result && !game.choices.length) {
+      openPause();
+    }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) autoPauseIfPlaying();
+  });
+  window.addEventListener('blur', autoPauseIfPlaying);
 
   function stagePoint(e: PointerEvent) {
     const rect = canvas.getBoundingClientRect();
@@ -1102,6 +1505,7 @@ export function mountWebGame() {
 
   canvas.addEventListener('pointerdown', (e) => {
     sound.unlock();
+    if (e.pointerType === 'touch') setInputMode('touch');
     if (!game || paused || game.result || game.choices.length) return;
     const pt = stagePoint(e);
     joy.active = true;
@@ -1124,6 +1528,7 @@ export function mountWebGame() {
     joy.y = joy.oy + (len > 0.001 ? (dy / len) * clamped : 0);
     joy.dx = len > 6 ? dx / len : 0;
     joy.dy = len > 6 ? dy / len : 0;
+    if (len > 12) movedInRun = true;
   });
   const releaseJoy = (e: PointerEvent) => {
     if (!joy.active || e.pointerId !== joy.id) return;
@@ -1134,28 +1539,50 @@ export function mountWebGame() {
   canvas.addEventListener('pointerup', releaseJoy);
   canvas.addEventListener('pointercancel', releaseJoy);
 
+  function renderLoadoutIcons(target: HTMLElement, g: Game) {
+    const eqW: { i: number; lv: number }[] = [];
+    const eqP: { i: number; lv: number }[] = [];
+    for (let i = 0; i < WEAPON_COUNT; i++) {
+      if (g.weapons[i] > 0) eqW.push({ i, lv: g.weapons[i] });
+      if (g.passives[i] > 0) eqP.push({ i, lv: g.passives[i] });
+    }
+    let html = '';
+    for (const it of eqW) {
+      const isEvo = it.lv === 6;
+      html += `<div class="equip-cell${isEvo ? ' evo' : ''}" title="${isEvo ? packageNames[it.i] : dishes[it.i]}">${ico(DISH_ICONS[it.i], 'ico-sm')}<span class="equip-lv">${isEvo ? '满' : it.lv}</span></div>`;
+    }
+    if (eqW.length && eqP.length) html += '<span class="equip-div"></span>';
+    for (const it of eqP) {
+      html += `<div class="equip-cell spice" title="${spices[it.i]}">${ico(SPICE_ICONS[it.i], 'ico-xs')}<span class="equip-lv">${it.lv}</span></div>`;
+    }
+    target.innerHTML = html;
+  }
+
   function updateHud() {
     if (!game) return;
+    const clockEl = $('hud-clock');
     if (game.boss && game.boss.life > 0) {
-      $('hud-clock').textContent = `加时决战 · ${formatDuration(game.overtime)}`;
+      clockEl.classList.add('boss-time');
+      clockEl.textContent = `决战 · ${formatDuration(game.overtime)}`;
     } else {
+      clockEl.classList.remove('boss-time');
       const remain = Math.max(0, BOSS_SPAWN_TIME - game.time);
-      $('hud-clock').textContent = `${formatNightClock(game.time)} · 距博主 ${formatDuration(remain)}`;
+      clockEl.textContent = `${formatNightClock(game.time)} · 距博主 ${formatDuration(remain)}`;
     }
-    $('hud-stats').textContent = `喂饱 ${game.fed} · 金币 ${game.coins}`;
-
-    const hpPct = Math.max(0, Math.min(100, (game.hp / game.max) * 100));
-    $('bar-hp').style.width = `${hpPct}%`;
-    const shieldTxt = game.shield > 0 ? ` (+盾${Math.ceil(game.shield)})` : '';
-    $('txt-hp').textContent = `耐心 ${Math.ceil(game.hp)}/${game.max}${shieldTxt}`;
+    $('hud-stats').innerHTML = `喂饱 ${game.fed} · ${ico(UI_ICONS.coin, 'ico-xs')} ${game.coins}`;
+    $('txt-lv').textContent = `Lv.${game.level}`;
 
     const xpPct = Math.max(0, Math.min(100, (game.xp / game.need) * 100));
     $('bar-xp').style.width = `${xpPct}%`;
-    $('txt-xp').textContent = `Lv.${game.level} · ${Math.floor(game.xp)} / ${game.need}`;
+
+    const hpPct = Math.max(0, Math.min(100, (game.hp / game.max) * 100));
+    $('bar-hp').style.width = `${hpPct}%`;
+    const shieldTxt = game.shield > 0 ? ` +盾${Math.ceil(game.shield)}` : '';
+    $('txt-hp').textContent = `耐心 ${Math.ceil(game.hp)}/${game.max}${shieldTxt}`;
 
     const heatPct = game.fever > 0 ? Math.min(100, (game.fever / 8) * 100) : Math.min(100, (game.heat / game.heatThreshold) * 100);
     $('bar-heat').style.width = `${heatPct}%`;
-    $('txt-heat').textContent = game.fever > 0 ? `满街飘香！${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatPct)}%`;
+    $('txt-heat').textContent = game.fever > 0 ? `飘香 ${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatPct)}%`;
 
     const bossWrap = $('boss-wrap');
     const danmakuEl = $('boss-danmaku');
@@ -1178,37 +1605,14 @@ export function mountWebGame() {
       danmakuEl.classList.add('hidden');
     }
 
-    const slots = $('hud-slots');
-    const eqW: { i: number; lv: number }[] = [];
-    const eqP: { i: number; lv: number }[] = [];
-    for (let i = 0; i < WEAPON_COUNT; i++) {
-      if (game.weapons[i] > 0) eqW.push({ i, lv: game.weapons[i] });
-      if (game.passives[i] > 0) eqP.push({ i, lv: game.passives[i] });
+    // 仅渲染已装备槽位，且变化时才更新 DOM
+    const slotKey = `${game.weapons.join(',')}|${game.passives.join(',')}`;
+    if (slotKey !== lastSlotKey) {
+      lastSlotKey = slotKey;
+      renderLoadoutIcons($('hud-slots'), game);
     }
-    let wRow = '<div class="equip-row"><span class="equip-tag">主菜</span>';
-    for (let s = 0; s < MAX_SLOTS; s++) {
-      const it = eqW[s];
-      if (!it) {
-        wRow += '<div class="equip-cell empty"></div>';
-      } else {
-        const isEvo = it.lv === 6;
-        wRow += `<div class="equip-cell${isEvo ? ' evo' : ''}" title="${isEvo ? packageNames[it.i] : dishes[it.i]}">${ico(DISH_ICONS[it.i], 'ico-sm')}<span class="equip-lv">${isEvo ? 'MAX' : it.lv}</span></div>`;
-      }
-    }
-    wRow += '</div>';
-    let pRow = '<div class="equip-row"><span class="equip-tag">调料</span>';
-    for (let s = 0; s < MAX_SLOTS; s++) {
-      const it = eqP[s];
-      if (!it) {
-        pRow += '<div class="equip-cell spice empty"></div>';
-      } else {
-        pRow += `<div class="equip-cell spice" title="${spices[it.i]}">${ico(SPICE_ICONS[it.i], 'ico-sm')}<span class="equip-lv">${it.lv}</span></div>`;
-      }
-    }
-    pRow += '</div>';
-    slots.innerHTML = `<div class="equip-grid">${wRow}${pRow}</div>`;
 
-    // 2.0 极简羁绊徽章（仅激活 2/3 件套时展示）
+    // 极简羁绊徽章（仅激活 2/3 件套时展示）
     const synEl = $('hud-synergy');
     let synHtml = '';
     for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
@@ -1220,21 +1624,33 @@ export function mountWebGame() {
     }
     synEl.innerHTML = synHtml;
 
-    // 2.0 颠勺滑步按钮状态（含完美颠勺高光脉冲提示）
+    // 颠勺滑步按钮与环形冷却进度环
     const dashBtn = $('btn-dash');
     const dashSub = $('dash-sub');
+    const ringFg = $('dash-ring-fg');
+    const ringLen = 245.04;
     if (game.dashCd > 0) {
       dashBtn.classList.add('cooling');
       dashBtn.classList.remove('perfect-ready');
       dashSub.textContent = `${game.dashCd.toFixed(1)}s`;
+      const ratio = Math.max(0, Math.min(1, game.dashCd / Math.max(0.1, game.dashMaxCd)));
+      ringFg.setAttribute('stroke-dashoffset', (ringLen * ratio).toFixed(1));
     } else if (game.canPerfectDash) {
       dashBtn.classList.remove('cooling');
       dashBtn.classList.add('perfect-ready');
       dashSub.textContent = '完美!';
+      ringFg.setAttribute('stroke-dashoffset', '0');
     } else {
       dashBtn.classList.remove('cooling');
       dashBtn.classList.remove('perfect-ready');
-      dashSub.textContent = '就绪';
+      dashSub.textContent = inputMode === 'keyboard' ? '空格' : '就绪';
+      ringFg.setAttribute('stroke-dashoffset', '0');
+    }
+
+    // 底部操作提示在上手后自动淡出，把底部视野还给战场
+    if (!hintDismissed && ((movedInRun && dashedInRun) || (movedInRun && game.time > 5) || game.time > 9)) {
+      hintDismissed = true;
+      $('hud-hint').classList.add('fade-out');
     }
 
     const comboEl = $('hud-combo');
@@ -1275,31 +1691,50 @@ export function mountWebGame() {
       rival.classList.add('hidden');
     }
 
-    const choicesKey = `${game.choices.join(',')}|${game.rerolls}`;
+    const choicesKey = `${game.choices.join(',')}|${game.rerolls}|${inputMode}`;
     if (choicesKey !== lastChoicesKey) {
+      const wasHidden = levelOverlay.classList.contains('hidden');
       lastChoicesKey = choicesKey;
       if (game.choices.length) {
+        if (wasHidden) choiceUnlockAt = performance.now() + 280;
         $('level-title').textContent = game.chest ? '热搜宝箱' : '选择强化';
         $('level-badge').textContent = `Lv.${game.level}`;
+        renderLoadoutIcons($('level-loadout'), game);
+
         const rerollBtn = $('btn-reroll') as HTMLButtonElement;
-        rerollBtn.textContent = game.rerolls > 0 ? `免费刷新 (剩 ${game.rerolls} 次)` : '刷新次数已用完';
-        rerollBtn.disabled = game.rerolls <= 0;
+        if (game.rerolls > 0) {
+          rerollBtn.classList.remove('hidden');
+          rerollBtn.innerHTML =
+            inputMode === 'keyboard'
+              ? `换一批 · 剩 ${game.rerolls} 次 <span class="key-cap">R</span>`
+              : `换一批 · 剩 ${game.rerolls} 次`;
+        } else {
+          rerollBtn.classList.add('hidden');
+        }
+
         const list = $('choice-list');
         list.innerHTML = '';
-        game.choices.forEach((cid) => {
+        game.choices.forEach((cid, idx) => {
           const m = CHOICE_META(game!, cid);
           const card = document.createElement('button');
           card.type = 'button';
           card.className = `choice-card tier-${m.tier}`;
+          const keyHint = inputMode === 'keyboard' ? `<span class="key-cap">${idx + 1}</span>` : '';
+          const linksBlock = m.linkHtml ? `<div class="choice-links">${m.linkHtml}</div>` : '';
           card.innerHTML = `
-            <div class="choice-badge">${m.badge}</div>
             <div class="choice-ico-wrap"><div class="choice-ico">${ico(m.icon, 'ico-lg')}</div></div>
-            <div class="choice-name">${m.title}</div>
-            <div class="card-rule"></div>
-            <div class="choice-desc">${m.desc}</div>
+            <div class="choice-main">
+              <div class="choice-top">
+                <div class="choice-name">${m.title}</div>
+                <div class="choice-tags"><span class="choice-badge">${m.badge}</span>${keyHint}</div>
+              </div>
+              <div class="choice-desc">${m.desc}</div>
+              ${linksBlock}
+            </div>
           `;
           card.onmouseenter = () => sound.play('hex_hover');
           card.onclick = () => {
+            if (performance.now() < choiceUnlockAt) return;
             sound.unlock();
             game?.choose(cid);
             updateHud();
@@ -1317,6 +1752,7 @@ export function mountWebGame() {
       const card = $('receipt-card');
       const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
       card.classList.toggle('black-gold', isBlackGold);
+      $('rc-heading').textContent = receiptHeading(game.result);
       $('rc-grade').textContent = game.grade;
       $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
       $('rc-sub').textContent = `营业时刻 ${formatNightClock(game.time)} · 夜市单局结算`;
@@ -1329,6 +1765,45 @@ export function mountWebGame() {
       $('rc-ace').textContent = game.ace;
       $('rc-coins').textContent = `${game.coins} 金币`;
       $('rc-title').textContent = game.title;
+
+      // 本局出摊阵容回显（主菜 + 调料）
+      const loadoutEl = $('rc-loadout');
+      loadoutEl.innerHTML = '';
+      for (let i = 0; i < WEAPON_COUNT; i++) {
+        const lv = game.weapons[i];
+        if (!lv) continue;
+        const isEvo = lv === 6;
+        const chip = document.createElement('span');
+        chip.className = 'r-dish-chip';
+        chip.innerHTML = `${ico(DISH_ICONS[i], 'ico-xs')} ${isEvo ? packageNames[i] : `${DISH_SHORT_NAMES[i]} Lv.${lv}`}`;
+        loadoutEl.appendChild(chip);
+      }
+      for (let i = 0; i < WEAPON_COUNT; i++) {
+        const lv = game.passives[i];
+        if (!lv) continue;
+        const chip = document.createElement('span');
+        chip.className = 'r-dish-chip';
+        chip.innerHTML = `${ico(SPICE_ICONS[i], 'ico-xs')} ${spices[i]} Lv.${lv}`;
+        loadoutEl.appendChild(chip);
+      }
+
+      // 新点亮图鉴 / 首通喜报徽章
+      const newBooks = save.book.filter(Boolean).length - runStartBookCount;
+      const firstClear = game.result === '夜市销冠' && !runStartCleared;
+      const bonusTags: string[] = [];
+      if (firstClear) bonusTags.push(`首通${game.diffCfg.badge}档`);
+      if (newBooks > 0) bonusTags.push(`新点亮 ${newBooks} 道图鉴`);
+      const bonusEl = $('rc-bonuses');
+      if (bonusTags.length) {
+        bonusEl.innerHTML = bonusTags.map((t) => `<span class="r-bonus-tag">${t}</span>`).join('');
+        bonusEl.classList.remove('hidden');
+      } else {
+        bonusEl.classList.add('hidden');
+      }
+
+      // 若金币够升级，结算页直接给「去改造摊车」直达按钮
+      $('btn-upgrade-receipt').classList.toggle('hidden', !hasAffordableUpgrade());
+
       const allBook = save.book.every(Boolean);
       $('rc-foot').textContent = allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃';
       receiptOverlay.classList.remove('hidden');
@@ -1931,6 +2406,29 @@ export function mountWebGame() {
     }
     ctx.restore();
 
+    // 6.2 摊车脚下极简耐心条（仅受损或有护盾时贴身显示，余光即知血线）
+    if (game.hp < game.max || game.shield > 0) {
+      const bw = 72;
+      const bh = 7;
+      const bx = game.player.x - bw / 2;
+      const by = game.player.y + 44;
+      const hpRatio = Math.max(0, Math.min(1, game.hp / game.max));
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 8, 16, 0.78)';
+      drawRoundedRect(bx - 1, by - 1, bw + 2, bh + 2, 4);
+      ctx.fill();
+      ctx.fillStyle = hpRatio < 0.3 ? '#ef4444' : hpRatio < 0.6 ? '#f59e0b' : '#4ade80';
+      drawRoundedRect(bx, by, bw * hpRatio, bh, 3);
+      ctx.fill();
+      if (game.shield > 0) {
+        const shRatio = Math.min(1, game.shield / 45);
+        ctx.fillStyle = '#7dd3fc';
+        drawRoundedRect(bx, by - 4, bw * shRatio, 3, 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // 7. 环绕蒸笼（weapon 1，使用真实手绘蒸笼贴图）
     game.orbit((o) => {
       const isEvo = game!.weapons[1] === 6;
@@ -2179,6 +2677,7 @@ export function mountWebGame() {
       if (keys.has('s') || keys.has('arrowdown')) iy += 1;
       if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
       if (keys.has('d') || keys.has('arrowright')) ix += 1;
+      if (ix !== 0 || iy !== 0) movedInRun = true;
       game.tick(dt, ix, iy);
       steamAccum += dt;
       if (steamAccum >= 0.14) {
@@ -2204,6 +2703,8 @@ export function mountWebGame() {
 
   window.addEventListener('resize', resize);
   resize();
+  syncMuteButtons();
+  updateHintText();
   refreshMenu();
   requestAnimationFrame(loop);
 

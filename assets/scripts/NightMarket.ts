@@ -76,6 +76,10 @@ export class NightMarket extends Component {
       this.game.dash(this.joyDir.x, this.joyDir.y);
     }
     if (this.game && this.game.choices.length) {
+      if (e.keyCode === KeyCode.KEY_R && this.game.rerolls > 0) {
+        this.game.reroll();
+        return;
+      }
       const idx =
         e.keyCode === KeyCode.DIGIT_1 ? 0 : e.keyCode === KeyCode.DIGIT_2 ? 1 : e.keyCode === KeyCode.DIGIT_3 ? 2 : -1;
       if (idx >= 0 && this.game.choices[idx] !== undefined) {
@@ -127,7 +131,8 @@ export class NightMarket extends Component {
         .map((lv, i) => (lv ? (lv === 6 ? packageNames[i] : `${dishes[i]}Lv${lv}`) : ''))
         .filter(Boolean)
         .join(' / ');
-      this.hudLabel.string = `耐心 ${Math.ceil(g.hp)}/${g.max} | 喂饱 ${g.fed} | 金币 ${g.coins} | 锅气 ${Math.floor(g.heat)}%\n${weaponSummary}`;
+      const heatPct = g.fever > 0 ? 100 : Math.min(100, Math.floor((g.heat / Math.max(1, g.heatThreshold)) * 100));
+      this.hudLabel.string = `耐心 ${Math.ceil(g.hp)}/${g.max} | 喂饱 ${g.fed} | 金币 ${g.coins} | 锅气 ${heatPct}%\n${weaponSummary}`;
     }
   }
 

@@ -325,4 +325,16 @@ for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'web.t
   }
 }
 
-console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造与工程红线，${HEX_AUGMENTS.length} 张海克斯）通过！`);
+// 13. UI/UX 体验守卫：防误触二次确认、弹窗固定关闭、无障碍标签、选卡防误触与切后台自动暂停
+const webSrc = readFileSync('web.ts', 'utf8');
+assert.ok(webSrc.includes('id="reset-confirm-box"'), 'web.ts 清空存档必须使用独立二次确认区，不能直接覆盖或与返回并排');
+assert.ok(webSrc.includes('id="pause-confirm-box"'), 'web.ts 暂停放弃进度必须带二次确认防误碰');
+assert.ok(
+  webSrc.includes('id="btn-close-shop-x"') && webSrc.includes('id="btn-close-book-x"') && webSrc.includes('id="btn-close-pause"'),
+  'web.ts 所有信息/暂停弹窗头部必须保留固定关闭按钮，防止滚动时退出入口被挤出视口'
+);
+assert.ok(webSrc.includes('aria-label="静音开关"') && webSrc.includes('aria-label="暂停游戏"'), 'web.ts 图标按钮必须提供无障碍 aria-label');
+assert.ok(webSrc.includes('visibilitychange') && webSrc.includes('autoPauseIfPlaying'), 'web.ts 必须支持切后台/失焦自动暂停保护');
+assert.ok(webSrc.includes('choiceUnlockAt'), 'web.ts 升级选卡弹出必须保留短时防误触保护');
+
+console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯）通过！`);
