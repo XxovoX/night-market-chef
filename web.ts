@@ -35,6 +35,7 @@ const PREFS_KEY = 'night_market_chef_prefs_v1';
 const VIEW_W = 750;
 
 const DISH_SHORT_NAMES = ['烤串', '蒸笼', '火锅', '牛肉丸', '烤冷面', '工夫茶', '臭豆腐', '糖画'];
+const SPICE_SHORT_NAMES = ['辣椒面', '陈醋碟', '干辣椒', '沙茶酱', '甜辣酱', '茶宠', '老酸笋', '麦芽糖'];
 const DISH_ROLES = [
   '扇形连射炭火烤串',
   '双笼环绕贴身护体',
@@ -124,6 +125,17 @@ function receiptHeading(result: string): string {
   return '夜市打烊小票';
 }
 
+const SPICE_SHORT_DESC = [
+  '冷却 -8%\n满级：焦香回锅气',
+  '范围 +12%\n满级：减速增伤15%',
+  '伤害 +12%\n满级：残血斩杀',
+  '暴击+8% · 弹速+10%\n满级：暴击弹丸',
+  '穿透+1 · 移速+5%\n满级：颠勺冷却-20%',
+  '暴伤+15% · Boss+15%\n满级：Boss暴伤+30%',
+  '锅气+20% · 击退+\n满级：撞击追伤40',
+  '拾取+18% · 升级回血\n满级：拾取加速',
+];
+
 const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT) {
     const lv = game.weapons[id];
@@ -131,31 +143,32 @@ const CHOICE_META = (game: Game, id: number) => {
     let desc = '';
     if (lv === 0) {
       desc = DISH_ROLES[id];
-    } else if (id === 0) desc = `齐射 ${lv}→${next} 根 · 伤害 +20%`;
-    else if (id === 1) desc = `蒸笼 ${Math.min(5, lv + 1)}→${Math.min(5, next + 1)} 只 · 转速提升`;
-    else if (id === 2) desc = next === 3 ? '一次落 2 锅 · 范围扩大' : next === 5 ? '一次落 3 锅 · 伤害 +22%' : '红油扩大 · 伤害 +22%';
-    else if (id === 3) desc = next === 4 ? '双丸齐发 · 弹射 +1' : '弹射 +1 次 · 弹速飙升';
-    else if (id === 4) desc = `面皮加大 · ${Math.min(4, lv)}→${Math.min(4, next)} 张齐飞`;
-    else if (id === 5) desc = next === 3 ? '双茶柱齐喷 · 射程提升' : next === 5 ? '三茶柱横扫 · 伤害 +22%' : '茶柱加粗 · 伤害 +22%';
-    else if (id === 6) desc = '香气圈 +22% · 伤害 +25%';
-    else desc = `糖兽 ${Math.min(4, lv)}→${Math.min(4, next)} 只 · 移速提升`;
+    } else if (id === 0) desc = `齐射 ${lv}→${next} 根\n伤害 +20%`;
+    else if (id === 1) desc = `蒸笼 ${Math.min(5, lv + 1)}→${Math.min(5, next + 1)} 只\n转速提升`;
+    else if (id === 2) desc = next === 3 ? '一次落 2 锅\n范围扩大' : next === 5 ? '一次落 3 锅\n伤害 +22%' : '红油范围扩大\n伤害 +22%';
+    else if (id === 3) desc = next === 4 ? '双丸齐发\n弹射 +1 次' : '弹射 +1 次\n弹速飙升';
+    else if (id === 4) desc = `${Math.min(4, lv)}→${Math.min(4, next)} 张齐飞\n面皮加大`;
+    else if (id === 5) desc = next === 3 ? '双茶柱齐喷\n射程提升' : next === 5 ? '三茶柱横扫\n伤害 +22%' : '茶柱加粗\n伤害 +22%';
+    else if (id === 6) desc = '香气圈 +22%\n伤害 +25%';
+    else desc = `糖兽 ${Math.min(4, lv)}→${Math.min(4, next)} 只\n移速提升`;
 
-    // 智能进化与羁绊提示
+    // 竖卡专用紧凑联动标签（一眼看清进化配对与羁绊）
     const hasPair = game.passives[id] > 0;
     const links: string[] = [];
     if (hasPair && next >= MAX_WEAPON_LV) {
-      links.push(`<span class="link-chip evo">${ico(SPICE_ICONS[id], 'ico-xs')} 满级即可进化「${packageNames[id]}」</span>`);
+      links.push(`<span class="link-chip evo">${ico(SPICE_ICONS[id], 'ico-xs')} 满级可进化</span>`);
     } else if (hasPair) {
-      links.push(`<span class="link-chip match">${ico(SPICE_ICONS[id], 'ico-xs')} 已配齐 ${spices[id]}</span>`);
+      links.push(`<span class="link-chip match">${ico(SPICE_ICONS[id], 'ico-xs')} 已配齐调料</span>`);
     } else {
-      links.push(`<span class="link-chip">${ico(SPICE_ICONS[id], 'ico-xs')} 配 ${spices[id]} 进化</span>`);
+      links.push(`<span class="link-chip">${ico(SPICE_ICONS[id], 'ico-xs')} 配${SPICE_SHORT_NAMES[id]}</span>`);
     }
     if (lv === 0) {
       for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
         if (!SYNERGY_INFO[tag].weapons.includes(id)) continue;
         const after = game.synergyCount(tag) + 1;
         if (after === 2 || after === 3) {
-          links.push(`<span class="link-chip syn">激活 ${SYNERGY_INFO[tag].name} ${after}件套</span>`);
+          links.push(`<span class="link-chip syn">${SYNERGY_INFO[tag].name} ${after}件套</span>`);
+          break;
         }
       }
     }
@@ -176,16 +189,16 @@ const CHOICE_META = (game: Game, id: number) => {
     const dishLv = game.weapons[idx];
     let linkHtml = '';
     if (hasDish && dishLv < 6) {
-      const readyText = dishLv >= MAX_WEAPON_LV ? `立即解锁进化「${packageNames[idx]}」` : `搭配 ${dishes[idx]} 满级进化`;
+      const readyText = dishLv >= MAX_WEAPON_LV ? `进化${DISH_SHORT_NAMES[idx]}` : `配${DISH_SHORT_NAMES[idx]}进化`;
       linkHtml = `<span class="link-chip ${dishLv >= MAX_WEAPON_LV ? 'evo' : 'match'}">${ico(DISH_ICONS[idx], 'ico-xs')} ${readyText}</span>`;
     } else if (!hasDish) {
-      linkHtml = `<span class="link-chip">${ico(DISH_ICONS[idx], 'ico-xs')} 可与 ${dishes[idx]} 合成套餐</span>`;
+      linkHtml = `<span class="link-chip">${ico(DISH_ICONS[idx], 'ico-xs')} 配${DISH_SHORT_NAMES[idx]}</span>`;
     }
     return {
       icon: SPICE_ICONS[idx],
-      badge: lv === 0 ? '新调料' : `Lv.${lv}→${lv + 1}`,
+      badge: lv === 0 ? '调料' : `Lv.${lv}→${lv + 1}`,
       title: spices[idx],
-      desc: effects[idx],
+      desc: SPICE_SHORT_DESC[idx] || effects[idx],
       linkHtml,
       tier: 'silver' as const,
     };
@@ -193,32 +206,32 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT * 3) {
     const idx = id - WEAPON_COUNT * 2;
     const shortEvo = [
-      '360°烤串暴雨击退，清屏扫街',
-      '双环蒸笼溅汁减速，命中回耐心',
-      '九宫格连片沸腾，高额热油灼烧',
-      '五弹爆香掉金币，单挑往返连弹',
-      '巨型面皮全屏横扫，返程高伤灼烧',
-      '三道高压茶瀑，打 Boss 伤害 +40%',
-      '核爆香气大击退，附带易伤与毒雾',
-      '三条非遗金龙全图巡猎与减速',
+      '360°烤串暴雨\n击退清屏扫街',
+      '双环蒸笼减速\n命中回复耐心',
+      '九宫格连片沸腾\n高额热油灼烧',
+      '五弹爆香掉金币\n单挑往返连弹',
+      '巨型面皮全屏扫\n返程高伤灼烧',
+      '三道高压茶瀑\n打Boss +40%',
+      '核爆香气击退\n附带易伤毒雾',
+      '三条金龙巡猎\n游走糖丝减速',
     ][idx];
     return {
       icon: DISH_ICONS[idx],
       badge: '招牌进化',
       title: packageNames[idx],
       desc: shortEvo,
-      linkHtml: `<span class="link-chip evo">${ico(DISH_ICONS[idx], 'ico-xs')} + ${ico(SPICE_ICONS[idx], 'ico-xs')} 合成点亮图鉴 · 永久增伤 +2%</span>`,
+      linkHtml: `<span class="link-chip evo">${ico(DISH_ICONS[idx], 'ico-xs')}+${ico(SPICE_ICONS[idx], 'ico-xs')} 点亮+2%伤</span>`,
       tier: 'prism' as const,
     };
   }
   if (id === WEAPON_COUNT * 3) {
-    return { icon: UI_ICONS.drink, badge: '即时补给', title: '冰镇酸梅汤', desc: '立刻恢复 35 点耐心', linkHtml: '', tier: 'silver' as const };
+    return { icon: UI_ICONS.drink, badge: '补给', title: '冰镇酸梅汤', desc: '立刻恢复\n35 点耐心', linkHtml: '', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: UI_ICONS.redpacket, badge: '惊喜红包', title: '回头客打赏', desc: '立刻获得 30 金币', linkHtml: '', tier: 'gold' as const };
+    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客打赏', desc: '立刻获得\n30 金币', linkHtml: '', tier: 'gold' as const };
   }
   if (id === WEAPON_COUNT * 3 + 2) {
-    return { icon: UI_ICONS.fire, badge: '全场爆单', title: '猛火颠勺', desc: '立刻触发满街飘香全速出餐', linkHtml: '', tier: 'prism' as const };
+    return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻触发\n满街飘香', linkHtml: '', tier: 'prism' as const };
   }
   const hexIdx = HEX_AUGMENTS.findIndex((h) => h.id === id);
   const hex = hexIdx >= 0 ? HEX_AUGMENTS[hexIdx] : undefined;
@@ -239,12 +252,12 @@ const CHOICE_META = (game: Game, id: number) => {
     MOD_ICONS[3], // 12 铁锅热得快
     MOD_ICONS[4], // 13 双灶并炒
   ];
-  const tierBadge = hex?.tier === 'prism' ? '棱彩强化' : hex?.tier === 'gold' ? '黄金强化' : '白银强化';
+  const tierBadge = hex?.tier === 'prism' ? '棱彩' : hex?.tier === 'gold' ? '黄金' : '白银';
   return {
     icon: hexIcons[hexIdx] || UI_ICONS.fire,
     badge: tierBadge,
     title: hex?.name || '神秘强化',
-    desc: hex?.desc || '',
+    desc: (hex?.desc || '').replace(' · ', '\n'),
     linkHtml: '',
     tier: hex?.tier || ('silver' as const),
   };
@@ -278,11 +291,16 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .toast{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top, 0px));transform:translateX(-50%) translateY(-10px);z-index:50;pointer-events:none;background:rgba(28,18,36,.95);border:1.5px solid rgba(255,214,90,.65);color:#fff5d6;font-size:12.5px;font-weight:800;padding:7px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;transition:opacity .2s,transform .2s;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
-/* 局内精简贴边 HUD */
+/* 局内贴边 HUD（顶部对标《弹壳特攻队 / 吸血鬼幸存者》醒目贯穿式发光经验条） */
 .hud{position:absolute;inset:0;pointer-events:none;z-index:10;display:flex;flex-direction:column;justify-content:space-between;padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px))}
-.xp-strip{position:relative;width:100%;height:7px;background:rgba(10,8,16,.88);border-bottom:1px solid rgba(255,255,255,.12);overflow:visible;flex-shrink:0}
-.xp-fill{height:100%;background:linear-gradient(90deg,#38bdf8,#818cf8,#c084fc);box-shadow:0 0 10px rgba(56,189,248,.65);transition:width .14s linear}
-.hud-top{display:flex;flex-direction:column;gap:5px;padding:calc(6px + env(safe-area-inset-top, 0px)) 10px 0}
+.xp-dock{width:100%;padding-top:env(safe-area-inset-top, 0px);background:rgba(8,12,24,.92);border-bottom:1.5px solid rgba(56,189,248,.48);box-shadow:0 4px 16px rgba(14,165,233,.22);flex-shrink:0}
+.xp-strip{position:relative;width:100%;height:20px;background:linear-gradient(180deg,#091224,#0e1b33);overflow:hidden}
+.xp-fill{position:relative;height:100%;background:linear-gradient(90deg,#0284c7 0%,#38bdf8 55%,#7dd3fc 100%);box-shadow:0 0 14px rgba(56,189,248,.75),inset 0 2px 0 rgba(255,255,255,.38);transition:width .14s linear}
+.xp-strip.near .xp-fill{background:linear-gradient(90deg,#0ea5e9 0%,#38bdf8 45%,#fde047 100%);box-shadow:0 0 18px rgba(253,224,71,.75),inset 0 2px 0 rgba(255,255,255,.55)}
+.xp-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;pointer-events:none}
+.xp-lv{font-size:11.5px;font-weight:900;color:#fff;letter-spacing:.03em;text-shadow:0 1px 3px rgba(0,0,0,.95);background:rgba(12,24,48,.58);border:1px solid rgba(125,211,252,.55);border-radius:999px;padding:0 7px;line-height:15px}
+.xp-num{font-size:11px;font-weight:900;color:#f0f9ff;text-shadow:0 1px 3px rgba(0,0,0,.98);letter-spacing:.02em}
+.hud-top{display:flex;flex-direction:column;gap:5px;padding:6px 10px 0}
 .hud-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .hud-left-group{display:flex;align-items:center;gap:5px;min-width:0}
 .lv-chip{background:linear-gradient(180deg,#38bdf8,#4f46e5);color:#fff;font-size:11px;font-weight:900;padding:3px 7px;border-radius:7px;box-shadow:0 2px 8px rgba(56,189,248,.35);flex-shrink:0}
@@ -403,58 +421,85 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .modal-body::-webkit-scrollbar-thumb:hover{background:rgba(255,214,90,.52)}
 .modal-foot{padding:12px 16px 14px;border-top:1px solid rgba(255,255,255,.1);flex-shrink:0;background:rgba(26,18,34,.95);display:flex;flex-direction:column;gap:8px}
 
-/* 横版宽幅海克斯升级选卡（零挤字 + 智能进化/羁绊提示 + 快捷键提示） */
-@keyframes hexCardIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* 金铲铲 / 云顶之弈 1:1 原味海克斯强化三选一（横向三列竖卡 + 阶位菱形顶冠 + 双层海克斯金属框 + 菱形星芒分割线 + 单卡独立重随） */
+@keyframes hexCardIn{from{opacity:0;transform:translateY(22px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes hexSlotFlip{0%{opacity:0;transform:rotateY(-72deg) scale(.92)}100%{opacity:1;transform:rotateY(0) scale(1)}}
 @keyframes sheenSweep{0%{transform:translateX(-160%) skewX(-24deg)}35%,100%{transform:translateX(280%) skewX(-24deg)}}
-@keyframes prismEdge{0%,100%{box-shadow:0 0 0 2px #7dd3fc,0 0 22px rgba(168,85,247,.5),inset 0 0 20px rgba(56,189,248,.16)}50%{box-shadow:0 0 0 2px #f472b6,0 0 26px rgba(255,214,90,.5),inset 0 0 24px rgba(244,114,182,.2)}}
-.hex-wrap{width:100%;max-width:416px;display:flex;flex-direction:column;align-items:center;gap:12px}
-.hex-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.hex-title-row{display:flex;align-items:center;gap:8px}
-.hex-title{margin:0;font-size:20px;font-weight:900;letter-spacing:.08em;color:#f0e6d2;text-shadow:0 2px 14px rgba(200,170,110,.55)}
-.hex-loadout{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.choice-list{width:100%;display:flex;flex-direction:column;gap:10px}
-.choice-card{position:relative;overflow:hidden;width:100%;padding:12px 13px;border:none;border-radius:14px;color:#f0e6d2;cursor:pointer;display:flex;align-items:center;gap:12px;text-align:left;transition:transform .14s,filter .18s;animation:hexCardIn .24s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(100deg,#122033 0%,#0b121e 65%,#080d16 100%)}
-.choice-card:nth-child(2){animation-delay:.05s}
-.choice-card:nth-child(3){animation-delay:.1s}
-.choice-card::before{content:"";position:absolute;top:12%;bottom:12%;left:0;width:4px;border-radius:0 4px 4px 0;pointer-events:none}
-.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:36%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent);pointer-events:none;opacity:0}
-.choice-card:hover{transform:translateX(3px);filter:brightness(1.1)}
-.choice-card:active{transform:scale(.98)}
-.choice-card.tier-silver{box-shadow:0 0 0 1.5px #9fb3c8,0 10px 24px rgba(0,0,0,.55),inset 14px 0 26px -14px rgba(186,214,242,.22)}
-.choice-card.tier-silver::before{background:linear-gradient(180deg,transparent,#dbeafe,transparent)}
-.choice-card.tier-gold{background:linear-gradient(100deg,#231c15 0%,#131013 65%,#0b0a0e 100%);box-shadow:0 0 0 2px #c89b3c,0 10px 24px rgba(200,155,60,.26),inset 16px 0 28px -14px rgba(240,196,86,.28)}
-.choice-card.tier-gold::before{background:linear-gradient(180deg,transparent,#ffe082,transparent)}
+@keyframes prismEdge{0%,100%{box-shadow:0 0 0 2px #7dd3fc,0 12px 28px rgba(168,85,247,.52),inset 0 24px 32px -16px rgba(56,189,248,.28)}50%{box-shadow:0 0 0 2px #f472b6,0 12px 32px rgba(255,214,90,.52),inset 0 24px 34px -16px rgba(244,114,182,.32)}}
+#level-overlay{padding:12px 8px!important;background:radial-gradient(circle at 50% 42%,rgba(14,26,44,.76),rgba(5,8,15,.88))!important;backdrop-filter:blur(4px)!important}
+.hex-wrap{width:100%;max-width:444px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.hex-banner{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}
+.hex-head-line{width:100%;display:flex;align-items:center;justify-content:center;gap:10px}
+.hex-wing{flex:1;max-width:86px;height:1.5px;background:linear-gradient(90deg,transparent,rgba(200,155,60,.85));position:relative}
+.hex-wing.right{background:linear-gradient(270deg,transparent,rgba(200,155,60,.85))}
+.hex-wing::after{content:"";position:absolute;top:-2.5px;right:-3px;width:6px;height:6px;background:#f0d28a;transform:rotate(45deg);box-shadow:0 0 8px #f0d28a}
+.hex-wing.right::after{right:auto;left:-3px}
+.hex-title{margin:0;font-size:21px;font-weight:900;letter-spacing:.14em;color:#f5ebd6;text-shadow:0 2px 16px rgba(200,155,60,.65);white-space:nowrap}
+.hex-sub-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.hex-lv-tag{font-size:11px;font-weight:900;color:#f0d28a;background:rgba(12,22,36,.85);border:1px solid rgba(200,155,60,.62);padding:2px 9px;border-radius:4px;letter-spacing:.06em}
+.hex-loadout{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+.hex-col{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+.choice-card{position:relative;overflow:hidden;width:100%;flex:1;min-height:258px;padding:18px 7px 11px;border:none;border-radius:4px;color:#f0e6d2;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:6px;transition:transform .16s ease,filter .18s;animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(180deg,#122238 0%,#0a1320 55%,#060b14 100%)}
+.hex-col:nth-child(2) .choice-card{animation-delay:.05s}
+.hex-col:nth-child(3) .choice-card{animation-delay:.1s}
+.choice-card.flipped{animation:hexSlotFlip .3s cubic-bezier(.22,1,.36,1) both!important}
+/* 双层海克斯金属内描边 + 顶部能量冠带 */
+.choice-card::before{content:"";position:absolute;inset:4px;border:1px solid rgba(159,179,200,.26);border-radius:2px;pointer-events:none;z-index:1}
+.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:44%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent);pointer-events:none;opacity:0}
+.choice-card:hover{transform:translateY(-6px);filter:brightness(1.12)}
+.choice-card:active{transform:scale(.97)}
+.choice-card.tier-silver{box-shadow:0 0 0 1.5px #9fb3c8,0 12px 26px rgba(0,0,0,.64),inset 0 22px 28px -14px rgba(186,214,242,.26)}
+.choice-card.tier-gold{background:linear-gradient(180deg,#261e12 0%,#141010 56%,#0a080c 100%);box-shadow:0 0 0 2px #c89b3c,0 12px 28px rgba(200,155,60,.34),inset 0 24px 32px -14px rgba(240,196,86,.34)}
+.choice-card.tier-gold::before{border-color:rgba(200,155,60,.36)}
 .choice-card.tier-gold::after{opacity:1;animation:sheenSweep 3.8s ease-in-out infinite}
-.choice-card.tier-prism{background:linear-gradient(100deg,#1f183d 0%,#13142c 62%,#1e122b 100%);animation:hexCardIn .24s cubic-bezier(.22,1,.36,1) both,prismEdge 2.6s ease-in-out infinite}
-.choice-card.tier-prism::before{background:linear-gradient(180deg,#38bdf8,#f472b6,#ffe066)}
-.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(125,211,252,.26),rgba(244,114,182,.24),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
-.choice-ico-wrap{position:relative;z-index:1;width:54px;height:54px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.choice-ico-wrap::before{content:"";position:absolute;inset:-3px;border-radius:50%;filter:blur(9px);opacity:.42;pointer-events:none;background:#94a3b8}
-.tier-gold .choice-ico-wrap::before{background:#e8b949;opacity:.55}
-.tier-prism .choice-ico-wrap::before{background:conic-gradient(#38bdf8,#c084fc,#f472b6,#fde047,#38bdf8);opacity:.78}
-.choice-ico{position:relative;width:50px;height:50px;border-radius:50%;border:2px solid #9fb3c8;background:radial-gradient(circle at 50% 35%,rgba(148,163,184,.24),rgba(8,14,24,.94));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 2.5px rgba(8,14,24,.85)}
-.tier-gold .choice-ico{border-color:#e8b949;background:radial-gradient(circle at 50% 35%,rgba(232,185,73,.28),rgba(18,14,12,.94))}
-.tier-prism .choice-ico{border-color:#f0abfc;background:radial-gradient(circle at 50% 35%,rgba(192,132,252,.35),rgba(18,14,34,.94))}
-.choice-main{position:relative;z-index:1;flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.choice-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.choice-name{font-size:15px;font-weight:900;line-height:1.2;color:#f0e6d2}
-.tier-gold .choice-name{color:#fce8b2}
+.choice-card.tier-prism{background:linear-gradient(170deg,#201742 0%,#12132e 55%,#1f112c 100%);animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both,prismEdge 2.6s ease-in-out infinite}
+.choice-card.tier-prism::before{border-color:rgba(244,114,182,.42)}
+.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(125,211,252,.28),rgba(244,114,182,.26),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
+.hex-crown{position:absolute;top:0;left:0;right:0;height:3px;z-index:2;background:linear-gradient(90deg,transparent,#dbeafe,transparent)}
+.tier-gold .hex-crown{background:linear-gradient(90deg,transparent,#ffe082,transparent)}
+.tier-prism .hex-crown{background:linear-gradient(90deg,#38bdf8,#f472b6,#ffe066)}
+.hex-gem{position:absolute;top:4px;left:50%;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);z-index:2;background:linear-gradient(135deg,#f8fafc,#94a3b8);box-shadow:0 0 10px rgba(203,213,225,.9);border:1px solid rgba(255,255,255,.7)}
+.tier-gold .hex-gem{background:linear-gradient(135deg,#fef08a,#d97706);box-shadow:0 0 12px rgba(250,204,21,.95)}
+.tier-prism .hex-gem{background:linear-gradient(135deg,#7dd3fc,#f472b6,#fde047);box-shadow:0 0 14px rgba(244,114,182,.95)}
+.choice-badge{position:relative;z-index:2;font-size:10px;font-weight:900;padding:1px 7px;border-radius:3px;letter-spacing:.06em;background:rgba(159,179,200,.14);color:#cbd5e1;border:1px solid rgba(159,179,200,.34)}
+.tier-gold .choice-badge{background:rgba(200,155,60,.18);color:#f5d88e;border-color:rgba(200,155,60,.55)}
+.tier-prism .choice-badge{background:linear-gradient(90deg,rgba(56,189,248,.3),rgba(244,114,182,.3));color:#fff7d6;border-color:rgba(255,214,120,.72)}
+.choice-ico-wrap{position:relative;z-index:2;width:62px;height:62px;display:flex;align-items:center;justify-content:center;margin:3px 0 1px;flex-shrink:0}
+.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(10px);opacity:.44;pointer-events:none;background:#94a3b8}
+.tier-gold .choice-ico-wrap::before{background:#e8b949;opacity:.6}
+.tier-prism .choice-ico-wrap::before{background:conic-gradient(#38bdf8,#c084fc,#f472b6,#fde047,#38bdf8);opacity:.82}
+.choice-ico{position:relative;width:56px;height:56px;border-radius:50%;border:2px solid #9fb3c8;background:radial-gradient(circle at 50% 35%,rgba(148,163,184,.24),rgba(7,13,22,.96));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 3px rgba(7,13,22,.9)}
+.tier-gold .choice-ico{border-color:#e8b949;background:radial-gradient(circle at 50% 35%,rgba(232,185,73,.3),rgba(18,14,12,.96))}
+.tier-prism .choice-ico{border-color:#f0abfc;background:radial-gradient(circle at 50% 35%,rgba(192,132,252,.36),rgba(18,14,34,.96))}
+.choice-name{position:relative;z-index:2;font-size:13px;font-weight:900;line-height:1.25;color:#f5ebd6;letter-spacing:.01em}
+.tier-gold .choice-name{color:#fde8b2}
 .tier-prism .choice-name{color:#fff7e6}
-.choice-tags{display:flex;align-items:center;gap:5px;flex-shrink:0}
-.choice-badge{font-size:10.5px;font-weight:900;padding:2px 7px;border-radius:999px;background:rgba(159,179,200,.16);color:#dbeafe;border:1px solid rgba(159,179,200,.36)}
-.tier-gold .choice-badge{background:rgba(200,155,60,.2);color:#fde68a;border-color:rgba(200,155,60,.55)}
-.tier-prism .choice-badge{background:linear-gradient(90deg,rgba(56,189,248,.32),rgba(244,114,182,.32));color:#fff7d6;border-color:rgba(255,214,120,.72)}
-.key-cap{font-size:10px;font-weight:900;min-width:18px;height:18px;padding:0 4px;border-radius:5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.26);color:#e2e8f0;display:inline-flex;align-items:center;justify-content:center}
-.choice-desc{font-size:12px;color:#b8c5d6;line-height:1.38;font-weight:600}
-.tier-gold .choice-desc{color:#e2d3b5}
-.tier-prism .choice-desc{color:#e6dbfa}
-.choice-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
-.link-chip{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:#cbd5e1}
-.link-chip.match{background:rgba(74,222,128,.16);border-color:rgba(74,222,128,.45);color:#bbf7d0}
-.link-chip.evo{background:rgba(255,214,90,.2);border-color:rgba(255,214,90,.65);color:#fef08a}
+/* 经典云顶/金铲铲菱形星芒分割线 */
+.card-rule{position:relative;z-index:2;width:76%;height:1px;margin:1px 0;background:linear-gradient(90deg,transparent,rgba(159,179,200,.62),transparent)}
+.card-rule::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%) rotate(45deg);background:#cbd5e1;box-shadow:0 0 6px rgba(203,213,225,.8)}
+.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(200,155,60,.82),transparent)}
+.tier-gold .card-rule::after{background:#f5d88e;box-shadow:0 0 6px rgba(245,216,142,.9)}
+.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#7dd3fc,#f472b6,transparent)}
+.tier-prism .card-rule::after{background:#fff5d6;box-shadow:0 0 8px #f472b6}
+.choice-desc{position:relative;z-index:2;font-size:11px;color:#b8c7d9;line-height:1.45;font-weight:600;white-space:pre-line;flex:1;display:flex;align-items:center;justify-content:center}
+.tier-gold .choice-desc{color:#e2d2b2}
+.tier-prism .choice-desc{color:#e7dcfb}
+.choice-links{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;margin-top:auto;padding-top:4px}
+.link-chip{display:inline-flex;align-items:center;justify-content:center;gap:3px;max-width:100%;font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.link-chip.match{background:rgba(74,222,128,.16);border-color:rgba(74,222,128,.5);color:#bbf7d0}
+.link-chip.evo{background:rgba(255,214,90,.22);border-color:rgba(255,214,90,.72);color:#fef08a}
 .link-chip.syn{background:rgba(255,138,61,.2);border-color:rgba(255,138,61,.55);color:#fed7aa}
-.reroll-btn{border:1.5px solid rgba(165,216,255,.55);background:rgba(26,32,48,.92);color:#dbeafe;border-radius:999px;padding:9px 20px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:transform .1s,border-color .15s}
-.reroll-btn:hover{border-color:#93c5fd}
+.key-cap{font-size:10px;font-weight:900;min-width:17px;height:17px;padding:0 4px;border-radius:4px;background:rgba(12,18,30,.85);border:1px solid rgba(200,155,60,.45);color:#f0d28a;display:inline-flex;align-items:center;justify-content:center}
+.card-key-corner{position:absolute;right:7px;top:7px;z-index:2}
+/* 金铲铲原味单卡独立重随按钮（每张卡正下方） */
+.slot-reroll-btn{width:100%;padding:6px 6px;border-radius:6px;border:1.5px solid rgba(200,155,60,.52);background:linear-gradient(180deg,#162436,#0c1522);color:#f0d28a;font-size:11.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-shadow:0 4px 12px rgba(0,0,0,.45);transition:transform .1s,border-color .15s,background .15s}
+.slot-reroll-btn:hover{border-color:#ffd65a;background:linear-gradient(180deg,#1f334a,#122034);color:#fff5d6}
+.slot-reroll-btn:active{transform:scale(.95)}
+.slot-reroll-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.reroll-bar{display:flex;align-items:center;justify-content:center;gap:10px}
+.reroll-btn{border:1px solid rgba(200,155,60,.45);background:rgba(12,20,32,.86);color:#e6d5b2;border-radius:999px;padding:7px 16px;font-size:12px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:transform .1s,border-color .15s,color .15s}
+.reroll-btn:hover{border-color:#ffd65a;color:#fff7dc}
 .reroll-btn:active{transform:scale(.96)}
 
 /* 改造商店 & 图鉴 */
@@ -543,15 +588,19 @@ export function mountWebGame() {
 
       <div id="hud" class="hud hidden">
         <div>
-          <div class="xp-strip">
-            <div class="xp-fill" id="bar-xp" style="width:0%"></div>
+          <div class="xp-dock">
+            <div class="xp-strip" id="xp-strip">
+              <div class="xp-fill" id="bar-xp" style="width:0%"></div>
+              <div class="xp-overlay">
+                <span class="xp-lv" id="txt-lv">Lv.1</span>
+                <span class="xp-num" id="txt-xp">经验 0 / 48</span>
+                <span style="width:34px"></span>
+              </div>
+            </div>
           </div>
           <div class="hud-top">
             <div class="hud-row">
-              <div class="hud-left-group">
-                <span class="lv-chip" id="txt-lv">Lv.1</span>
-                <div class="pill" id="hud-clock">19:00 · 05:00</div>
-              </div>
+              <div class="pill" id="hud-clock">19:00 · 05:00</div>
               <div class="pill" id="hud-stats">喂饱 0 · 0</div>
               <div class="hud-actions">
                 <button class="icon-btn" id="btn-mute" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
@@ -625,17 +674,23 @@ export function mountWebGame() {
         </div>
       </div>
 
-      <div id="level-overlay" class="overlay hidden" style="padding:14px">
+      <div id="level-overlay" class="overlay hidden">
         <div class="hex-wrap">
-          <div class="hex-head">
-            <div class="hex-title-row">
-              <h2 class="hex-title" id="level-title">选择强化</h2>
-              <span class="lv-chip" id="level-badge">Lv.2</span>
+          <div class="hex-banner">
+            <div class="hex-head-line">
+              <span class="hex-wing"></span>
+              <h2 class="hex-title" id="level-title">选择一个强化</h2>
+              <span class="hex-wing right"></span>
             </div>
-            <div class="hex-loadout" id="level-loadout"></div>
+            <div class="hex-sub-row">
+              <span class="hex-lv-tag" id="level-badge">Lv.2</span>
+              <div class="hex-loadout" id="level-loadout"></div>
+            </div>
           </div>
           <div class="choice-list" id="choice-list"></div>
-          <button class="reroll-btn hidden" id="btn-reroll" type="button">换一批 (剩 2 次)</button>
+          <div class="reroll-bar">
+            <button class="reroll-btn hidden" id="btn-reroll" type="button">全部重随 · 剩 2 次</button>
+          </div>
         </div>
       </div>
 
@@ -1574,6 +1629,8 @@ export function mountWebGame() {
 
     const xpPct = Math.max(0, Math.min(100, (game.xp / game.need) * 100));
     $('bar-xp').style.width = `${xpPct}%`;
+    $('txt-xp').textContent = `经验 ${Math.floor(game.xp)} / ${game.need}`;
+    $('xp-strip').classList.toggle('near', xpPct >= 80);
 
     const hpPct = Math.max(0, Math.min(100, (game.hp / game.max) * 100));
     $('bar-hp').style.width = `${hpPct}%`;
@@ -1694,10 +1751,11 @@ export function mountWebGame() {
     const choicesKey = `${game.choices.join(',')}|${game.rerolls}|${inputMode}`;
     if (choicesKey !== lastChoicesKey) {
       const wasHidden = levelOverlay.classList.contains('hidden');
+      const prevIds = lastChoicesKey ? lastChoicesKey.split('|')[0].split(',').map(Number) : [];
       lastChoicesKey = choicesKey;
       if (game.choices.length) {
         if (wasHidden) choiceUnlockAt = performance.now() + 280;
-        $('level-title').textContent = game.chest ? '热搜宝箱' : '选择强化';
+        $('level-title').textContent = game.chest ? '开启热搜宝箱' : '选择一个强化';
         $('level-badge').textContent = `Lv.${game.level}`;
         renderLoadoutIcons($('level-loadout'), game);
 
@@ -1706,31 +1764,37 @@ export function mountWebGame() {
           rerollBtn.classList.remove('hidden');
           rerollBtn.innerHTML =
             inputMode === 'keyboard'
-              ? `换一批 · 剩 ${game.rerolls} 次 <span class="key-cap">R</span>`
-              : `换一批 · 剩 ${game.rerolls} 次`;
+              ? `全部重随 · 剩 ${game.rerolls} 次 <span class="key-cap">R</span>`
+              : `全部重随 · 剩 ${game.rerolls} 次`;
         } else {
           rerollBtn.classList.add('hidden');
         }
 
+        const rerollSvg =
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>';
         const list = $('choice-list');
         list.innerHTML = '';
         game.choices.forEach((cid, idx) => {
           const m = CHOICE_META(game!, cid);
+          const col = document.createElement('div');
+          col.className = 'hex-col';
+
           const card = document.createElement('button');
           card.type = 'button';
-          card.className = `choice-card tier-${m.tier}`;
-          const keyHint = inputMode === 'keyboard' ? `<span class="key-cap">${idx + 1}</span>` : '';
+          const singleFlipped = !wasHidden && prevIds.length === 3 && prevIds[idx] !== cid && prevIds.some((id, i) => i !== idx && id === game!.choices[i]);
+          card.className = `choice-card tier-${m.tier}${singleFlipped ? ' flipped' : ''}`;
+          const keyHint = inputMode === 'keyboard' ? `<span class="key-cap card-key-corner">${idx + 1}</span>` : '';
           const linksBlock = m.linkHtml ? `<div class="choice-links">${m.linkHtml}</div>` : '';
           card.innerHTML = `
+            <span class="hex-crown"></span>
+            <span class="hex-gem"></span>
+            ${keyHint}
+            <div class="choice-badge">${m.badge}</div>
             <div class="choice-ico-wrap"><div class="choice-ico">${ico(m.icon, 'ico-lg')}</div></div>
-            <div class="choice-main">
-              <div class="choice-top">
-                <div class="choice-name">${m.title}</div>
-                <div class="choice-tags"><span class="choice-badge">${m.badge}</span>${keyHint}</div>
-              </div>
-              <div class="choice-desc">${m.desc}</div>
-              ${linksBlock}
-            </div>
+            <div class="choice-name">${m.title}</div>
+            <div class="card-rule"></div>
+            <div class="choice-desc">${m.desc}</div>
+            ${linksBlock}
           `;
           card.onmouseenter = () => sound.play('hex_hover');
           card.onclick = () => {
@@ -1739,7 +1803,29 @@ export function mountWebGame() {
             game?.choose(cid);
             updateHud();
           };
-          list.appendChild(card);
+          col.appendChild(card);
+
+          if (game!.rerolls > 0) {
+            const slotBtn = document.createElement('button');
+            slotBtn.type = 'button';
+            slotBtn.className = 'slot-reroll-btn';
+            slotBtn.setAttribute('aria-label', `重随第 ${idx + 1} 张强化`);
+            slotBtn.innerHTML = `${rerollSvg}<span>刷新</span>`;
+            slotBtn.onclick = () => {
+              if (!game || performance.now() < choiceUnlockAt) return;
+              sound.unlock();
+              if (game.rerollSlot(idx)) {
+                const newTier = game.tierOf(game.choices[idx]);
+                if (newTier === 'prism') setTimeout(() => sound.play('hex_reveal_prism'), 140);
+                else if (newTier === 'gold') setTimeout(() => sound.play('hex_reveal_gold'), 140);
+                lastChoicesKey = `${game.choices.map((c, i) => (i === idx ? cid : c)).join(',')}|${game.rerolls + 1}|${inputMode}`;
+                updateHud();
+              }
+            };
+            col.appendChild(slotBtn);
+          }
+
+          list.appendChild(col);
         });
         levelOverlay.classList.remove('hidden');
       } else {
