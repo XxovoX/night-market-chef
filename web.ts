@@ -1,12 +1,15 @@
 import {
+  BOSS_MAX_HP,
   Game,
   HEX_AUGMENTS,
   MAX_SLOTS,
+  MILESTONES,
   Save,
   TAU,
   WEAPON_COUNT,
   benefits,
   buy,
+  claimMilestone,
   dishes,
   effects,
   lore,
@@ -73,7 +76,7 @@ const CHOICE_META = (game: Game, id: number) => {
     } else if (id === 0) desc = `齐射 ${lv}→${next} 根 · 伤害 +20%`;
     else if (id === 1) desc = `蒸笼 ${Math.min(5, lv + 1)}→${Math.min(5, next + 1)} 只 · 转速+`;
     else if (id === 2) desc = next === 3 ? '一次落 2 锅 · 范围+' : next === 5 ? '一次落 3 锅 · 伤害+22%' : '红油扩大 · 伤害 +22%';
-    else if (id === 3) desc = next === 3 ? '双丸齐发 · 弹射 +2' : '弹射 +2 次 · 弹速飙升';
+    else if (id === 3) desc = next === 4 ? '双丸齐发 · 弹射 +1' : '弹射 +1 次 · 弹速飙升';
     else if (id === 4) desc = `面皮加大 · ${Math.min(4, lv)}→${Math.min(4, next)} 张齐飞`;
     else if (id === 5) desc = next === 3 ? '双茶柱齐喷 · 射程+' : next === 5 ? '三茶柱横扫 · 伤害+22%' : '茶柱加粗 · 伤害 +22%';
     else if (id === 6) desc = '香气圈 +22% · 伤害 +25%';
@@ -190,7 +193,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .rival-banner img{width:32px;height:32px;border-radius:50%;background:#3a1929;border:1.5px solid #ffd65a;object-fit:contain;flex-shrink:0}
 .rival-text{font-size:12px;line-height:1.35;color:#fff2e2;font-weight:700}
 .rival-name{font-size:10.5px;color:#ff8787;font-weight:900}
-.goal-strip{background:rgba(20,11,26,.78);border:1.5px solid rgba(255,196,92,.45);border-radius:12px;padding:6px 12px;font-size:11.5px;font-weight:800;color:#ffe6a8;text-align:center;backdrop-filter:blur(4px);max-width:92%}
+.goal-strip{background:rgba(20,11,26,.82);border:1.5px solid rgba(255,196,92,.45);border-radius:12px;padding:7px 12px;font-size:11.5px;font-weight:800;color:#ffe6a8;text-align:center;backdrop-filter:blur(4px);max-width:94%;display:flex;align-items:center;justify-content:center;gap:8px}
+.claim-btn{border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:900;background:linear-gradient(180deg,#ffe066,#f59e0b);color:#261002;cursor:pointer;white-space:nowrap}
+.claim-btn:active{transform:scale(.95)}
 .btn-badge{position:relative}
 .dot-new{position:absolute;top:-5px;right:-4px;background:#ff4d4f;color:#fff;font-size:10px;font-weight:900;padding:1px 6px;border-radius:999px;border:1.5px solid #fff3db}
 .reroll-btn{border:1.5px solid rgba(165,216,255,.55);background:rgba(26,32,48,.92);color:#dbeafe;border-radius:999px;padding:8px 18px;font-size:13px;font-weight:800;cursor:pointer;transition:transform .1s,opacity .15s}
@@ -482,24 +487,43 @@ export function mountWebGame() {
     $('menu-book-pill').innerHTML = `${ico(UI_ICONS.book)} 图鉴 ${unlocked}/${WEAPON_COUNT}`;
     const canUpgrade = save.mods.some((lv) => lv < 5 && save.coins >= modCost(lv));
     $('shop-dot').classList.toggle('hidden', !canUpgrade);
-    if (canUpgrade) {
-      $('menu-goal').textContent = '金币够了！点下方「小吃车改造」立刻变强再出摊';
-    } else if (save.wins === 0) {
-      $('menu-goal').textContent = '今晚悬念：500万粉毒舌博主放话砸场，喂服他！';
+
+    // 里程碑目标与一键领奖（参考主流手游长线留存钩子）
+    const goalEl = $('menu-goal');
+    const readyIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx] && m.progress(save) >= m.target);
+    const nextIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx]);
+    if (readyIdx >= 0) {
+      const m = MILESTONES[readyIdx];
+      goalEl.innerHTML = `<span>达成：${m.title}</span><button class="claim-btn" id="btn-claim-goal" type="button">领 ${m.reward} 金币</button>`;
+      $('btn-claim-goal').onclick = () => {
+        if (claimMilestone(save, readyIdx)) {
+          persistSave(save);
+          sound.play('pickup_chest');
+          refreshMenu();
+        }
+      };
+    } else if (nextIdx >= 0) {
+      const m = MILESTONES[nextIdx];
+      const cur = Math.min(m.target, m.progress(save));
+      goalEl.textContent = `目标：${m.title}（${cur}/${m.target} · 奖 ${m.reward} 金币）`;
+    } else if (canUpgrade) {
+      goalEl.textContent = '金币够了！点下方「小吃车改造」继续变强';
     } else {
-      $('menu-goal').textContent = `已喂服毒舌博主 ${save.wins} 次 · 冲刺全 ${WEAPON_COUNT} 道招牌图鉴`;
+      goalEl.textContent = `已称霸夜市 ${save.wins} 次 · 冲刺全 ${WEAPON_COUNT} 道招牌图鉴`;
     }
+
     const bar = $('starter-bar');
-    const shortNames = ['烤串', '蒸笼', '火锅', '牛肉丸'];
+    const shortNames = ['烤串', '蒸笼', '火锅', '牛肉丸', '烤冷面', '工夫茶', '臭豆腐', '糖画'];
+    const starterPool = [0, 1, 2, 3, ...[4, 5, 6, 7].filter((i) => save.book[i])];
     bar.innerHTML = '';
-    for (let i = 0; i < 4; i++) {
+    for (const i of starterPool.slice(0, 4)) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `starter-chip${starterIdx === i ? ' on' : ''}`;
       btn.innerHTML = `${ico(DISH_ICONS[i], 'ico-lg')}${shortNames[i]}`;
       btn.onclick = () => {
         starterIdx = i;
-        sound.play(0);
+        sound.play('hex_hover');
         refreshMenu();
       };
       bar.appendChild(btn);
@@ -784,7 +808,7 @@ export function mountWebGame() {
     const bossWrap = $('boss-wrap');
     if (game.boss && game.boss.life > 0) {
       bossWrap.classList.remove('hidden');
-      const bp = Math.max(0, (game.boss.hp / 2800) * 100);
+      const bp = Math.max(0, (game.boss.hp / BOSS_MAX_HP) * 100);
       $('bar-boss').style.width = `${bp}%`;
       $('txt-boss').textContent = `500万粉毒舌探店博主 · ${Math.ceil(game.boss.hp)}`;
     } else {
@@ -1068,7 +1092,7 @@ export function mountWebGame() {
 
     // 4. 食客渲染（含预警线、Q弹动画、血条）
     const palette = ['#64748b', '#facc15', '#ec4899', '#4ade80', '#fb923c', '#a855f7', '#fb923c', '#ef4444'];
-    const maxHps = [30, 22, 65, 45, 50, 420, 40, 2800];
+    const maxHps = [30, 22, 65, 45, 50, 460, 40, BOSS_MAX_HP];
     for (const e of game.guests.items) {
       // 骑手/Boss 冲锋预警红线
       if ((e.kind === 4 || e.kind === 7) && e.wait > 0) {

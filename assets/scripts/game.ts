@@ -63,7 +63,7 @@ export const effects = [
   '投喂量 +12%',
   '暴击 +8% · 弹速 +10%',
   '穿透弹射 +1 · 移速 +5%',
-  '对精英与 Boss 投喂 +15%',
+  '暴伤 +15% · 打Boss +15%',
   '锅气获取 +20% · 击退加强',
   '拾取范围 +18% · 升级回血 +8',
 ]
@@ -127,15 +127,32 @@ export const names = [
   '毒舌探店博主',
 ]
 
+export const BOSS_MAX_HP = 6500
+
+export interface IMilestone {
+  id: number
+  title: string
+  reward: number
+  target: number
+  progress: (s: Save) => number
+}
+
+export const MILESTONES: IMilestone[] = [
+  { id: 0, title: '累计喂饱 50 名食客', reward: 50, target: 50, progress: (s) => s.totalFed },
+  { id: 1, title: '累计触发 2 次满街飘香', reward: 80, target: 2, progress: (s) => s.totalBursts },
+  { id: 2, title: '合成点亮 1 道招牌套餐', reward: 120, target: 1, progress: (s) => s.book.filter(Boolean).length },
+  { id: 3, title: '喂服 500 万粉毒舌博主', reward: 200, target: 1, progress: (s) => s.wins },
+]
+
 const stats = [
   [30, 75, 6, 10, 2, 24],
   [22, 115, 5, 12, 3, 22],
   [65, 60, 8, 20, 5, 26],
   [45, 85, 6, 18, 4, 24],
   [50, 175, 12, 25, 6, 25],
-  [420, 70, 15, 100, 30, 39],
+  [460, 70, 15, 100, 30, 39],
   [40, 90, 0, 0, 0, 21],
-  [2800, 95, 20, 0, 0, 54],
+  [BOSS_MAX_HP, 95, 20, 0, 0, 54],
 ]
 
 export const TAU = Math.PI * 2
@@ -242,17 +259,27 @@ export function restore(raw: string | null) {
   } catch {}
   const modsData = Array.isArray(data.mods) ? data.mods : []
   const bookData = Array.isArray(data.book) ? data.book : []
-  const coins = typeof data.coins === 'number' && Number.isSafeInteger(data.coins) && data.coins > 0 ? data.coins : 0
-  const wins = typeof data.wins === 'number' && Number.isSafeInteger(data.wins) && data.wins > 0 ? data.wins : 0
+  const claimedData = Array.isArray(data.claimed) ? data.claimed : []
+  const num = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0)
   return {
-    coins,
-    wins,
+    coins: num(data.coins),
+    wins: num(data.wins),
+    totalFed: num(data.totalFed),
+    totalBursts: num(data.totalBursts),
     mods: [0, 1, 2, 3].map((i) => Math.min(5, Math.max(0, Number(modsData[i]) | 0))),
     book: Array.from({ length: WEAPON_COUNT }, (_, i) => bookData[i] === true),
+    claimed: [0, 1, 2, 3].map((i) => claimedData[i] === true),
   }
 }
 
 export type Save = ReturnType<typeof restore>
+export function claimMilestone(s: Save, i: number) {
+  const m = MILESTONES[i]
+  if (!m || s.claimed[i] || m.progress(s) < m.target) return false
+  s.claimed[i] = true
+  s.coins += m.reward
+  return true
+}
 export function modCost(lv: number) {
   return MOD_COSTS[Math.min(MOD_COSTS.length - 1, Math.max(0, lv))]
 }
@@ -412,29 +439,59 @@ export class Game {
     const wSlots = this.equippedWeapons
     const pSlots = this.equippedPassives
     const out: number[] = []
-    const options: number[] = []
+
+    // 1. 必出已满足条件的招牌套餐超武进化
     for (let i = 0; i < WEAPON_COUNT; i++) {
       if (this.weapons[i] === 5 && this.passives[i]) out.push(i + WEAPON_COUNT * 2)
-      if ((this.weapons[i] > 0 && this.weapons[i] < 5) || (this.weapons[i] === 0 && wSlots < MAX_SLOTS)) options.push(i)
-      if ((this.passives[i] > 0 && this.passives[i] < 3) || (this.passives[i] === 0 && pSlots < MAX_SLOTS))
-        options.push(i + WEAPON_COUNT)
     }
-    // 三阶海克斯强化抽取：Lv.2/4 保底白银/黄金海克斯，Lv.3/精英宝箱必出棱彩海克斯，其余升级按概率出三阶强化
-    const pickHexByTier = (tier: HexTier) => {
-      const avail = HEX_AUGMENTS.filter((h, idx) => h.tier === tier && !this.hexes[idx] && !exclude.includes(h.id))
-      return avail.length ? avail[Math.floor(rand(avail.length))].id : -1
+
+    // 2. 固定里程碑海克斯专场（模仿金铲铲 2-1 / 3-2 / 4-2：Lv.2 白银、Lv.5 黄金、Lv.8 棱彩，不稀释普通升级）
+    const pickHexTier = (tier: HexTier) =>
+      HEX_AUGMENTS.filter((h, idx) => h.tier === tier && !this.hexes[idx] && !exclude.includes(h.id)).map((h) => h.id)
+    if (!this.chest && out.length === 0 && (this.level === 2 || this.level === 5 || this.level === 8)) {
+      const targetTier: HexTier = this.level === 2 ? 'silver' : this.level === 5 ? 'gold' : 'prism'
+      const tierPool = pickHexTier(targetTier)
+      const hexOut: number[] = []
+      while (hexOut.length < 3 && tierPool.length) hexOut.push(...tierPool.splice(Math.floor(rand(tierPool.length)), 1))
+      if (hexOut.length === 3) return hexOut
     }
-    if (out.length < 3) {
-      let hexId = -1
-      if (this.chest || this.level === 3 || rand(1) < 0.18) hexId = pickHexByTier('prism')
-      if (hexId < 0 && (this.level === 4 || rand(1) < 0.32)) hexId = pickHexByTier('gold')
-      if (hexId < 0 && (this.level === 2 || rand(1) < 0.35)) hexId = pickHexByTier('silver')
-      if (hexId >= 0) out.push(hexId)
+
+    // 3. 普通升级与精英宝箱：智能构筑保底（优先推已装备主菜升级或对应搭档调料，防止卡池稀释）
+    const priority: number[] = []
+    const normal: number[] = []
+    for (let i = 0; i < WEAPON_COUNT; i++) {
+      if (this.weapons[i] > 0 && this.weapons[i] < 5) priority.push(i)
+      else if (this.weapons[i] === 0 && wSlots < MAX_SLOTS) normal.push(i)
+
+      const isPartner = this.weapons[i] > 0
+      if (this.passives[i] > 0 && this.passives[i] < 3) priority.push(i + WEAPON_COUNT)
+      else if (this.passives[i] === 0 && pSlots < MAX_SLOTS) (isPartner ? priority : normal).push(i + WEAPON_COUNT)
     }
-    const fresh = options.filter((o) => !exclude.includes(o))
-    const pool = fresh.length + out.length >= 3 ? fresh : options
-    for (let i = WEAPON_COUNT * 3; pool.length + out.length < 3; i++) pool.push(i)
-    while (out.length < 3) out.push(...pool.splice(Math.floor(rand(pool.length)), 1))
+
+    // 精英宝箱额外混入 1 张棱彩/黄金海克斯
+    if (this.chest && out.length < 3) {
+      const hPool = [...pickHexTier('prism'), ...pickHexTier('gold')]
+      if (hPool.length) out.push(hPool[Math.floor(rand(hPool.length))])
+    }
+
+    // 至少保底 1 张已有主菜升级或搭档调料
+    const freshPrio = priority.filter((x) => !exclude.includes(x) && !out.includes(x))
+    if (out.length < 3 && freshPrio.length) {
+      out.push(...freshPrio.splice(Math.floor(rand(freshPrio.length)), 1))
+    }
+
+    // 其余卡位按 2.5 倍权重优先从已构筑池抽取
+    const weighted: number[] = [...freshPrio, ...freshPrio, ...normal.filter((x) => !exclude.includes(x) && !out.includes(x))]
+    const fallback = [...priority, ...normal].filter((x) => !out.includes(x))
+    const takeUnique = (src: number[]) => {
+      while (out.length < 3 && src.length) {
+        const pick = src.splice(Math.floor(rand(src.length)), 1)[0]
+        if (!out.includes(pick)) out.push(pick)
+      }
+    }
+    takeUnique(weighted)
+    takeUnique(fallback)
+    for (let i = WEAPON_COUNT * 3; out.length < 3; i++) out.push(i)
     out.length = 3
     return out
   }
@@ -517,6 +574,8 @@ export class Game {
     if (this.result) return
     this.result = reason
     this.save.coins += this.coins
+    this.save.totalFed += this.fed
+    this.save.totalBursts += this.bursts
     if (reason === '夜市销冠') this.save.wins++
     this.persist()
     this.sound('finish')
@@ -527,7 +586,8 @@ export class Game {
     const e = this.guests.add(k, p.x, p.y)
     move(e, a, Math.min(410 / Math.abs(Math.cos(a)), (this.height / 2 + 40) / Math.abs(Math.sin(a))))
     move(e, a + Math.PI / 2, offset)
-    e.hp = stats[k][0]
+    const timeScale = k === 7 || k === 6 ? 1 : 1 + 0.12 * (this.time / 60)
+    e.hp = Math.round(stats[k][0] * timeScale)
     e.r = stats[k][5]
     e.angle = aim(e, p)
     if (k < 5 && rand(1) < 0.25) e.taunt = TAUNTS[Math.floor(rand(TAUNTS.length))]
@@ -597,9 +657,10 @@ export class Game {
     const crit = match || rand(1) < critChance
     const eliteBonus = e.kind === 5 || e.kind === 7 ? 1 + 0.15 * this.passives[5] + (i === 5 && this.weapons[5] === 6 ? 0.4 : 0) : 1
     const fragileBonus = e.fragile > 0 ? 1.3 : 1
+    const critMul = crit ? 2 + 0.15 * this.passives[5] : 1
     const dmg =
       value *
-      (crit ? 2 : 1) *
+      critMul *
       (spicy && this.hot ? 1.5 : 1) *
       (spicy && this.hexes[6] ? 1.35 : 1) *
       (this.hexes[1] ? 1.18 : 1) *
@@ -729,13 +790,13 @@ export class Game {
       this.cool[i] = cooldowns[i] * lvCdMul
 
       if (i === 6) {
-        // 臭豆腐螺蛳粉：贴身香气冲击波（每级范围与伤害大幅增强）
-        const r = (up ? 235 : 118 + l * 24) * this.range
+        // 臭豆腐螺蛳粉：贴身核爆香气冲击波（拉平秒伤基准）
+        const r = (up ? 235 : 124 + l * 24) * this.range
         const wave = this.shots.add(6, p.x, p.y, 0.42)
         wave.r = r
-        const push = (up ? 92 : 46 + l * 9) * (1 + 0.18 * this.passives[6])
+        const push = (up ? 92 : 48 + l * 9) * (1 + 0.18 * this.passives[6])
         this.grid.around(p, r, (e) => {
-          this.hit(e, 6, up ? 38 : 14 * (1 + 0.25 * (l - 1)))
+          this.hit(e, 6, up ? 90 : 28 * (1 + 0.28 * (l - 1)))
           if (e.life > 0) {
             move(e, aim(p, e), e.kind === 7 ? push * 0.2 : push)
             if (up) e.fragile = 4
@@ -760,7 +821,7 @@ export class Game {
           : i === 3
           ? up
             ? 3
-            : l >= 3
+            : l >= 4
             ? 2
             : 1
           : i === 4
@@ -819,11 +880,12 @@ export class Game {
             : (14 + l * 1.2) * this.range
 
         if (i === 2) {
-          const b = up ? p : this.guests.items[Math.floor(rand(this.guests.items.length))]
-          q.x = b.x + (up ? ((j % 3) - 1) * 215 : rand(110) - 55)
-          q.y = b.y + (up ? (Math.floor(j / 3) - 1) * 215 : rand(110) - 55)
+          // 火锅首锅优先砸向最近食客脚下，确保 1 级起手防身稳健
+          const b = up ? p : j === 0 && target ? target : this.guests.items[Math.floor(rand(this.guests.items.length))]
+          q.x = b.x + (up ? ((j % 3) - 1) * 215 : j === 0 ? 0 : rand(90) - 45)
+          q.y = b.y + (up ? (Math.floor(j / 3) - 1) * 215 : j === 0 ? 0 : rand(90) - 45)
         }
-        q.hp = i === 3 ? l * 2 + 1 + this.passives[4] : up ? 10 : Math.ceil((l + 1) / 2) + this.passives[4]
+        q.hp = i === 3 ? l + 3 + this.passives[4] : up ? 10 : Math.ceil((l + 1) / 2) + this.passives[4]
       }
     }
 
@@ -882,7 +944,7 @@ export class Game {
           for (const e of this.guests.items) {
             if (e.life <= 0) continue
             if (pointSegDistSq(e.x, e.y, p.x, p.y, ex, ey) <= (halfW + e.r) ** 2) {
-              this.hit(e, 5, up ? 24 : 14 + l * 3)
+              this.hit(e, 5, up ? 32 : 20 * (1 + 0.22 * (l - 1)))
             }
           }
         }
@@ -909,7 +971,7 @@ export class Game {
       this.grid.around(q, q.r, (e) => {
         if (q.life <= 0 || q.hits.has(e) || q.wait > this.time) return
         q.hits.add(e)
-        const baseHit = i === 0 ? 18 * (1 + 0.2 * (l - 1)) : 24 * (1 + 0.2 * (l - 1)) * (up ? 1.15 ** q.power : 1)
+        const baseHit = i === 0 ? 18 * (1 + 0.2 * (l - 1)) : 20 * (1 + 0.18 * (l - 1)) * (up ? 1.15 ** q.power : 1)
         this.hit(e, i, baseHit)
         if (this.hexes[9] && q.power < 100) {
           for (const da of [-0.42, 0.42]) {

@@ -12,10 +12,11 @@ const built = await build({
 });
 const code = built.outputFiles[0].text;
 const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-const { Game, restore, buy, packageNames, WEAPON_COUNT, MAX_SLOTS } = mod;
+const { Game, restore, buy, claimMilestone, packageNames, WEAPON_COUNT, MAX_SLOTS, BOSS_MAX_HP } = mod;
 
 assert.equal(WEAPON_COUNT, 8);
 assert.equal(MAX_SLOTS, 4);
+assert.equal(BOSS_MAX_HP, 6500);
 
 // 2. 存档读写与局外改造测试（兼容旧版 4 格图鉴并扩展为 8 格）
 const badSave = restore('not-json');
@@ -225,6 +226,44 @@ gFun.tick(0.05, 0, 0);
 assert.ok(gFun.magnet > 0, '拾取磁铁应触发全屏吸物');
 assert.equal(distantXp.wait, 1, '磁铁期间应吸附远处掉落物');
 assert.ok(events.includes('pickup_xp') && events.includes('pickup_coin') && events.includes('pickup_magnet'));
+
+// 11.6 数值平衡与长线留存体检：
+// - 里程碑领奖与防重复领取
+const sMile = restore(JSON.stringify({ coins: 10, totalFed: 55, totalBursts: 2 }));
+assert.equal(claimMilestone(sMile, 0), true, '累计喂饱 50 人应可领取 50 金币里程碑');
+assert.equal(sMile.coins, 60);
+assert.equal(claimMilestone(sMile, 0), false, '同一里程碑不可重复领取');
+
+// - 固定里程碑海克斯专场（Lv.2 全白银海克斯）与普通级智能保底（Lv.3 必含已装备主菜或搭档调料）
+const gDraft = new Game(restore(null));
+gDraft.xp = gDraft.need;
+gDraft.offer(); // Lv.2 白银海克斯专场
+assert.ok(gDraft.choices.every((c) => c >= 27 && c <= 30), 'Lv.2 应触发纯白银海克斯专场');
+gDraft.choose(gDraft.choices[0]);
+gDraft.xp = gDraft.need;
+gDraft.offer(); // Lv.3 普通升级应保底至少 1 张已有主菜(0)或搭档调料(8)
+assert.ok(
+  gDraft.choices.includes(0) || gDraft.choices.includes(8),
+  '普通升级应保底出现已有主菜升级或其搭档调料，防止卡池稀释'
+);
+
+// - 8 把主武器 1 级实测体检：3 秒模拟对近身靶标均有稳定输出，无零输出或刮痧武器
+const outputs = [];
+for (let w = 0; w < WEAPON_COUNT; w++) {
+  const gw = new Game(restore(null), () => {}, () => {}, () => {}, w);
+  gw.seeded = true;
+  const dummy = gw.spawn(5, 0, 0);
+  dummy.x = 92;
+  dummy.y = 0;
+  dummy.hp = 5000;
+  for (let s = 0; s < 60; s++) {
+    dummy.x = 92;
+    dummy.y = 0;
+    gw.tick(0.05, 0, 0);
+  }
+  outputs.push(Math.round(gw.output[w]));
+  assert.ok(gw.output[w] >= 25, `主武器 ${w} 在 Lv.1 3秒输出过低 (${gw.output[w]})`);
+}
 
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
