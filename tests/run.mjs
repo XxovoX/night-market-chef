@@ -26,6 +26,8 @@ const {
   MAX_MOD_LEVEL,
   BOSS_MAX_HP,
   BOSS_SPAWN_TIME,
+  CITY_CHAPTERS,
+  CURRENT_CITY,
   HEX_AUGMENTS,
 } = mod;
 
@@ -438,6 +440,7 @@ for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'asset
 
 // 13. UI/UX 与真机发布守卫：线上禁测试清空存档按钮、禁运行时 ctx.filter、小票长按预览、触屏引导、弹窗固定关闭、无障碍标签与防误触
 const webSrc = readFileSync('web.ts', 'utf8');
+const gameSrc = readFileSync('assets/scripts/game.ts', 'utf8');
 const polishSrc = readFileSync('assets/scripts/polish.ts', 'utf8');
 assert.ok(!webSrc.includes('btn-reset-save') && !webSrc.includes('reset-confirm-box'), 'web.ts 线上版不得暴露测试用的清空全部存档按钮');
 assert.ok(!/ctx\.filter\s*=/.test(webSrc), 'web.ts 渲染循环禁止使用 ctx.filter，需用离线预烘贴图变体以保证真机满帧与旧版 iOS 兼容');
@@ -496,5 +499,49 @@ for (let i = 0; i < 24; i++) gLeave.tick(0.05, 0, 0);
 assert.ok(!gLeave.guests.items.includes(gl), '离场演出播完后食客应自然淡出并回收对象池');
 assert.ok(webSrc.includes("e.leave > 0") && webSrc.includes('吃饱啦'), 'web.ts 必须渲染吃饱开心离场动画与满足气泡');
 assert.ok(!webSrc.includes('fedPops'), 'web.ts 不得退回旧的原地消失式 fedPops 演出');
+
+assert.ok(existsSync('WORLDVIEW.md'), '世界观与文旅设定文档 WORLDVIEW.md 必须存在');
+
+// 16. 文旅世界观「一城市一图一菜一 Boss」与首站杭州守卫
+assert.ok(CITY_CHAPTERS.length >= 1, '至少应配置首站城市章节');
+assert.equal(CURRENT_CITY.order, 1);
+assert.equal(CURRENT_CITY.city, '杭州');
+assert.equal(CURRENT_CITY.mapName, '南宋御街夜市');
+assert.equal(CURRENT_CITY.dish, '龙井虾仁');
+assert.ok(CURRENT_CITY.bossName.includes('500万粉'), '首站 Boss 应为 500万粉毒舌探店博主');
+assert.ok(CURRENT_CITY.hashtag.includes('美食荒漠') && CURRENT_CITY.menuHook.includes('美食荒漠'), '首站必须保留「杭州美食荒漠」反差梗并反转为追着锅气跑');
+for (const key of [
+  'station',
+  'introLine',
+  'dishEffect',
+  'bossIntroLine',
+  'bossTauntStart',
+  'bossTauntWave',
+  'bossTauntSpawn',
+  'bossTauntPhase2',
+  'bossFeedPopup',
+  'victoryTitle',
+  'victorySub',
+  'lore',
+]) {
+  assert.ok(String(CURRENT_CITY[key] || '').length > 0, `城市章节字段 ${key} 不得为空`);
+}
+assert.ok(CURRENT_CITY.bossFeedPopup.includes('美食荒漠') && CURRENT_CITY.victorySub.includes('美食荒漠'), '喂服 Boss 后的文案必须完成「美食荒漠 → 真香」的反转闭环');
+assert.ok(Array.isArray(CURRENT_CITY.culture) && CURRENT_CITY.culture.includes('南宋御街') && CURRENT_CITY.culture.includes('龙井茶'), '城市章节应包含真实文旅风物标签');
+
+// 首站城市限定招牌菜：龙井虾仁定时茶香回甘回血（18 秒一次，回 1 点耐心）
+const gCity = new Game(restore(null));
+gCity.seeded = true;
+gCity.spawnIn = 999;
+gCity.hp = 40;
+gCity.cityDishCd = 0.01;
+gCity.tick(0.05, 0, 0);
+assert.equal(gCity.hp, 41, '首站限定菜龙井虾仁到点应触发茶香回甘回复 1 点耐心');
+assert.equal(gCity.cityDishCd, CURRENT_CITY.dishInterval, '龙井虾仁触发后应按城市配置周期重新计时');
+assert.equal(gCity.notice, CURRENT_CITY.introLine, '开局播报应展示当前城市章节开场白');
+assert.ok(gameSrc.includes('CURRENT_CITY.bossTauntStart') && gameSrc.includes('CURRENT_CITY.bossTauntPhase2') && gameSrc.includes('CURRENT_CITY.bossIntroLine'), 'Boss 与探店博主的台词必须读取城市章节配置，而非写死通用文案');
+assert.ok(webSrc.includes('id="menu-city"') && webSrc.includes('id="book-city-card"') && webSrc.includes('CURRENT_CITY.bossFeedPopup'), '首页站牌、图鉴城市卡与喂服反转文案必须接入城市章节');
+assert.ok(webSrc.includes('南宋御街') && webSrc.includes('CURRENT_CITY.victoryTitle'), '战斗场景与胜利横幅必须体现首站杭州城市身份');
+assert.ok(!/^export const CITY_CHAPTERS[\s\S]*id: 'hangzhou'/.test(webSrc), '城市章节数据源应维护在 game.ts 而非 web.ts');
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯）通过！`);

@@ -36,6 +36,66 @@ export const DIFF_UNLOCK_HINTS = [
   '通关「周末黄金周」解锁',
 ]
 
+/**
+ * 文旅世界观：一城市 · 一图 · 一菜 · 一 Boss
+ * 后续每新增一座城市，只需在 CITY_CHAPTERS 追加一条章节配置，并配套地图与关卡内容。
+ */
+export interface ICityChapter {
+  id: string
+  order: number
+  station: string
+  city: string
+  mapName: string
+  hashtag: string
+  menuHook: string
+  introLine: string
+  dish: string
+  dishEffect: string
+  dishInterval: number
+  dishHeal: number
+  bossName: string
+  bossIntroLine: string
+  bossTauntStart: string
+  bossTauntWave: string
+  bossTauntSpawn: string
+  bossTauntPhase2: string
+  bossFeedPopup: string
+  victoryTitle: string
+  victorySub: string
+  culture: string[]
+  lore: string
+}
+
+export const CITY_CHAPTERS: ICityChapter[] = [
+  {
+    id: 'hangzhou',
+    order: 1,
+    station: '首站',
+    city: '杭州',
+    mapName: '南宋御街夜市',
+    hashtag: '#杭州美食荒漠#',
+    menuHook: '网上说杭州是美食荒漠？食客正追着锅气跑！',
+    introLine: '杭州站 · 南宋御街开市！食客已追着锅气来啦！',
+    dish: '龙井虾仁',
+    dishEffect: '每 18 秒茶香回甘 +1 耐心',
+    dishInterval: 18,
+    dishHeal: 1,
+    bossName: '500万粉毒舌探店博主',
+    bossIntroLine: '打烊前最后一单：500万粉毒舌博主来杭州直播打假了！',
+    bossTauntStart: '听说杭州是美食荒漠？5 分钟后我来直播打假！',
+    bossTauntWave: '直播间 50 万人蹲守：杭州到底有没有夜宵？',
+    bossTauntSpawn: '镜头对准南宋御街了，端出你的招牌菜！',
+    bossTauntPhase2: '直播间冲上 100 万，弹幕全在刷「美食荒漠」！',
+    bossFeedPopup: '真香封神！杭州不是美食荒漠！',
+    victoryTitle: '杭州站 · 今夜销冠！',
+    victorySub: '500万粉毒舌博主当场真香 · 杭州不是美食荒漠！',
+    culture: ['南宋御街', '西湖', '龙井茶', '宋韵'],
+    lore: '南宋御街的青石板被灯笼照得发亮。网上还在吵「杭州是不是美食荒漠」，摊车刚支起锅，整条街的食客已经循着锅气追了过来。',
+  },
+]
+
+export const CURRENT_CITY = CITY_CHAPTERS[0]
+
 /** 8 把主菜开局专属微型特质 */
 export const starterTraits = [
   '起手锅气获取 +10%',
@@ -656,6 +716,8 @@ export class Game {
   wave = 0
   boss?: Thing
   hurt = 0
+  /** 城市限定招牌菜的倒计时（秒）：首站杭州为龙井虾仁茶香回甘 */
+  cityDishCd = 7
 
   constructor(
     public save: Save,
@@ -673,6 +735,7 @@ export class Game {
     const bonusRerolls = (prepLv >= 3 ? 1 : 0) + (prepLv >= 6 ? 1 : 0) + (prepLv >= 8 ? 1 : 0)
     this.rerolls = 2 + bonusRerolls + (sw === 7 ? 1 : 0)
     this.weapons = Array.from({ length: WEAPON_COUNT }, (_, i) => (i === sw ? 1 : 0))
+    this.say(CURRENT_CITY.introLine)
   }
 
   get diffCfg(): IDifficulty {
@@ -1225,7 +1288,7 @@ export class Game {
     const minQuota = Math.round(cfg.min * (inRush ? 1.35 : 1))
     const cap = cfg.cap
 
-    if (at(2)) this.rivalSay('听说这条街很难吃？5 分钟后我来直播打假！')
+    if (at(2)) this.rivalSay(CURRENT_CITY.bossTauntStart)
     // 脚本化密集阵型潮（参考吸血鬼幸存者/弹壳特攻队节奏波峰）
     if (at(30)) {
       for (let j = 0; j < 7; j++) {
@@ -1263,7 +1326,7 @@ export class Game {
     if (at(180)) {
       this.spawnRingSwarm(1, 16, cap)
       this.say('网红打卡潮 · 20 秒人海来袭！')
-      this.rivalSay('直播间 50 万人在看，今天谁能接住我的流量？')
+      this.rivalSay(CURRENT_CITY.bossTauntWave)
       if (this.difficulty === 2) {
         this.spawn(5)
         this.say('地狱加码：探店副手提前进场！')
@@ -1271,8 +1334,8 @@ export class Game {
     }
     if (!this.boss && at(BOSS_SPAWN_TIME)) {
       this.spawn(7)
-      this.say('打烊前最后一单：500 万粉探店博主来了！')
-      this.rivalSay('镜头对准了，端出你的招牌菜！')
+      this.say(CURRENT_CITY.bossIntroLine)
+      this.rivalSay(CURRENT_CITY.bossTauntSpawn)
     }
     if (at(this.nextBarrel)) {
       this.nextBarrel += 24
@@ -2156,6 +2219,15 @@ export class Game {
     this.bossSecDmg = Math.max(0, this.bossSecDmg - 500 * dt)
     this.camZoomPulse = Math.max(0, this.camZoomPulse - dt * 0.28)
     this.evoFlash = Math.max(0, this.evoFlash - dt)
+    // 首站城市限定招牌菜（杭州 · 龙井虾仁）：茶香回甘，定时回复耐心
+    this.cityDishCd -= dt
+    if (this.cityDishCd <= 0) {
+      this.cityDishCd = CURRENT_CITY.dishInterval
+      if (this.hp < this.max) {
+        this.heal(CURRENT_CITY.dishHeal)
+        this.popup(this.player, `${CURRENT_CITY.dish} · 回甘 +${CURRENT_CITY.dishHeal}`, '#86efac')
+      }
+    }
     for (const q of this.shots.items) {
       if (q.chemCd > 0) q.chemCd -= dt
     }
@@ -2359,7 +2431,7 @@ export class Game {
           this.bossPhase = 2
           this.bossInvuln = 1.5 // 1.5 秒狂暴转场无敌保护，防止高爆发直接蒸发跳过二阶段演出
           this.camZoomPulse = 0.08
-          this.rivalSay('直播间冲破 100 万人了，给我加灯！')
+          this.rivalSay(CURRENT_CITY.bossTauntPhase2)
           this.say('Boss 狂暴二阶段！躲开聚光灯，打爆辣油桶反杀！')
           this.spotlights = [
             { x: e.x - 160, y: e.y, r: 68 },

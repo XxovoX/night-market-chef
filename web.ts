@@ -1,6 +1,7 @@
 import {
   BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
+  CURRENT_CITY,
   DIFFICULTIES,
   DIFF_UNLOCK_HINTS,
   Game,
@@ -354,7 +355,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .ico-lg{width:32px;height:32px;object-fit:contain;vertical-align:middle;flex-shrink:0}
 
 /* 首页 */
-.menu-overlay{padding:0!important;justify-content:space-between!important;background:linear-gradient(180deg,rgba(14,10,24,.62) 0%,rgba(14,10,24,.06) 28%,rgba(14,10,24,.08) 60%,rgba(14,10,24,.92) 100%),url('./sprites/home_bg.jpg') center/cover no-repeat!important;backdrop-filter:none!important}
+.menu-overlay{padding:0!important;justify-content:space-between!important;overflow-y:auto;overflow-x:hidden;background:linear-gradient(180deg,rgba(14,10,24,.62) 0%,rgba(14,10,24,.06) 28%,rgba(14,10,24,.08) 60%,rgba(14,10,24,.92) 100%),url('./sprites/home_bg.jpg') center/cover no-repeat!important;backdrop-filter:none!important}
 .menu-top{width:100%;padding:calc(14px + env(safe-area-inset-top, 0px)) 16px 0;display:flex;flex-direction:column;align-items:center;gap:10px}
 .menu-bar{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .menu-pill{background:rgba(18,12,28,.78);border:1.5px solid rgba(255,214,110,.5);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:800;color:#ffeab5;backdrop-filter:blur(4px);box-shadow:0 4px 12px rgba(0,0,0,.35);display:inline-flex;align-items:center;gap:6px}
@@ -364,6 +365,13 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .brand-plaque{padding:10px 26px 9px;border-radius:18px;background:linear-gradient(180deg,rgba(48,18,26,.88),rgba(24,10,18,.92));border:2.5px solid #ffaa4c;box-shadow:0 0 28px rgba(255,126,52,.45),0 8px 20px rgba(0,0,0,.45),inset 0 0 14px rgba(255,196,92,.25);text-align:center}
 .brand-title{margin:0;font-size:34px;font-weight:900;letter-spacing:.08em;color:#fff7e6;text-shadow:0 0 14px rgba(255,152,58,.82),0 3px 0 #8a2312}
 .brand-sub{margin:3px 0 0;color:#ffdca0;font-size:12px;font-weight:800;letter-spacing:.14em;text-shadow:0 1px 4px rgba(0,0,0,.9)}
+/* 文旅城市站牌：一城市 · 一图 · 一菜 · 一 Boss */
+.city-banner{width:100%;max-width:94%;border-radius:14px;padding:8px 12px;background:linear-gradient(180deg,rgba(46,23,18,.9),rgba(20,11,20,.92));border:1.5px solid rgba(255,196,92,.55);box-shadow:0 6px 18px rgba(0,0,0,.38),inset 0 0 14px rgba(255,196,92,.08);display:flex;flex-direction:column;gap:4px;text-align:center}
+.city-banner-top{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:#fff3d6;font-weight:900}
+.city-station-tag{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:linear-gradient(180deg,#ffd65a,#f59e0b);color:#2a1204;font-size:10.5px;font-weight:900;letter-spacing:.04em}
+.city-hashtag{font-size:10.5px;font-weight:800;color:#ffb4a8;background:rgba(239,68,68,.16);border:1px solid rgba(255,140,120,.42);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.city-banner-hook{font-size:12.5px;font-weight:900;color:#ffe6a8;letter-spacing:.02em;line-height:1.35}
+.city-banner-dish{font-size:11px;font-weight:800;color:#c8f0d4;line-height:1.3}
 .goal-strip{background:rgba(20,11,26,.84);border:1.5px solid rgba(255,196,92,.45);border-radius:12px;padding:7px 12px;font-size:12px;font-weight:800;color:#ffe6a8;text-align:center;backdrop-filter:blur(4px);max-width:94%;display:flex;align-items:center;justify-content:center;gap:8px}
 .goal-strip.claimable{border-color:#ffd65a;background:rgba(66,34,14,.92);box-shadow:0 0 18px rgba(255,196,72,.32)}
 .claim-btn{border:none;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:900;background:linear-gradient(180deg,#ffe066,#f59e0b);color:#261002;cursor:pointer;white-space:nowrap;transition:transform .1s}
@@ -510,6 +518,12 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .buy-btn.maxed{background:rgba(74,222,128,.16);color:#86efac;border:1px solid rgba(74,222,128,.35)}
 
 .book-banner{font-size:12px;color:#ffe6a8;background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.28);border-radius:10px;padding:7px 10px;text-align:center;font-weight:700}
+.book-city-card{padding:10px 11px;border-radius:12px;background:linear-gradient(180deg,rgba(46,24,20,.86),rgba(26,16,32,.9));border:1.5px solid rgba(255,196,92,.45);display:flex;flex-direction:column;gap:6px}
+.book-city-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#fff3d6}
+.book-city-hook{font-size:12px;font-weight:900;color:#ffe6a8;line-height:1.4}
+.book-city-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11px;font-weight:800}
+.book-city-meta span{padding:2px 7px;border-radius:999px;background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.28);color:#f5dca0}
+.book-city-lore{font-size:11.5px;color:#d6c6d8;line-height:1.5}
 .book-item{flex-direction:column;align-items:stretch;gap:6px}
 .book-item.locked{opacity:.72;background:rgba(30,22,38,.7)}
 .book-head{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px}
@@ -594,10 +608,11 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 /* 关底博主喂服慢镜烟花终结演出横幅 */
 @keyframes victoryPop{0%{opacity:0;transform:scale(.76) translateY(14px)}55%{opacity:1;transform:scale(1.04) translateY(0)}100%{opacity:1;transform:scale(1) translateY(0)}}
 .victory-overlay{position:absolute;inset:0;z-index:19;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:22%;pointer-events:auto;cursor:pointer;background:radial-gradient(circle at 50% 45%,rgba(255,196,72,.16),rgba(12,8,18,.28) 72%)}
-.victory-plaque{padding:14px 28px;border-radius:18px;text-align:center;background:linear-gradient(180deg,rgba(56,22,20,.92),rgba(26,10,16,.94));border:2.5px solid #ffd65a;box-shadow:0 0 36px rgba(255,180,58,.65),0 12px 30px rgba(0,0,0,.55);animation:victoryPop .42s cubic-bezier(.22,1,.36,1) both}
-.victory-title{font-size:28px;font-weight:900;letter-spacing:.1em;color:#fff7d6;text-shadow:0 0 18px rgba(255,204,72,.85),0 3px 0 #9a2414}
+.victory-plaque{padding:13px 24px;border-radius:18px;text-align:center;background:linear-gradient(180deg,rgba(56,22,20,.92),rgba(26,10,16,.94));border:2.5px solid #ffd65a;box-shadow:0 0 36px rgba(255,180,58,.65),0 12px 30px rgba(0,0,0,.55);animation:victoryPop .42s cubic-bezier(.22,1,.36,1) both}
+.victory-title{font-size:26px;font-weight:900;letter-spacing:.08em;white-space:nowrap;color:#fff7d6;text-shadow:0 0 18px rgba(255,204,72,.85),0 3px 0 #9a2414}
 .victory-sub{margin-top:5px;font-size:13px;font-weight:800;color:#ffe29a;letter-spacing:.06em}
 .victory-skip{margin-top:10px;font-size:11px;font-weight:700;color:rgba(255,244,214,.76);background:rgba(16,10,22,.62);padding:3px 10px;border-radius:999px}
+@media (max-height:700px){.menu-top{gap:6px;padding-top:calc(8px + env(safe-area-inset-top, 0px))}.city-banner{padding:6px 10px;gap:2px}.menu-dock{gap:6px;padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px))}.brand-title{font-size:30px}}
 `;
 
 export function mountWebGame() {
@@ -690,9 +705,18 @@ export function mountWebGame() {
           </div>
           <div class="brand-plaque">
             <h1 class="brand-title">夜市颠勺王</h1>
-            <p class="brand-sub">今晚 19:00 开市</p>
+            <p class="brand-sub">今晚 19:00 开市 · ${CURRENT_CITY.station} · ${CURRENT_CITY.city}</p>
           </div>
-          <div class="goal-strip" id="menu-goal">今晚悬念：500万粉毒舌博主放话砸场，喂服他！</div>
+          <div class="city-banner" id="menu-city">
+            <div class="city-banner-top">
+              <span class="city-station-tag">${CURRENT_CITY.station}</span>
+              <span>${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</span>
+              <span class="city-hashtag">${CURRENT_CITY.hashtag}</span>
+            </div>
+            <div class="city-banner-hook">${CURRENT_CITY.menuHook}</div>
+            <div class="city-banner-dish">城市限定招牌菜 · ${CURRENT_CITY.dish}：${CURRENT_CITY.dishEffect}</div>
+          </div>
+          <div class="goal-strip" id="menu-goal">今晚悬念：500万粉毒舌博主空降${CURRENT_CITY.city}打假，喂服他！</div>
         </div>
         <div class="menu-dock">
           <div class="diff-bar" id="diff-bar"></div>
@@ -765,8 +789,8 @@ export function mountWebGame() {
 
       <div id="victory-overlay" class="victory-overlay hidden">
         <div class="victory-plaque">
-          <div class="victory-title">今夜夜市销冠！</div>
-          <div class="victory-sub">500万粉毒舌博主已被彻底喂服 · 全场五星好评</div>
+          <div class="victory-title" id="victory-title">${CURRENT_CITY.victoryTitle}</div>
+          <div class="victory-sub" id="victory-sub">${CURRENT_CITY.victorySub}</div>
         </div>
         <div class="victory-skip">轻触屏幕直接看销冠小票</div>
       </div>
@@ -775,7 +799,7 @@ export function mountWebGame() {
         <div class="receipt-shell">
           <div class="receipt" id="receipt-card">
             <h2><span id="rc-heading">夜市销冠小票</span><span class="grade-badge" id="rc-grade">S</span></h2>
-            <div class="sub" id="rc-sub">营业时刻 19:00 · 夜市单局结算</div>
+            <div class="sub" id="rc-sub">营业时刻 19:00 · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
             <div class="r-bonuses hidden" id="rc-bonuses"></div>
             <div class="sep"></div>
             <div class="r-row"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
@@ -901,6 +925,20 @@ export function mountWebGame() {
             </div>
           </div>
           <div class="modal-body has-fade">
+            <div class="book-city-card" id="book-city-card">
+              <div class="book-city-head">
+                <span class="city-station-tag">${CURRENT_CITY.station}</span>
+                <strong>${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</strong>
+                <span class="city-hashtag">${CURRENT_CITY.hashtag}</span>
+              </div>
+              <div class="book-city-hook">${CURRENT_CITY.menuHook}</div>
+              <div class="book-city-meta">
+                <span>城市限定招牌菜：${CURRENT_CITY.dish}</span>
+                <span>守关：${CURRENT_CITY.bossName}</span>
+                <span>风物：${CURRENT_CITY.culture.join(' · ')}</span>
+              </div>
+              <div class="book-city-lore">${CURRENT_CITY.lore}</div>
+            </div>
             <div class="book-banner" id="book-banner">局内合成招牌套餐即可点亮图鉴，每道永久增伤 +2%</div>
             <div id="book-list" style="display:flex;flex-direction:column;gap:9px"></div>
           </div>
@@ -1531,7 +1569,7 @@ export function mountWebGame() {
     g.fillText(`${heading} [${game.grade}]`, 280, 82);
     g.fillStyle = isBlackGold ? '#d4bc84' : '#6e6258';
     g.font = '18px monospace';
-    g.fillText(`营业时刻 ${formatNightClock(game.time)} · 夜市单局结算`, 280, 118);
+    g.fillText(`营业时刻 ${formatNightClock(game.time)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, 280, 118);
 
     g.strokeStyle = isBlackGold ? '#8a6d3b' : '#9d8f80';
     g.lineWidth = 2;
@@ -2207,7 +2245,7 @@ export function mountWebGame() {
       fx.emitFirework(bx, by);
       fx.emitFirework(game.player.x - 110, game.player.y - 90);
       fx.emitFirework(game.player.x + 110, game.player.y - 90);
-      game.popup({ x: bx, y: by - 20 }, '真香封神！五星好评！', '#ffe066', -3);
+      game.popup({ x: bx, y: by - 20 }, CURRENT_CITY.bossFeedPopup, '#ffe066', -3);
       victoryOverlay.classList.remove('hidden');
     }
 
@@ -2228,7 +2266,7 @@ export function mountWebGame() {
       $('rc-heading').textContent = receiptHeading(game.result);
       $('rc-grade').textContent = game.grade;
       $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
-      $('rc-sub').textContent = `营业时刻 ${formatNightClock(game.time)} · 夜市单局结算`;
+      $('rc-sub').textContent = `营业时刻 ${formatNightClock(game.time)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
       $('rc-result').textContent = game.result;
       $('rc-time').textContent = formatDuration(game.time + game.overtime);
       $('rc-fed').textContent = `${game.fed} 人`;
@@ -2380,6 +2418,37 @@ export function mountWebGame() {
       ctx.arc(game.player.x, game.player.y, 380, 0, TAU);
       ctx.fill();
     }
+
+    // 0.2 首站城市文旅打卡匾额：杭州 · 南宋御街（置于 HUD 下方的街面地标，不遮挡顶部信息）
+    ctx.save();
+    ctx.translate(-252, -420);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, 38, 92, 14, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#4a2c1b';
+    ctx.fillRect(-76, -6, 9, 44);
+    ctx.fillRect(67, -6, 9, 44);
+    const plaqueGrad = ctx.createLinearGradient(0, -40, 0, 10);
+    plaqueGrad.addColorStop(0, '#7a3320');
+    plaqueGrad.addColorStop(1, '#4a1c12');
+    ctx.fillStyle = plaqueGrad;
+    ctx.strokeStyle = '#ffcf6a';
+    ctx.lineWidth = 2.5;
+    drawRoundedRect(-92, -40, 184, 48, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 207, 106, 0.45)';
+    ctx.lineWidth = 1.5;
+    drawRoundedRect(-86, -34, 172, 36, 5);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe7ad';
+    ctx.textAlign = 'center';
+    ctx.font = '900 21px "Songti SC", "STSong", "KaiTi", "PingFang SC", serif';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 4;
+    ctx.fillText('南宋御街', 0, -7);
+    ctx.restore();
 
     // 0.5 文旅广场地标装饰物（四角灯笼柱、石狮、竹茶桌、牌坊石柱，不影响中心走位）
     const landmarks: [number, number, number, number][] = [
@@ -3321,7 +3390,7 @@ export function mountWebGame() {
         const ox = (Math.random() - 0.5) * 360;
         const oy = -60 + (Math.random() - 0.5) * 260;
         fx.emitFirework(game.player.x + ox, game.player.y + oy);
-        const cheers = ['五星好评！', '老板封神！', '毒舌博主服了！', '全街真香！', '直播间炸了！'];
+        const cheers = [`${CURRENT_CITY.city}不是美食荒漠！`, '老板封神！', '毒舌博主当场真香！', '全街追着锅气跑！', '直播间炸了！'];
         game.popup(
           { x: game.player.x + ox * 0.8, y: game.player.y + oy * 0.6 },
           cheers[victoryPopIdx++ % cheers.length],
