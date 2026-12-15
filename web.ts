@@ -201,14 +201,22 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .slot{background:rgba(20,14,26,.82);border:1.5px solid rgba(255,255,255,.15);border-radius:10px;padding:3px 8px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:4px}
 .slot.evo{border-color:var(--gold);background:rgba(82,48,10,.88);color:var(--gold)}
 .notice{align-self:center;margin-top:6px;background:linear-gradient(90deg,rgba(255,107,43,.92),rgba(255,176,46,.92));color:#1e0f05;font-weight:900;font-size:14px;padding:7px 16px;border-radius:999px;box-shadow:0 6px 20px rgba(255,120,40,.4)}
-.menu-card{width:100%;max-width:390px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}
-.brand-badge{background:rgba(255,138,61,.18);border:1.5px solid rgba(255,176,77,.55);color:var(--gold);padding:5px 14px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.04em}
-.brand-title{margin:0;font-size:40px;font-weight:900;letter-spacing:.04em;color:#fff4dc;text-shadow:0 4px 0 #8d2b16,0 10px 26px rgba(255,102,38,.45)}
-.brand-sub{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
-.btn{width:100%;border:none;border-radius:16px;padding:15px 18px;font-size:17px;font-weight:900;cursor:pointer;transition:transform .1s,filter .15s}
+.menu-overlay{padding:0!important;justify-content:space-between!important;background:linear-gradient(180deg,rgba(14,10,24,.58) 0%,rgba(14,10,24,.06) 28%,rgba(14,10,24,.05) 66%,rgba(14,10,24,.88) 100%),url('./sprites/home_bg.jpg') center/cover no-repeat!important;backdrop-filter:none!important}
+.menu-top{width:100%;padding:16px 16px 0;display:flex;flex-direction:column;align-items:center;gap:12px}
+.menu-bar{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.menu-pill{background:rgba(18,12,28,.74);border:1.5px solid rgba(255,214,110,.5);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;color:#ffeab5;backdrop-filter:blur(4px);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.brand-plaque{padding:11px 26px 10px;border-radius:18px;background:linear-gradient(180deg,rgba(48,18,26,.88),rgba(24,10,18,.92));border:2.5px solid #ffaa4c;box-shadow:0 0 28px rgba(255,126,52,.45),0 8px 20px rgba(0,0,0,.45),inset 0 0 14px rgba(255,196,92,.25);text-align:center}
+.brand-title{margin:0;font-size:36px;font-weight:900;letter-spacing:.08em;color:#fff7e6;text-shadow:0 0 14px rgba(255,152,58,.82),0 3px 0 #8a2312}
+.brand-sub{margin:4px 0 0;color:#ffdca0;font-size:12px;font-weight:800;letter-spacing:.16em;text-shadow:0 1px 4px rgba(0,0,0,.9)}
+.menu-dock{width:100%;padding:0 18px 22px;display:flex;flex-direction:column;gap:10px}
+.starter-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.starter-chip{background:rgba(20,13,28,.8);border:1.5px solid rgba(255,255,255,.2);border-radius:12px;padding:7px 4px;color:#e6d8ef;font-size:11px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;backdrop-filter:blur(4px);transition:transform .1s,border-color .15s}
+.starter-chip span{font-size:19px;line-height:1.1}
+.starter-chip.on{border-color:#ffd65a;background:rgba(104,42,16,.88);color:#ffe8a3;box-shadow:0 0 14px rgba(255,180,68,.35)}
+.btn{width:100%;border:none;border-radius:16px;padding:15px 18px;font-size:18px;font-weight:900;letter-spacing:.06em;cursor:pointer;transition:transform .1s,filter .15s}
 .btn:active{transform:scale(.97)}
-.btn-primary{background:linear-gradient(180deg,#ffb648,#ff6a2b);color:#240d04;box-shadow:0 6px 0 #a3330f,0 12px 24px rgba(255,106,43,.35)}
-.btn-secondary{background:var(--panel-light);color:var(--text);border:1.5px solid var(--line)}
+.btn-primary{background:linear-gradient(180deg,#ffd166,#ff6d2d);color:#260c04;box-shadow:0 5px 0 #9b2c0e,0 12px 26px rgba(255,106,43,.42)}
+.btn-secondary{background:rgba(28,19,38,.88);color:#fff4e2;border:1.5px solid rgba(255,214,130,.32);backdrop-filter:blur(4px)}
 .btn-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .modal-box{width:100%;max-width:410px;background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:88%;overflow-y:auto}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -293,18 +301,24 @@ export function mountWebGame() {
         <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动屏幕虚拟摇杆 或 WASD / 方向键移动</div>
       </div>
 
-      <div id="menu-overlay" class="overlay">
-        <div class="menu-card">
-          <div class="brand-badge">夜市烟火 · 单手解压割草</div>
-          <h1 class="brand-title">夜市颠勺王</h1>
-          <p class="brand-sub">19:00 出摊营业至 01:00，用地方名菜喂饱汹涌食客，攒满锅气触发爆单时刻，合成招牌套餐！</p>
-          <div class="pill" id="menu-coins">摊位金币：0</div>
-          <button class="btn btn-primary" id="btn-start" type="button">开始出摊</button>
-          <div class="btn-row">
-            <button class="btn btn-secondary" id="btn-shop" type="button">小吃车改造</button>
-            <button class="btn btn-secondary" id="btn-book" type="button">中华夜市图鉴</button>
+      <div id="menu-overlay" class="overlay menu-overlay">
+        <div class="menu-top">
+          <div class="menu-bar">
+            <div class="menu-pill" id="menu-coins">🪙 金币 0</div>
+            <div class="menu-pill" id="menu-book-pill">📖 图鉴 0/8</div>
           </div>
-          <div class="hint-foot">支持触屏单手摇杆 · 电脑端 WASD / 方向键</div>
+          <div class="brand-plaque">
+            <h1 class="brand-title">夜市颠勺王</h1>
+            <p class="brand-sub">今晚 19:00 · 满街飘香</p>
+          </div>
+        </div>
+        <div class="menu-dock">
+          <div class="starter-bar" id="starter-bar"></div>
+          <button class="btn btn-primary" id="btn-start" type="button">🔥 开始出摊</button>
+          <div class="btn-row">
+            <button class="btn btn-secondary" id="btn-shop" type="button">🚚 小吃车改造</button>
+            <button class="btn btn-secondary" id="btn-book" type="button">📖 夜市图鉴</button>
+          </div>
         </div>
       </div>
 
@@ -391,6 +405,25 @@ export function mountWebGame() {
   let lastChoicesKey = '';
   let receiptShown = false;
   let steamAccum = 0;
+  let starterIdx = 0;
+
+  // 预加载手绘美术贴图（离线本地相对路径）
+  const loadImg = (src: string) => {
+    const img = new Image();
+    img.src = src;
+    return img;
+  };
+  const cartSprite = loadImg('./sprites/cart.png');
+  const guestSprites: (HTMLImageElement | null)[] = [
+    loadImg('./sprites/guest_worker.png'),
+    loadImg('./sprites/guest_student.png'),
+    loadImg('./sprites/guest_selfie.png'),
+    loadImg('./sprites/guest_mild.png'),
+    loadImg('./sprites/guest_rider.png'),
+    loadImg('./sprites/guest_elite.png'),
+    null, // 流浪橘猫保留可爱手绘风绘制
+    loadImg('./sprites/guest_boss.png'),
+  ];
 
   const keys = new Set<string>();
   const joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0 };
@@ -415,7 +448,23 @@ export function mountWebGame() {
   }
 
   function refreshMenu() {
-    $('menu-coins').textContent = `摊位金币：${save.coins}`;
+    $('menu-coins').textContent = `🪙 金币 ${save.coins}`;
+    $('menu-book-pill').textContent = `📖 图鉴 ${save.book.filter(Boolean).length}/${WEAPON_COUNT}`;
+    const bar = $('starter-bar');
+    const shortNames = ['烤串', '蒸笼', '火锅', '牛肉丸'];
+    bar.innerHTML = '';
+    for (let i = 0; i < 4; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `starter-chip${starterIdx === i ? ' on' : ''}`;
+      btn.innerHTML = `<span>${DISH_ICONS[i]}</span>${shortNames[i]}`;
+      btn.onclick = () => {
+        starterIdx = i;
+        sound.play(0);
+        refreshMenu();
+      };
+      bar.appendChild(btn);
+    }
   }
 
   function renderShop() {
@@ -475,7 +524,8 @@ export function mountWebGame() {
       save,
       (id) => sound.play(id),
       () => persistSave(save),
-      (kind, x, y) => fx.trigger(kind, x, y)
+      (kind, x, y) => fx.trigger(kind, x, y),
+      starterIdx
     );
     game.height = viewH;
     paused = false;
@@ -955,115 +1005,53 @@ export function mountWebGame() {
       ctx.scale(2 - bounce, bounce);
 
       // 底部阴影
-      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
       ctx.beginPath();
-      ctx.ellipse(0, e.r * 0.78, e.r * 0.85, e.r * 0.35, 0, 0, TAU);
+      ctx.ellipse(0, e.r * 0.84, e.r * 0.85, e.r * 0.34, 0, 0, TAU);
       ctx.fill();
 
-      // 身体（受击闪白 + 喷火通红 + 减速冰蓝）
-      ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.fire > 0 ? '#ff3b30' : e.slow > 0 ? '#60a5fa' : palette[e.kind];
-      ctx.strokeStyle = e.kind === 5 || e.kind === 7 ? '#ffd65a' : '#1b111d';
-      ctx.lineWidth = e.kind === 5 || e.kind === 7 ? 4 : 3;
-      drawRoundedRect(-e.r * 0.85, -e.r * 0.9, e.r * 1.7, e.r * 1.8, e.r * 0.55);
-      ctx.fill();
-      ctx.stroke();
-
-      // 特征装饰（Q版粗描边辨识度细节）
-      if (e.kind === 0) {
-        // 下班打工人领带
-        ctx.fillStyle = '#e11d48';
-        ctx.beginPath();
-        ctx.moveTo(0, e.r * 0.05);
-        ctx.lineTo(-4, e.r * 0.48);
-        ctx.lineTo(0, e.r * 0.68);
-        ctx.lineTo(4, e.r * 0.48);
-        ctx.closePath();
-        ctx.fill();
-      } else if (e.kind === 1) {
-        // 大学生特种兵活力头带
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(-e.r * 0.82, -e.r * 0.56, e.r * 1.64, 6);
-      } else if (e.kind === 2) {
-        // 打卡拍客自拍杆与闪光灯
-        ctx.strokeStyle = '#e2e8f0';
+      const sp = guestSprites[e.kind];
+      if (sp && sp.complete && sp.naturalWidth > 0) {
+        const size = e.r * 2.55;
+        ctx.save();
+        if (game.player.x < e.x) ctx.scale(-1, 1);
+        if (e.flash > 0) ctx.filter = 'brightness(2.4)';
+        else if (e.fire > 0) ctx.filter = 'saturate(2) hue-rotate(-25deg)';
+        else if (e.slow > 0) ctx.filter = 'hue-rotate(175deg)';
+        ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+        ctx.restore();
+      } else {
+        // 橘猫（无贴图回退/手绘风）
+        ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
+        ctx.strokeStyle = '#241218';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(e.r * 0.55, 0);
-        ctx.lineTo(e.r * 0.95, -e.r * 0.75);
-        ctx.stroke();
-        if (e.wait > 0) {
-          ctx.fillStyle = 'rgba(255,255,255,0.92)';
-          ctx.beginPath();
-          ctx.arc(e.r * 0.95, -e.r * 0.78, 10, 0, TAU);
-          ctx.fill();
-        }
-      } else if (e.kind === 3 && e.fire <= 0) {
-        // 怕辣星人小汗滴
-        ctx.fillStyle = '#7dd3fc';
-        ctx.beginPath();
-        ctx.arc(e.r * 0.55, -e.r * 0.45, 4, 0, TAU);
-        ctx.fill();
-      } else if (e.kind === 4) {
-        // 催单骑手黄色外卖头盔
-        ctx.fillStyle = '#facc15';
-        ctx.strokeStyle = '#1b111d';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, -e.r * 0.35, e.r * 0.76, Math.PI, 0);
-        ctx.closePath();
+        ctx.arc(0, 0, e.r * 0.88, 0, TAU);
         ctx.fill();
         ctx.stroke();
-      } else if (e.kind === 5) {
-        // 深夜大胃王金色皇冠与围兜
-        ctx.fillStyle = '#ffd65a';
         ctx.beginPath();
-        ctx.moveTo(-14, -e.r * 0.85);
-        ctx.lineTo(-10, -e.r * 1.25);
-        ctx.lineTo(0, -e.r * 0.98);
-        ctx.lineTo(10, -e.r * 1.25);
-        ctx.lineTo(14, -e.r * 0.85);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#fffaf0';
-        ctx.beginPath();
-        ctx.arc(0, e.r * 0.35, e.r * 0.42, 0, Math.PI);
-        ctx.fill();
-      } else if (e.kind === 6) {
-        // 橘猫尖耳与额头虎斑
-        ctx.fillStyle = '#fb923c';
-        ctx.strokeStyle = '#1b111d';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(-14, -14);
-        ctx.lineTo(-7, -29);
-        ctx.lineTo(0, -14);
-        ctx.moveTo(0, -14);
-        ctx.lineTo(7, -29);
-        ctx.lineTo(14, -14);
+        ctx.moveTo(-14, -10);
+        ctx.lineTo(-7, -26);
+        ctx.lineTo(0, -12);
+        ctx.moveTo(0, -12);
+        ctx.lineTo(7, -26);
+        ctx.lineTo(14, -10);
         ctx.fill();
         ctx.stroke();
-      } else if (e.kind === 7) {
-        // 探店博主酷炫大墨镜 + 环形补光灯
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(-e.r * 0.56, -e.r * 0.28, e.r * 0.46, e.r * 0.28);
-        ctx.fillRect(e.r * 0.1, -e.r * 0.28, e.r * 0.46, e.r * 0.28);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 5;
+        ctx.fillStyle = '#241218';
         ctx.beginPath();
-        ctx.arc(e.r * 0.78, -e.r * 0.45, 17, 0, TAU);
-        ctx.stroke();
-      }
-
-      // 眼睛（Boss 戴墨镜不重复画）
-      if (e.kind !== 7) {
-        ctx.fillStyle = '#1b111d';
-        ctx.beginPath();
-        ctx.arc(-e.r * 0.28, -e.r * 0.15, Math.max(2.5, e.r * 0.12), 0, TAU);
-        ctx.arc(e.r * 0.28, -e.r * 0.15, Math.max(2.5, e.r * 0.12), 0, TAU);
+        ctx.arc(-6, -2, 2.5, 0, TAU);
+        ctx.arc(6, -2, 2.5, 0, TAU);
         ctx.fill();
       }
 
-      // 喷火状态火焰 / 易伤紫圈
+      // 喷火状态火焰 / 易伤紫圈 / 打卡闪光
+      if (e.kind === 2 && e.wait > 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.arc(e.r * 0.72, -e.r * 0.65, 10, 0, TAU);
+        ctx.fill();
+      }
       if (e.fire > 0) {
         ctx.fillStyle = '#ffd65a';
         ctx.beginPath();
@@ -1119,47 +1107,33 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 6. 玩家小吃车
+    // 6. 玩家手绘小吃车
     ctx.save();
     ctx.translate(game.player.x, game.player.y);
     if (game.fever > 0 || game.hot) {
       ctx.fillStyle = game.fever > 0 ? 'rgba(255, 138, 61, 0.28)' : 'rgba(255, 82, 82, 0.2)';
       ctx.beginPath();
-      ctx.arc(0, 0, 56 + Math.sin(now * 0.015) * 6, 0, TAU);
+      ctx.arc(0, 0, 62 + Math.sin(now * 0.015) * 6, 0, TAU);
       ctx.fill();
     }
+    ctx.fillStyle = 'rgba(0,0,0,0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, 34, 42, 13, 0, 0, TAU);
+    ctx.fill();
     const wob = Math.sin(now * 0.012) * 0.04;
     ctx.rotate(wob);
-    // 车体
-    ctx.fillStyle = game.hurt > 0.12 ? '#ffffff' : '#fff3db';
-    ctx.strokeStyle = '#241218';
-    ctx.lineWidth = 4;
-    drawRoundedRect(-30, -24, 60, 48, 12);
-    ctx.fill();
-    ctx.stroke();
-    // 红白条纹遮阳棚
-    for (let s = 0; s < 4; s++) {
-      ctx.fillStyle = s % 2 === 0 ? '#e63946' : '#fff8ec';
-      ctx.fillRect(-28 + s * 14, -24, 14, 16);
+    if (cartSprite.complete && cartSprite.naturalWidth > 0) {
+      if (game.hurt > 0.12) ctx.filter = 'brightness(2.2)';
+      ctx.drawImage(cartSprite, -58, -58, 116, 116);
+      ctx.filter = 'none';
+    } else {
+      ctx.fillStyle = game.hurt > 0.12 ? '#ffffff' : '#fff3db';
+      ctx.strokeStyle = '#241218';
+      ctx.lineWidth = 4;
+      drawRoundedRect(-30, -24, 60, 48, 12);
+      ctx.fill();
+      ctx.stroke();
     }
-    ctx.strokeStyle = '#241218';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-28, -24, 56, 16);
-    // 铁板灶台与车轮、暖光小灯笼
-    ctx.fillStyle = '#3a2d3d';
-    drawRoundedRect(-18, -2, 36, 18, 5);
-    ctx.fill();
-    ctx.fillStyle = '#1f1624';
-    ctx.fillRect(-26, 22, 12, 7);
-    ctx.fillRect(14, 22, 12, 7);
-    ctx.fillStyle = '#ff5c38';
-    ctx.strokeStyle = '#ffd65a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(-28, -28, 7, 0, TAU);
-    ctx.arc(28, -28, 7, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
     ctx.restore();
 
     // 7. 环绕蒸笼（weapon 1）

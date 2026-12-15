@@ -268,9 +268,12 @@ export class Game {
     public save: Save,
     public sound = (id: number) => {},
     public persist = () => {},
-    public onEffect = (_kind: EffectKind, _x: number, _y: number) => {}
+    public onEffect = (_kind: EffectKind, _x: number, _y: number) => {},
+    starterWeapon = 0
   ) {
     this.max = this.hp = 100 + 15 * save.mods[3]
+    const sw = Math.max(0, Math.min(WEAPON_COUNT - 1, starterWeapon | 0))
+    this.weapons = Array.from({ length: WEAPON_COUNT }, (_, i) => (i === sw ? 1 : 0))
   }
 
   get need() {
