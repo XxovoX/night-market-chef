@@ -1,7 +1,7 @@
 export const WEAPON_COUNT = 8
 export const MAX_SLOTS = 4
-export const ARENA_HALF_W = 860
-export const ARENA_HALF_H = 440
+export const ARENA_HALF_W = 920
+export const ARENA_HALF_H = 520
 
 export const dishes = [
   '炭火烤串签',

@@ -940,10 +940,16 @@ export function mountWebGame() {
 
   function drawScene(now: number) {
     ctx.clearRect(0, 0, VIEW_W, viewH);
-    const camX = game ? game.player.x : now * 0.025;
-    const camY = game ? game.player.y : Math.sin(now * 0.0005) * 40;
     const cx = VIEW_W / 2;
     const cy = viewH / 2;
+    const mapHalfW = 1280;
+    const mapHalfH = 810;
+    const rawCamX = game ? game.player.x : now * 0.025;
+    const rawCamY = game ? game.player.y : Math.sin(now * 0.0005) * 40;
+    const maxCamX = Math.max(0, mapHalfW - cx);
+    const maxCamY = Math.max(0, mapHalfH - cy);
+    const camX = game ? Math.max(-maxCamX, Math.min(maxCamX, rawCamX)) : rawCamX;
+    const camY = game ? Math.max(-maxCamY, Math.min(maxCamY, rawCamY)) : rawCamY;
 
     // 深色古建外框底色
     ctx.fillStyle = '#18121a';
@@ -959,19 +965,19 @@ export function mountWebGame() {
     ctx.save();
     ctx.translate(cx - camX + sx, cy - camY + sy);
 
-    // 0. 真正的中国文旅古街四合院广场大地图（2240x1260，四周带古建飞檐与暖黄灯影）
+    // 0. 真正的中国文旅古街四合院广场大地图（2560x1620，镜头夹紧绝不露黑边）
     if (plazaMap.complete && plazaMap.naturalWidth > 0) {
-      ctx.drawImage(plazaMap, -1120, -630, 2240, 1260);
+      ctx.drawImage(plazaMap, -mapHalfW, -mapHalfH, mapHalfW * 2, mapHalfH * 2);
     }
 
     // 0.5 文旅广场地标装饰物（四角灯笼柱、石狮、竹茶桌、牌坊石柱，不影响中心走位）
     const landmarks: [number, number, number, number][] = [
-      [-690, -330, 0, 122],
-      [690, -330, 1, 114],
-      [-690, 320, 2, 118],
-      [690, 320, 3, 126],
-      [0, -455, 0, 112],
-      [0, 455, 0, 112],
+      [-780, -400, 0, 128],
+      [780, -400, 1, 118],
+      [-780, 400, 2, 124],
+      [780, 400, 3, 132],
+      [0, -540, 0, 118],
+      [0, 540, 0, 118],
     ];
     for (const [lx, ly, idx, sz] of landmarks) {
       const im = propSprites[idx];

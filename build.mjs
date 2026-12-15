@@ -8,8 +8,8 @@ const spritesSrc = join(process.cwd(), 'assets', 'resources', 'sprites');
 const spritesDist = join(distDir, 'sprites');
 const zipPath = join(distDir, 'night-market-chef-web-mobile.zip');
 
-rmSync(distDir, { recursive: true, force: true });
 mkdirSync(distDir, { recursive: true });
+mkdirSync(spritesDist, { recursive: true });
 
 await build({
   entryPoints: ['web.ts'],
