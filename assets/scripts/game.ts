@@ -558,6 +558,7 @@ export class Game {
   banquet: IBanquetEvent | null = null
   bossPhase = 1
   bossInvuln = 0
+  bossSecDmg = 0
   bossBulletCd = 4.5
   bossBarrelCd = 10
   spotlights: ISpotlight[] = []
@@ -1255,6 +1256,17 @@ export class Game {
       dmg = Math.max(dmg, e.hp + 1)
     }
 
+    // Boss 防秒杀软上限：近 1 秒累计承伤超过 500 后，超出部分按 40% 结算
+    if (e.kind === 7) {
+      if (this.bossSecDmg > 500) {
+        dmg *= 0.4
+      } else if (this.bossSecDmg + dmg > 500) {
+        const under = 500 - this.bossSecDmg
+        dmg = under + (dmg - under) * 0.4
+      }
+      this.bossSecDmg += dmg
+    }
+
     this.output[i] += Math.min(e.hp, dmg)
     e.hp -= dmg
     e.flash = 0.09
@@ -1500,7 +1512,7 @@ export class Game {
   attack(dt: number) {
     const cdDiv = Math.max(0.45, (1 - 0.08 * this.passives[0]) * (this.hexes[13] ? 0.8 : 1))
     const speed =
-      ((this.fever > 0 ? 1.6 : 1) * (this.hexes[3] ? 1.1 : 1) * (this.perfectBuff > 0 ? 1.4 : 1)) / cdDiv
+      ((this.fever > 0 ? 1.6 : 1) * (this.hot ? 1.2 : 1) * (this.hexes[3] ? 1.1 : 1) * (this.perfectBuff > 0 ? 1.4 : 1)) / cdDiv
     const p = this.player
     this.spin += dt * speed * (2.0 + this.weapons[1] * 0.55)
 
@@ -1927,6 +1939,7 @@ export class Game {
     this.satayCd = Math.max(0, this.satayCd - dt)
     this.spotlightDmgCd = Math.max(0, this.spotlightDmgCd - dt)
     this.bossInvuln = Math.max(0, this.bossInvuln - dt)
+    this.bossSecDmg = Math.max(0, this.bossSecDmg - 500 * dt)
     this.camZoomPulse = Math.max(0, this.camZoomPulse - dt * 0.28)
     this.evoFlash = Math.max(0, this.evoFlash - dt)
     for (let idx = this.fedPops.length - 1; idx >= 0; idx--) {

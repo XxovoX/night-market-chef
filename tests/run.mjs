@@ -248,7 +248,36 @@ assert.equal(claimMilestone(sMile, 0), true);
 assert.equal(sMile.coins, 60);
 assert.equal(claimMilestone(sMile, 0), false);
 
-// 11.5 同屏怪物密度守卫（模拟 60s / 180s 高强度清怪，验证最低同屏配额永不空场）
+// 11.4 8 把主菜全量防挂机红线：0 改造全程站桩（0 走位）不得存活超过 180 秒
+for (let w = 0; w < WEAPON_COUNT; w++) {
+  const gZero = new Game(restore(null), () => {}, () => {}, () => {}, w, 0);
+  for (let s = 0; s < 3600; s++) {
+    if (gZero.choices.length) gZero.choose(gZero.choices[0]);
+    gZero.tick(0.05, 0, 0);
+    if (gZero.result) break;
+  }
+  assert.ok(gZero.result === '爆单崩溃' && gZero.time <= 180, `武器 ${w} 站桩挂机存活过久 (${gZero.time.toFixed(1)}s, ${gZero.result})`);
+}
+
+// 11.5 Boss 防秒杀红线：成型双超武对 Boss 击杀耗时不得低于 18 秒
+const gKillBoss = new Game(restore(null));
+gKillBoss.seeded = true;
+gKillBoss.weapons = [6, 0, 6, 0, 0, 0, 0, 0];
+gKillBoss.passives = [3, 0, 3, 0, 0, 0, 0, 0];
+gKillBoss.time = 299.95;
+gKillBoss.tick(0.1, 0, 0);
+assert.ok(gKillBoss.boss);
+let bossSec = 0;
+for (let s = 0; s < 1200; s++) {
+  gKillBoss.hp = gKillBoss.max;
+  gKillBoss.tick(0.05, 0, 0);
+  bossSec += 0.05;
+  if (gKillBoss.result === '夜市销冠') break;
+}
+assert.equal(gKillBoss.result, '夜市销冠', '成型双超武应能顺利击败 Boss');
+assert.ok(bossSec >= 18, `双超武击杀 Boss 过快 (${bossSec.toFixed(1)}s < 18s)，存在秒杀风险`);
+
+// 11.6 同屏怪物密度守卫（模拟 60s / 180s 高强度清怪，验证最低同屏配额永不空场）
 const gDense = new Game(restore(null));
 gDense.time = 62;
 gDense.weapons = [3, 2, 0, 0, 0, 0, 0, 0];
