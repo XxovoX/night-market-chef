@@ -491,8 +491,7 @@ export class Game {
         this.hp = Math.min(this.max, this.hp + 40)
       }
       this.onEffect(tier === 'prism' ? 'evo' : 'crit', this.player.x, this.player.y)
-      const label = tier === 'prism' ? '棱彩' : tier === 'gold' ? '黄金' : '白银'
-      this.say(`${label}海克斯：${HEX_AUGMENTS[h].name}！`)
+      this.say(`获得强化：${HEX_AUGMENTS[h].name}！`)
     }
     this.choices = []
     this.offer()
@@ -702,21 +701,22 @@ export class Game {
     const p = this.player
     this.spin += dt * speed * (2 + this.weapons[1] * 0.55)
 
-    // 1. 小笼包蒸笼环绕
+    // 1. 小笼包蒸笼环绕（每级增加数量、转速与伤害）
     this.orbit((o) =>
-      this.grid.around(o, 23, (e) => {
+      this.grid.around(o, 23 + this.weapons[1] * 1.5, (e) => {
         if ((e.next > this.time && e.kind !== 7) || e.power > this.time) return
         e.power = this.time + 0.28 / speed
-        this.hit(e, 1, 14)
+        const base = this.weapons[1] === 6 ? 28 : 14 * (1 + 0.22 * (this.weapons[1] - 1))
+        this.hit(e, 1, base)
         if (this.weapons[1] === 6)
           this.grid.around(e, 68, (b) => {
             b.slow = 2
-            if (b !== e) this.hit(b, 1, 8)
+            if (b !== e) this.hit(b, 1, 12)
           })
       })
     )
 
-    // 2. 发射各类主动武器
+    // 2. 发射各类主动武器（每级肉眼可见数量、范围、冷却与伤害提升）
     for (let i = 0; i < WEAPON_COUNT; i++) {
       const l = this.weapons[i]
       const up = l === 6
@@ -724,17 +724,18 @@ export class Game {
       const target = this.nearest(p)
       if (!target && i !== 6) continue
 
-      const cooldowns = [up ? 0.38 : 0.9, 0, 2.6, 1.3, up ? 1.05 : 1.55, up ? 1.4 : 1.85, up ? 1.5 : 2.1, up ? 1.8 : 2.4]
-      this.cool[i] = cooldowns[i]
+      const lvCdMul = up ? 1 : Math.max(0.68, 1 - 0.07 * (l - 1))
+      const cooldowns = [up ? 0.38 : 0.9, 0, 2.5, 1.25, up ? 1.05 : 1.5, up ? 1.4 : 1.8, up ? 1.5 : 2.0, up ? 1.8 : 2.3]
+      this.cool[i] = cooldowns[i] * lvCdMul
 
       if (i === 6) {
-        // 臭豆腐螺蛳粉：贴身香气冲击波
-        const r = (up ? 225 : 115 + l * 18) * this.range
+        // 臭豆腐螺蛳粉：贴身香气冲击波（每级范围与伤害大幅增强）
+        const r = (up ? 235 : 118 + l * 24) * this.range
         const wave = this.shots.add(6, p.x, p.y, 0.42)
         wave.r = r
-        const push = (up ? 88 : 44 + l * 6) * (1 + 0.18 * this.passives[6])
+        const push = (up ? 92 : 46 + l * 9) * (1 + 0.18 * this.passives[6])
         this.grid.around(p, r, (e) => {
-          this.hit(e, 6, up ? 34 : 14 + l * 3)
+          this.hit(e, 6, up ? 38 : 14 * (1 + 0.25 * (l - 1)))
           if (e.life > 0) {
             move(e, aim(p, e), e.kind === 7 ? push * 0.2 : push)
             if (up) e.fragile = 4
@@ -748,64 +749,81 @@ export class Game {
           ? up
             ? 16
             : l
-          : i === 2 && up
-          ? 9
+          : i === 2
+          ? up
+            ? 9
+            : l >= 5
+            ? 3
+            : l >= 3
+            ? 2
+            : 1
+          : i === 3
+          ? up
+            ? 3
+            : l >= 3
+            ? 2
+            : 1
           : i === 4
           ? up
-            ? 2
-            : Math.min(3, 1 + Math.floor(l / 2))
+            ? 3
+            : Math.min(4, l)
           : i === 5
           ? up
             ? 3
+            : l >= 5
+            ? 3
+            : l >= 3
+            ? 2
             : 1
           : i === 7
           ? up
-            ? 2
-            : Math.min(3, 1 + Math.floor(l / 2))
+            ? 3
+            : Math.min(4, l)
           : 1
 
       for (let j = 0; j < count; j++) {
         const life =
           i === 2
-            ? 2 + l * 0.45
+            ? 2.1 + l * 0.5
             : i === 3
-            ? 4 * this.range
+            ? 4.2 * this.range
             : i === 4
-            ? 1.55
+            ? 1.6
             : i === 5
             ? up
               ? 0.9
-              : 0.35
+              : 0.38 + l * 0.04
             : i === 7
             ? up
               ? 5.5
-              : 3.4
+              : 3.4 + l * 0.35
             : 1.35 * this.range
         const q = this.shots.add(i, p.x, p.y, life)
         const baseAngle = target ? aim(p, target) : rand(TAU)
-        if (i === 0) q.angle = baseAngle + (up ? (TAU * j) / count : (j - (count - 1) / 2) * 0.2)
+        if (i === 0) q.angle = baseAngle + (up ? (TAU * j) / count : (j - (count - 1) / 2) * 0.18)
+        else if (i === 3) q.angle = baseAngle + (j - (count - 1) / 2) * 0.32
         else if (i === 4) q.angle = baseAngle + (j - (count - 1) / 2) * 0.28
-        else if (i === 5) q.angle = baseAngle + (up ? (TAU * j) / 3 : 0)
-        else if (i === 7) q.angle = baseAngle + (j - (count - 1) / 2) * 0.6
+        else if (i === 5) q.angle = baseAngle + (up ? (TAU * j) / 3 : (j - (count - 1) / 2) * 0.24)
+        else if (i === 7) q.angle = baseAngle + (j - (count - 1) / 2) * 0.65
         else q.angle = baseAngle
 
         q.r =
           i === 2
-            ? (65 + l * 13) * this.range
+            ? (68 + l * 16) * this.range
             : i === 4
-            ? (up ? 50 : 24 + l * 2) * this.range
+            ? (up ? 54 : 24 + l * 4) * this.range
             : i === 5
-            ? (up ? 460 : 360 + l * 20) * this.range
+            ? (up ? 470 : 360 + l * 28) * this.range
             : i === 7
-            ? (up ? 28 : 18) * this.range
-            : 14 * this.range
+            ? (up ? 28 : 18 + l * 1.5) * this.range
+            : (14 + l * 1.2) * this.range
 
         if (i === 2) {
           const b = up ? p : this.guests.items[Math.floor(rand(this.guests.items.length))]
-          q.x = b.x + (up ? ((j % 3) - 1) * 215 : rand(80) - 40)
-          q.y = b.y + (up ? (Math.floor(j / 3) - 1) * 215 : rand(80) - 40)
+          q.x = b.x + (up ? ((j % 3) - 1) * 215 : rand(110) - 55)
+          q.y = b.y + (up ? (Math.floor(j / 3) - 1) * 215 : rand(110) - 55)
         }
-        q.hp = i === 3 ? l + 2 + this.passives[4] : up ? 10 : Math.ceil(l / 2) + this.passives[4]
+        q.hp = i === 3 ? l * 2 + 1 + this.passives[4] : up ? 10 : Math.ceil((l + 1) / 2) + this.passives[4]
       }
     }
 
@@ -821,7 +839,7 @@ export class Game {
       if (i === 2) {
         if ((q.wait -= dt) <= 0) {
           q.wait = 0.4 / speed
-          this.grid.around(q, q.r, (e) => this.hit(e, 2, up ? 24 : 10))
+          this.grid.around(q, q.r, (e) => this.hit(e, 2, up ? 28 : 10 * (1 + 0.22 * (l - 1))))
         }
         continue
       }
@@ -891,7 +909,8 @@ export class Game {
       this.grid.around(q, q.r, (e) => {
         if (q.life <= 0 || q.hits.has(e) || q.wait > this.time) return
         q.hits.add(e)
-        this.hit(e, i, i === 0 ? 18 : 24 * (up ? 1.15 ** q.power : 1))
+        const baseHit = i === 0 ? 18 * (1 + 0.2 * (l - 1)) : 24 * (1 + 0.2 * (l - 1)) * (up ? 1.15 ** q.power : 1)
+        this.hit(e, i, baseHit)
         if (this.hexes[9] && q.power < 100) {
           for (const da of [-0.42, 0.42]) {
             const sub = this.shots.add(0, q.x, q.y, 0.55)

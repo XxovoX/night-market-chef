@@ -57,19 +57,30 @@ function formatDuration(sec: number): string {
 const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT) {
     const lv = game.weapons[id];
-    const desc = [
-      '扇形散射 · 穿透+',
-      '环绕护身 · 转速+',
-      '红油灼烧 · 范围+',
-      '高弹肉丸 · 弹射+',
-      '穿透回旋 · 往返扫',
-      '高压茶柱 · 直线穿',
-      '香气波 · 击退周围',
-      '自动寻敌 · 甜党暴击',
-    ][id];
+    const next = lv + 1;
+    let desc = '';
+    if (lv === 0) {
+      desc = [
+        '扇形发射炭火烤串',
+        '2 只蒸笼环绕护身',
+        '投掷沸腾红油池',
+        '高弹力连续弹射',
+        '直线穿透往返横扫',
+        '高压茶柱直线穿透',
+        '贴身香气波击退周围',
+        '召唤寻敌糖画小兽',
+      ][id];
+    } else if (id === 0) desc = `齐射 ${lv}→${next} 根 · 伤害 +20%`;
+    else if (id === 1) desc = `蒸笼 ${Math.min(5, lv + 1)}→${Math.min(5, next + 1)} 只 · 转速+`;
+    else if (id === 2) desc = next === 3 ? '一次落 2 锅 · 范围+' : next === 5 ? '一次落 3 锅 · 伤害+22%' : '红油扩大 · 伤害 +22%';
+    else if (id === 3) desc = next === 3 ? '双丸齐发 · 弹射 +2' : '弹射 +2 次 · 弹速飙升';
+    else if (id === 4) desc = `面皮加大 · ${Math.min(4, lv)}→${Math.min(4, next)} 张齐飞`;
+    else if (id === 5) desc = next === 3 ? '双茶柱齐喷 · 射程+' : next === 5 ? '三茶柱横扫 · 伤害+22%' : '茶柱加粗 · 伤害 +22%';
+    else if (id === 6) desc = '香气圈 +22% · 伤害 +25%';
+    else desc = `糖兽 ${Math.min(4, lv)}→${Math.min(4, next)} 只 · 移速+`;
     return {
       icon: DISH_ICONS[id],
-      badge: lv === 0 ? '黄金 · 新菜' : `黄金 · Lv.${lv + 1}`,
+      badge: lv === 0 ? '新菜' : `Lv.${next}`,
       title: dishes[id],
       desc,
       tier: 'gold' as const,
@@ -80,7 +91,7 @@ const CHOICE_META = (game: Game, id: number) => {
     const lv = game.passives[idx];
     return {
       icon: SPICE_ICONS[idx],
-      badge: lv === 0 ? '白银 · 调料' : `白银 · Lv.${lv + 1}`,
+      badge: lv === 0 ? '调料' : `Lv.${lv + 1}`,
       title: spices[idx],
       desc: effects[idx],
       tier: 'silver' as const,
@@ -100,20 +111,20 @@ const CHOICE_META = (game: Game, id: number) => {
     ][idx];
     return {
       icon: DISH_ICONS[idx],
-      badge: '棱彩 · 进化',
+      badge: '进化',
       title: packageNames[idx],
       desc: shortEvo,
       tier: 'prism' as const,
     };
   }
   if (id === WEAPON_COUNT * 3) {
-    return { icon: UI_ICONS.drink, badge: '白银 · 补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
+    return { icon: UI_ICONS.drink, badge: '补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: UI_ICONS.redpacket, badge: '黄金 · 红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
+    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
   }
   if (id === WEAPON_COUNT * 3 + 2) {
-    return { icon: UI_ICONS.fire, badge: '棱彩 · 爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
+    return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
   }
   const hex = HEX_AUGMENTS[id - 27];
   const hexIcons = [
@@ -130,10 +141,9 @@ const CHOICE_META = (game: Game, id: number) => {
     SPICE_ICONS[0],
     UI_ICONS.coin,
   ];
-  const tierLabel = hex?.tier === 'prism' ? '棱彩海克斯' : hex?.tier === 'gold' ? '黄金海克斯' : '白银海克斯';
   return {
     icon: hexIcons[id - 27] || UI_ICONS.fire,
-    badge: tierLabel,
+    badge: '强化',
     title: hex?.name || '神秘强化',
     desc: hex?.desc || '',
     tier: hex?.tier || ('silver' as const),
@@ -210,24 +220,43 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .modal-box{width:100%;max-width:410px;background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:88%;overflow-y:auto}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .modal-title{margin:0;font-size:20px;font-weight:900;color:#fff3d6}
+@keyframes hexCardIn{from{opacity:0;transform:translateY(18px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes sheenSweep{0%{transform:translateX(-150%) skewX(-24deg)}35%,100%{transform:translateX(260%) skewX(-24deg)}}
+@keyframes prismBreath{0%,100%{box-shadow:0 0 18px rgba(255,196,90,.42),0 0 34px rgba(232,121,249,.3)}50%{box-shadow:0 0 26px rgba(125,211,252,.55),0 0 42px rgba(255,133,192,.48)}}
 .hex-wrap{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px}
 .hex-head{display:flex;align-items:center;gap:8px}
 .hex-title{margin:0;font-size:21px;font-weight:900;letter-spacing:.08em;color:#fff4d8;text-shadow:0 2px 12px rgba(255,186,73,.45)}
-.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.choice-card{position:relative;min-height:196px;padding:12px 7px 14px;border-radius:14px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:8px;transition:transform .12s,box-shadow .15s;background:linear-gradient(180deg,#262437,#151221);border:1.5px solid rgba(186,208,236,.35);box-shadow:0 10px 24px rgba(0,0,0,.45)}
-.choice-card:hover{transform:translateY(-4px)}
+.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.choice-card{position:relative;overflow:hidden;min-height:212px;padding:13px 8px 14px;border-radius:16px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .14s,box-shadow .18s;animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both}
+.choice-card:nth-child(2){animation-delay:.06s}
+.choice-card:nth-child(3){animation-delay:.12s}
+.choice-card::before{content:"";position:absolute;inset:4px;border-radius:11px;border:1px solid rgba(255,255,255,.14);pointer-events:none}
+.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);pointer-events:none;opacity:0}
+.choice-card:hover{transform:translateY(-5px)}
 .choice-card:active{transform:scale(.96)}
-.choice-card.tier-silver{background:linear-gradient(180deg,#252b3b,#141724);border-color:rgba(165,216,255,.55)}
-.choice-card.tier-gold{background:linear-gradient(180deg,#38251a,#1b1218);border-color:rgba(255,196,86,.72);box-shadow:0 8px 24px rgba(255,152,56,.22)}
-.choice-card.tier-prism{background:linear-gradient(160deg,#4c2452,#2c1e4a 52%,#4b2c12);border-color:#ffd65a;box-shadow:0 0 24px rgba(255,214,90,.42)}
-.choice-badge{font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;letter-spacing:.04em;background:rgba(255,255,255,.1);color:#dbeafe}
-.tier-gold .choice-badge{background:rgba(255,180,68,.2);color:#ffd65a}
-.tier-prism .choice-badge{background:linear-gradient(90deg,#ffd65a,#ff85c0);color:#240c16}
-.choice-ico{width:54px;height:58px;clip-path:polygon(50% 0%,96% 25%,96% 75%,50% 100%,4% 75%,4% 25%);background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.18),rgba(12,10,20,.88));display:flex;align-items:center;justify-content:center;font-size:27px;margin:2px 0;flex-shrink:0}
-.tier-gold .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,204,102,.32),rgba(28,16,12,.9))}
-.tier-prism .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,214,90,.48),rgba(52,18,62,.92))}
-.choice-name{font-size:13.5px;font-weight:900;line-height:1.25;color:#fff7ea}
-.choice-desc{font-size:11px;color:var(--muted);line-height:1.35}
+.choice-card.tier-silver{background:linear-gradient(180deg,#2c3447 0%,#1a1f2e 55%,#121520 100%);border:2px solid #9eb8d9;box-shadow:0 10px 24px rgba(0,0,0,.52),inset 0 1px 0 rgba(226,238,255,.45)}
+.choice-card.tier-silver::before{border-color:rgba(191,219,254,.24)}
+.choice-card.tier-gold{background:linear-gradient(180deg,#492d19 0%,#281716 55%,#190e12 100%);border:2.5px solid #f7b948;box-shadow:0 10px 26px rgba(255,156,48,.3),inset 0 1px 0 rgba(255,238,176,.6)}
+.choice-card.tier-gold::before{border-color:rgba(255,214,112,.34)}
+.choice-card.tier-gold::after{opacity:1;animation:sheenSweep 3.8s ease-in-out infinite}
+.choice-card.tier-prism{background:linear-gradient(155deg,#5a2264 0%,#27235c 48%,#5a3014 100%);border:2.5px solid #ffd65a;box-shadow:0 0 24px rgba(255,214,90,.45),inset 0 1px 0 rgba(255,255,255,.7);animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both,prismBreath 2.4s ease-in-out infinite}
+.choice-card.tier-prism::before{border-color:rgba(255,230,150,.55)}
+.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(255,236,170,.35),rgba(232,121,249,.28),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
+.choice-badge{position:relative;z-index:1;font-size:10px;font-weight:900;padding:2px 9px;border-radius:999px;letter-spacing:.05em;background:rgba(255,255,255,.12);color:#e2eeff;border:1px solid rgba(255,255,255,.18)}
+.tier-gold .choice-badge{background:rgba(255,190,72,.22);color:#ffe49c;border-color:rgba(255,214,112,.45)}
+.tier-prism .choice-badge{background:linear-gradient(90deg,#ffe066,#f472b6,#7dd3fc);color:#220a18;border-color:rgba(255,255,255,.7)}
+.choice-ico-wrap{position:relative;z-index:1;width:62px;height:66px;display:flex;align-items:center;justify-content:center;margin:2px 0}
+.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(10px);opacity:.48;pointer-events:none;background:#93c5fd}
+.tier-gold .choice-ico-wrap::before{background:#ffb74d;opacity:.58}
+.tier-prism .choice-ico-wrap::before{background:conic-gradient(#ffd65a,#f472b6,#38bdf8,#ffd65a);opacity:.78}
+.choice-ico{position:relative;width:58px;height:62px;clip-path:polygon(50% 0%,96% 25%,96% 75%,50% 100%,4% 75%,4% 25%);background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.22),rgba(14,12,24,.92));display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tier-gold .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,210,112,.36),rgba(32,16,12,.94))}
+.tier-prism .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,224,130,.52),rgba(48,18,68,.94))}
+.choice-name{position:relative;z-index:1;font-size:13.5px;font-weight:900;line-height:1.25;color:#fff8ec;text-shadow:0 1px 3px rgba(0,0,0,.65)}
+.card-rule{position:relative;z-index:1;width:54%;height:1.5px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent)}
+.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(255,204,96,.65),transparent)}
+.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#ffd65a,#f472b6,transparent)}
+.choice-desc{position:relative;z-index:1;font-size:11px;color:#e3d6ec;line-height:1.38;font-weight:700}
 .shop-item,.book-item{background:var(--panel-light);border:1.5px solid var(--line);border-radius:14px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .book-item{flex-direction:column;align-items:flex-start}
 .book-item.locked{opacity:.58}
@@ -826,8 +855,9 @@ export function mountWebGame() {
           card.className = `choice-card tier-${m.tier}`;
           card.innerHTML = `
             <div class="choice-badge">${m.badge}</div>
-            <div class="choice-ico">${ico(m.icon, 'ico-lg')}</div>
+            <div class="choice-ico-wrap"><div class="choice-ico">${ico(m.icon, 'ico-lg')}</div></div>
             <div class="choice-name">${m.title}</div>
+            <div class="card-rule"></div>
             <div class="choice-desc">${m.desc}</div>
           `;
           card.onmouseenter = () => sound.play('hex_hover');
