@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { build } from 'esbuild';
+
+// 1. 编译 game.ts 为内存 ESM 模块进行核心玩法全量测试
+const built = await build({
+  entryPoints: ['assets/scripts/game.ts'],
+  bundle: true,
+  write: false,
+  format: 'esm',
+  target: ['es2020'],
+});
+const code = built.outputFiles[0].text;
+const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const { Game, restore, buy, packageNames } = mod;
+
+// 2. 存档读写与局外改造测试
+const badSave = restore('not-json');
+assert.deepEqual(badSave, { coins: 0, mods: [0, 0, 0, 0], book: [false, false, false, false] });
+
+const save = restore(JSON.stringify({ coins: 600, mods: [1, 0, 0, 0], book: [true] }));
+assert.equal(save.coins, 600);
+assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 200
+assert.equal(save.coins, 400);
+assert.equal(save.mods[0], 2);
+assert.equal(buy(save, 0), true); // Lv.2 -> Lv.3 花 300
+assert.equal(save.coins, 100);
+assert.equal(buy(save, 0), false); // 剩余 100 不够升 Lv.4 (400)
+
+// 3. 基础投喂、掉落、升级三选一与超武进化解锁图鉴
+let persisted = 0;
+const s2 = restore(null);
+const g = new Game(s2, () => {}, () => {
+  persisted++;
+});
+const guest = g.spawn(0, 0, 0);
+guest.x = 80;
+guest.y = 0;
+g.hit(guest, 0, 999);
+assert.equal(g.fed, 1);
+assert.equal(g.loot.items.length, 2); // 经验球 + 金币
+assert.equal(g.heat, 2);
+
+// 升级与超武进化
+g.weapons[0] = 5;
+g.passives[0] = 1;
+g.xp = g.need;
+g.offer();
+assert.equal(g.choices.length, 3);
+assert.ok(g.choices.includes(8), '满级主菜配对应调料必出招牌套餐进化');
+g.choose(8);
+assert.equal(g.weapons[0], 6);
+assert.equal(s2.book[0], true);
+assert.ok(persisted >= 1);
+assert.equal(g.ace, packageNames[0]);
+
+// 4. 锅气 Fever 爆单与金币双倍
+const gFever = new Game(restore(null));
+gFever.heat = 98;
+const w1 = gFever.spawn(0, 0, 0);
+gFever.hit(w1, 0, 999);
+assert.ok(gFever.fever > 0, '锅气满 100 应触发 Fever');
+assert.equal(gFever.bursts, 1);
+const w2 = gFever.spawn(0, 0, 0);
+gFever.hit(w2, 0, 999);
+const feverCoins = gFever.loot.items.filter((x) => x.kind === 1).map((x) => x.power);
+assert.ok(feverCoins.includes(4), 'Fever 期间金币掉落应翻倍');
+
+// 5. 流浪橘猫彩蛋与全屏吸物
+const gCat = new Game(restore(null));
+const cat = gCat.spawn(6, 0, 0);
+gCat.hit(cat, 0, 999);
+assert.equal(gCat.gotCat, true);
+assert.equal(gCat.cat, 20);
+const farCoin = gCat.loot.add(1, 500, 0);
+farCoin.power = 10;
+gCat.tick(0.05, 0, 0);
+assert.equal(farCoin.wait, 1, '橘猫跟随期间应全屏吸附掉落物');
+
+// 6. 怕辣星人喷火乱窜（确定性验证）
+const origRand = Math.random;
+Math.random = () => 0.1;
+try {
+  const gMild = new Game(restore(null));
+  const mild = gMild.spawn(3, 0, 0);
+  gMild.hit(mild, 0, 10);
+  assert.ok(mild.fire > 0, '怕辣星人被辣味命中应触发喷火乱窜');
+} finally {
+  Math.random = origRand;
+}
+
+// 7. 井盖机制（45 秒刷新，踩上触发 hot）
+const gVent = new Game(restore(null));
+gVent.time = 44.95;
+gVent.tick(0.1, 0, 0);
+assert.equal(gVent.vents.length, 2, '45 秒应刷新 2 个热辣蒸汽井盖');
+gVent.player.x = gVent.vents[0].x;
+gVent.player.y = gVent.vents[0].y;
+gVent.tick(0.05, 0, 0);
+assert.equal(gVent.hot, true, '踩在井盖上应获得增益状态');
+
+// 8. Boss 登场（330 秒）与喂饱通关、结算称号
+const gBoss = new Game(restore(null));
+gBoss.time = 329.95;
+gBoss.tick(0.1, 0, 0);
+assert.ok(gBoss.boss, '330 秒应刷新关底 Boss');
+gBoss.hit(gBoss.boss, 0, 99999);
+assert.equal(gBoss.result, '夜市销冠');
+assert.ok(gBoss.title.length > 0);
+
+// 9. 爆单崩溃与到点打烊
+const gLose = new Game(restore(null));
+gLose.hp = 1;
+const killer = gLose.spawn(0, 0, 0);
+killer.x = 0;
+killer.y = 0;
+gLose.tick(0.05, 0, 0);
+assert.equal(gLose.result, '爆单崩溃');
+
+const gTime = new Game(restore(null));
+gTime.time = 359.98;
+gTime.tick(0.05, 0, 0);
+assert.equal(gTime.result, '到点打烊');
+
+// 10. 工程红线守卫：严禁 Box2D，严禁外部 CDN 链接
+for (const file of ['assets/scripts/game.ts', 'web.ts', 'assets/scripts/NightMarket.ts']) {
+  const src = readFileSync(file, 'utf8');
+  assert.ok(!/box2d/i.test(src), `${file} 不允许引入 Box2D 物理引擎`);
+  assert.ok(!/https?:\/\//i.test(src), `${file} 不允许硬编码外部网络链接，需保持纯离线可运行`);
+}
+
+console.log('全部单元测试与红线守卫通过！');
