@@ -232,7 +232,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .hex-head{display:flex;align-items:center;gap:8px}
 .hex-title{margin:0;font-size:21px;font-weight:900;letter-spacing:.08em;color:#fff4d8;text-shadow:0 2px 12px rgba(255,186,73,.45)}
 .choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.choice-card{position:relative;overflow:hidden;min-height:212px;padding:18px 11px 16px;border:none;border-radius:14px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .14s,filter .18s;animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both;background-color:transparent;background-position:center;background-size:100% 100%;background-repeat:no-repeat}
+.choice-card{position:relative;overflow:hidden;min-height:224px;padding:28px 12px 18px;border:none;border-radius:14px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:6px;transition:transform .14s,filter .18s;animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both;background-color:transparent;background-position:center;background-size:100% 100%;background-repeat:no-repeat}
 .choice-card:nth-child(2){animation-delay:.06s}
 .choice-card:nth-child(3){animation-delay:.12s}
 .choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);pointer-events:none;opacity:0}
@@ -446,6 +446,9 @@ export function mountWebGame() {
   const cartSprite = loadImg('./sprites/cart.png');
   const streetTile = loadImg('./sprites/street_tile.jpg');
   const drinkSprite = loadImg('./sprites/icons/ui_drink.png');
+  const steamerSprite = loadImg('./sprites/icons/dish_1.png');
+  const dragonSprite = loadImg('./sprites/icons/dish_7.png');
+  const catSprite = loadImg('./sprites/guest_cat.png');
   let streetPattern: CanvasPattern | null = null;
   streetTile.onload = () => {
     streetPattern = ctx.createPattern(streetTile, 'repeat');
@@ -457,7 +460,7 @@ export function mountWebGame() {
     loadImg('./sprites/guest_mild.png'),
     loadImg('./sprites/guest_rider.png'),
     loadImg('./sprites/guest_elite.png'),
-    null, // 流浪橘猫保留可爱手绘风绘制
+    catSprite,
     loadImg('./sprites/guest_boss.png'),
     loadImg('./sprites/prop_barrel.png'),
   ];
@@ -1223,17 +1226,21 @@ export function mountWebGame() {
       const catY = game.player.y + Math.sin(ca) * 66;
       ctx.save();
       ctx.translate(catX, catY);
-      ctx.fillStyle = '#ffa94d';
-      ctx.strokeStyle = '#3b1d0a';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
+      if (catSprite.complete && catSprite.naturalWidth > 0) {
+        ctx.drawImage(catSprite, -24, -24, 48, 48);
+      } else {
+        ctx.fillStyle = '#ffa94d';
+        ctx.strokeStyle = '#3b1d0a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.fillStyle = '#fff3b0';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('吸金猫', 0, -20);
+      ctx.fillText('吸金猫', 0, -24);
       ctx.restore();
     }
 
@@ -1266,24 +1273,28 @@ export function mountWebGame() {
     }
     ctx.restore();
 
-    // 7. 环绕蒸笼（weapon 1）
+    // 7. 环绕蒸笼（weapon 1，使用真实手绘蒸笼贴图）
     game.orbit((o) => {
       const isEvo = game!.weapons[1] === 6;
       ctx.save();
       ctx.translate(o.x, o.y);
-      ctx.fillStyle = isEvo ? '#ffd45a' : '#e2b87b';
-      ctx.strokeStyle = '#4a2c10';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fffaf0';
-      ctx.beginPath();
-      ctx.arc(-5, -3, 5, 0, TAU);
-      ctx.arc(5, -3, 5, 0, TAU);
-      ctx.arc(0, 5, 5, 0, TAU);
-      ctx.fill();
+      if (isEvo) {
+        ctx.fillStyle = 'rgba(255, 214, 90, 0.35)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, TAU);
+        ctx.fill();
+      }
+      if (steamerSprite.complete && steamerSprite.naturalWidth > 0) {
+        ctx.drawImage(steamerSprite, -24, -24, 48, 48);
+      } else {
+        ctx.fillStyle = isEvo ? '#ffd45a' : '#e2b87b';
+        ctx.strokeStyle = '#4a2c10';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     });
 
@@ -1344,30 +1355,16 @@ export function mountWebGame() {
         ctx.fillStyle = 'rgba(255, 251, 235, 0.85)';
         ctx.fillRect(0, -w * 0.18, q.r, w * 0.36);
       } else if (q.kind === 7) {
-        // 糖画小兽 / 非遗金龙
+        // 糖画小兽 / 非遗金龙（使用真实手绘糖画金龙贴图）
         const isEvo = game.weapons[7] === 6;
-        ctx.fillStyle = isEvo ? '#ffd65a' : '#f59e0b';
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 3;
-        // 糖画流线尾迹
-        ctx.beginPath();
-        ctx.moveTo(-q.r * 1.4, Math.sin(q.age * 16) * 8);
-        ctx.quadraticCurveTo(-q.r * 0.6, 0, q.r * 0.9, 0);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, q.r * 0.72, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        if (isEvo) {
-          // 金龙双角
-          ctx.strokeStyle = '#fff7cc';
-          ctx.lineWidth = 3;
+        if (dragonSprite.complete && dragonSprite.naturalWidth > 0) {
+          const ds = isEvo ? 64 : 46;
+          ctx.drawImage(dragonSprite, -ds / 2, -ds / 2, ds, ds);
+        } else {
+          ctx.fillStyle = isEvo ? '#ffd65a' : '#f59e0b';
           ctx.beginPath();
-          ctx.moveTo(4, -q.r * 0.6);
-          ctx.lineTo(14, -q.r * 1.15);
-          ctx.moveTo(4, q.r * 0.6);
-          ctx.lineTo(14, q.r * 1.15);
-          ctx.stroke();
+          ctx.arc(0, 0, q.r * 0.72, 0, TAU);
+          ctx.fill();
         }
       }
       ctx.restore();
