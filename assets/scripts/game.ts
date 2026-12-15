@@ -497,6 +497,8 @@ export interface IEnemyBullet {
   vy: number
   r: number
   life: number
+  dmg: number
+  kind: 'boss' | 'flash'
 }
 
 export class Game {
@@ -663,8 +665,8 @@ export class Game {
 
   get need() {
     const lv = this.level - 1
-    const late = lv > 10 ? (lv - 10) * (lv - 10) * 20 : 0
-    return Math.round(36 + 26 * lv + 7.2 * lv * lv + late)
+    const late = lv > 10 ? (lv - 10) * (lv - 10) * 22 : 0
+    return Math.round(48 + 34 * lv + 8.5 * lv * lv + late)
   }
   get range() {
     return 1 + 0.12 * this.passives[1]
@@ -1028,10 +1030,10 @@ export class Game {
 
   private pickMobKind(t: number): number {
     const n = rand(1)
-    if (t < 45) return n < 0.72 ? 0 : 1
-    if (t < 90) return n < 0.48 ? 0 : n < 0.82 ? 1 : 2
-    if (t < 150) return n < 0.34 ? 0 : n < 0.58 ? 1 : n < 0.76 ? 2 : 3
-    return n < 0.28 ? 0 : n < 0.5 ? 1 : n < 0.68 ? 2 : n < 0.84 ? 3 : 4
+    if (t < 35) return n < 0.72 ? 0 : 1
+    if (t < 55) return n < 0.44 ? 0 : n < 0.72 ? 1 : 2 // 0:35 起引入远程打卡拍客限制挂机
+    if (t < 110) return n < 0.32 ? 0 : n < 0.56 ? 1 : n < 0.76 ? 2 : n < 0.88 ? 3 : 4 // 0:55 起引入霸体冲锋骑手
+    return n < 0.26 ? 0 : n < 0.48 ? 1 : n < 0.68 ? 2 : n < 0.82 ? 3 : 4
   }
 
   private startBanquet() {
@@ -1257,10 +1259,11 @@ export class Game {
     e.hp -= dmg
     e.flash = 0.09
     e.squish = 0.14
-    // 真实受击微弹退（保龄球手感，Boss/辣油桶不弹飞）
-    if (e.kind !== 7 && e.kind !== 8) {
+    // 仅单发/冲击类武器触发受击微弹退；高频环绕/持续类（蒸笼/火锅/茶柱/糖画）不推怪，杜绝 360° 弹飞挂机无敌；冲锋骑手霸体免疫击退
+    const canPush = (i === 0 || i === 3 || i === 4 || i === 6) && e.kind !== 7 && e.kind !== 8 && !(e.kind === 4 && e.wait <= 0)
+    if (canPush) {
       const ka = aim(this.player, e)
-      const kbForce = crit ? 145 : 78
+      const kbForce = crit ? 95 : 42
       e.kbx += Math.cos(ka) * kbForce
       e.kby += Math.sin(ka) * kbForce
     }
@@ -1514,7 +1517,7 @@ export class Game {
         if (e.power > this.clock) return
         const up = this.weapons[1] === 6
         e.power = this.clock + (up ? 0.24 : 0.28) / speed
-        const base = up ? 48 : 13 + (this.weapons[1] - 1) * 4.2
+        const base = up ? 48 : 12 + (this.weapons[1] - 1) * 3.8
         this.hit(e, 1, base)
         if (up) {
           this.steamerHits++
@@ -2129,6 +2132,8 @@ export class Game {
               vy: Math.sin(ba + da) * 230,
               r: 14,
               life: 3.2,
+              dmg: 14,
+              kind: 'boss',
             })
           }
         }
@@ -2149,11 +2154,44 @@ export class Game {
         }
       }
 
-      // 打卡拍客：停下 2 秒举自拍杆，身前扇形闪光减速区
-      if (k === 2 && !e.next && d <= 220 ** 2) {
-        e.next = 1
-        e.wait = 2
+      // 精英大胃王：每 4.8 秒发射 3 连慢速远程弹，禁止站桩白嫖精英
+      if (k === 5 && e.age >= (e.next || 2.8) && d <= 420 ** 2) {
+        e.next = e.age + 4.8
+        const ba = aim(e, p)
+        for (const da of [-0.24, 0, 0.24]) {
+          if (this.enemyBullets.length < 36) {
+            this.enemyBullets.push({
+              x: e.x,
+              y: e.y,
+              vx: Math.cos(ba + da) * 195,
+              vy: Math.sin(ba + da) * 195,
+              r: 12,
+              life: 3.0,
+              dmg: 11,
+              kind: 'boss',
+            })
+          }
+        }
+      }
+
+      // 打卡拍客（远程反挂机怪）：进入 320px 射程停下举自拍杆，定时朝玩家发射高亮闪光弹（穿蒸笼，站桩必挨打！）
+      if (k === 2 && d <= 320 ** 2 && e.age >= (e.next || 1.2)) {
+        e.next = e.age + 3.6
+        e.wait = 1.6
         e.angle = aim(e, p)
+        if (this.enemyBullets.length < 36) {
+          const spd = 215
+          this.enemyBullets.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(e.angle) * spd,
+            vy: Math.sin(e.angle) * spd,
+            r: 11,
+            life: 2.6,
+            dmg: 9,
+            kind: 'flash',
+          })
+        }
       }
       if (k === 2 && e.wait > 0 && d <= 155 ** 2 && angleDiff(aim(e, p), e.angle) <= 0.62) {
         this.blindTimer = Math.max(this.blindTimer, 0.35)
@@ -2215,8 +2253,8 @@ export class Game {
         b.life = 0
         this.enemyBullets.splice(idx, 1)
         if (this.dashInvuln <= 0) {
-          this.damagePlayer(12)
-          this.blindTimer = Math.max(this.blindTimer, 1.5)
+          this.damagePlayer(b.dmg || 10)
+          this.blindTimer = Math.max(this.blindTimer, b.kind === 'flash' ? 1.0 : 1.5)
           if (this.result) return
         }
       }

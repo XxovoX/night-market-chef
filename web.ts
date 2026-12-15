@@ -465,7 +465,10 @@ export function mountWebGame() {
             <span class="pill" id="shop-coins">金币 0</span>
           </div>
           <div id="shop-list" style="display:flex;flex-direction:column;gap:10px"></div>
-          <button class="btn btn-secondary" id="btn-close-shop" type="button">返回</button>
+          <div class="btn-row">
+            <button class="btn btn-secondary" id="btn-close-shop" type="button">返回</button>
+            <button class="btn btn-secondary" id="btn-reset-save" type="button" style="max-width:110px;font-size:12px;opacity:.75">重置存档</button>
+          </div>
         </div>
       </div>
 
@@ -790,6 +793,25 @@ export function mountWebGame() {
     shopOverlay.classList.remove('hidden');
   };
   $('btn-close-shop').onclick = () => shopOverlay.classList.add('hidden');
+  let resetConfirm = false;
+  $('btn-reset-save').onclick = () => {
+    const btn = $('btn-reset-save');
+    if (!resetConfirm) {
+      resetConfirm = true;
+      btn.textContent = '再点确认';
+      setTimeout(() => {
+        resetConfirm = false;
+        btn.textContent = '重置存档';
+      }, 3000);
+      return;
+    }
+    resetConfirm = false;
+    btn.textContent = '重置存档';
+    save = restore(null);
+    persistSave(save);
+    renderShop();
+    refreshMenu();
+  };
   $('btn-book').onclick = () => {
     renderBook();
     bookOverlay.classList.remove('hidden');
@@ -1629,21 +1651,22 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 5.5 Boss 差评三连弹幕
+    // 5.5 远程敌方弹幕（拍客金白闪光弹 & Boss/精英红色差评弹）
     for (const b of game.enemyBullets) {
       ctx.save();
       ctx.translate(b.x, b.y);
-      ctx.fillStyle = '#ef4444';
-      ctx.strokeStyle = '#fff1f2';
+      const isFlash = b.kind === 'flash';
+      ctx.fillStyle = isFlash ? '#fef08a' : '#ef4444';
+      ctx.strokeStyle = isFlash ? '#f59e0b' : '#fff1f2';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(0, 0, b.r, 0, TAU);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = isFlash ? '#78350f' : '#ffffff';
       ctx.font = 'bold 11px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('差', 0, 4);
+      ctx.fillText(isFlash ? '闪' : '差', 0, 4);
       ctx.restore();
     }
 

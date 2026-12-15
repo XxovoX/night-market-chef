@@ -232,6 +232,17 @@ for (let s = 0; s < 1200; s++) {
 assert.ok(lvAt15 <= 4, `15 秒发育过快 (Lv.${lvAt15})，不应瞬间升满第一把武器`);
 assert.ok(gPace.level <= 8, `60 秒发育过快 (Lv.${gPace.level})，后期升级应有明显难度`);
 assert.ok(gPace.coins <= 400, `60 秒金币产出通胀 (${gPace.coins})，会毁掉局外改造循环`);
+
+// 11.3 反站桩挂机守卫：1 分钟满级小笼包完全不动（0 走位）必受远程拍客/霸体骑手威胁掉血
+const gAfk = new Game(restore(null), () => {}, () => {}, () => {}, 1, 0);
+gAfk.time = 65;
+gAfk.weapons[1] = MAX_WEAPON_LV;
+const startHp = gAfk.hp;
+for (let s = 0; s < 360; s++) {
+  if (gAfk.choices.length) gAfk.choose(gAfk.choices[0]);
+  gAfk.tick(0.05, 0, 0);
+}
+assert.ok(gAfk.hp < startHp, `1 分钟满级小笼包站桩挂机 18 秒仍未掉血 (${gAfk.hp}/${startHp})，存在无敌挂机漏洞`);
 const sMile = restore(JSON.stringify({ coins: 10, totalFed: 55, totalBursts: 2 }));
 assert.equal(claimMilestone(sMile, 0), true);
 assert.equal(sMile.coins, 60);
