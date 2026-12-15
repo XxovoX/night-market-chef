@@ -2011,9 +2011,9 @@ export function mountWebGame() {
         }
         ctx.restore();
       } else if (q.kind === 6) {
-        // 臭豆腐螺蛳粉：双层柔光香气冲击波 + 旋转香气飘带
+        // 臭豆腐螺蛳粉：双层柔光香气冲击波 + 旋转香气飘带（与 0.38s 物理波圈判定像素级同步）
         const isEvo = game.weapons[6] === 6;
-        const progress = Math.min(1, q.age / 0.42);
+        const progress = Math.min(1, q.age / 0.38);
         const curR = q.r * (0.25 + 0.75 * progress);
         ctx.save();
         ctx.translate(q.x, q.y);
@@ -2135,8 +2135,10 @@ export function mountWebGame() {
 
       const bounce = 1 + Math.sin(e.age * 11 + e.id) * 0.08;
       const sq = e.squish > 0 ? Math.sin((e.squish / 0.14) * Math.PI) * 0.24 : 0;
+      const tilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
       ctx.save();
       ctx.translate(e.x, e.y);
+      if (tilt !== 0) ctx.rotate(tilt);
       ctx.scale(2 - bounce + sq, bounce - sq * 0.75);
 
       // 底部阴影

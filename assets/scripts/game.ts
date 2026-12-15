@@ -306,6 +306,7 @@ export class Thing {
   squish = 0
   kbx = 0
   kby = 0
+  kbCrash = false
   cutTimer = 0
   chemCd = 0
   vx = 0
@@ -363,6 +364,7 @@ class Pool {
       p.power =
         0
     p.returning = false
+    p.kbCrash = false
     p.lockTarget = undefined
     p.hits.clear()
     p.label = ''
@@ -795,27 +797,13 @@ export class Game {
   }
 
   private knockback(e: Thing, angle: number, distPx: number) {
-    const ox = e.x
-    const oy = e.y
-    move(e, angle, distPx)
-    const clampedX = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, e.x))
-    const clampedY = Math.max(-ARENA_HALF_H, Math.min(ARENA_HALF_H, e.y))
-    const hitWall = clampedX !== e.x || clampedY !== e.y
-    e.x = clampedX
-    e.y = clampedY
-    // 老坛酸笋满级质变：击退撞墙或撞其他食客造成 40 点碰撞伤害
-    if (this.passives[6] >= 3 && (ox !== e.x || oy !== e.y)) {
-      let collided = hitWall
-      if (!collided) {
-        this.grid.around(e, e.r + 10, (other) => {
-          if (other !== e && other.life > 0 && other.kind !== 8) {
-            collided = true
-            this.hit(other, 6, 40, true)
-          }
-        })
-      }
-      if (collided && e.life > 0) this.hit(e, 6, 40, true)
-    }
+    // 丝滑物理冲量击退（取代瞬移）：v0 = distPx * 9.5，按 exp(-9.5 * dt) 在 ~0.24s 内自然滑行刹停
+    const v0 = distPx * 9.5
+    const maxV = 680
+    e.kbx = Math.max(-maxV, Math.min(maxV, e.kbx + Math.cos(angle) * v0))
+    e.kby = Math.max(-maxV, Math.min(maxV, e.kby + Math.sin(angle) * v0))
+    e.squish = Math.max(e.squish, 0.22)
+    if (this.passives[6] >= 3) e.kbCrash = true
   }
 
   private addHeat(amount: number) {
@@ -1578,19 +1566,11 @@ export class Game {
       this.cool[i] = cooldowns[i] * lvCdMul
 
       if (i === 6) {
-        // 臭豆腐螺蛳粉（AOE易伤控场定位：绝不1级秒杀全屏，靠易伤+击退与其他主菜打构筑配合！）
+        // 臭豆腐螺蛳粉：真实向外扩散的冲击波（随波圈由内向外依次扫中并丝滑推飞，音画 100% 同步）
         const r = (up ? 210 : 112 + l * 18) * this.range
-        const wave = this.shots.add(6, p.x, p.y, 0.42)
+        const wave = this.shots.add(6, p.x, p.y, 0.38)
         wave.r = r
-        const push = (up ? 72 : 32 + l * 6) * (1 + 0.18 * this.passives[6] + (this.starterWeapon === 6 ? 0.2 : 0))
-        this.grid.around(p, r, (e) => {
-          this.hit(e, 6, up ? 52 : 15 + (l - 1) * 7.5)
-          if (e.life > 0) {
-            this.knockback(e, aim(p, e), e.kind === 7 ? push * 0.2 : push)
-            e.fragile = Math.max(e.fragile, up ? 4.0 : 2.5)
-            e.fragileMul = Math.max(e.fragileMul, up ? 0.35 : 0.15)
-          }
-        })
+        wave.power = up ? 1 : 0
         if (up) {
           this.hazards.push({ kind: 'tofu', x: p.x, y: p.y, r: r * 0.68, life: 3.0, tick: 0.5 })
         }
@@ -1762,6 +1742,23 @@ export class Game {
       if (i === 6) {
         q.x = p.x
         q.y = p.y
+        const prog = Math.min(1, q.age / 0.38)
+        const curR = q.r * (0.25 + 0.75 * prog)
+        const basePush = (up ? 76 : 36 + l * 6) * (1 + 0.18 * this.passives[6] + (this.starterWeapon === 6 ? 0.2 : 0))
+        this.grid.around(p, curR, (e) => {
+          if (q.hits.has(e) || e.life <= 0) return
+          q.hits.add(e)
+          this.hit(e, 6, up ? 52 : 15 + (l - 1) * 7.5)
+          if (e.life > 0) {
+            // 近处推得更猛、边缘推得柔和，手感有层次不生硬
+            const dRatio = Math.min(1, Math.sqrt(dist(p, e)) / Math.max(1, q.r))
+            const falloff = 1.1 - dRatio * 0.45
+            const push = (e.kind === 7 ? basePush * 0.2 : basePush) * falloff
+            this.knockback(e, aim(p, e), push)
+            e.fragile = Math.max(e.fragile, up ? 4.0 : 2.5)
+            e.fragileMul = Math.max(e.fragileMul, up ? 0.35 : 0.15)
+          }
+        })
         continue
       }
       if (i === 4) {
@@ -2081,13 +2078,41 @@ export class Game {
       if (e.squish > 0) e.squish = Math.max(0, e.squish - dt)
       if (e.cutTimer > 0) e.cutTimer = Math.max(0, e.cutTimer - dt)
       if (e.chemCd > 0) e.chemCd = Math.max(0, e.chemCd - dt)
+      let kbSliding = false
       if (e.kbx !== 0 || e.kby !== 0) {
-        e.x = Math.max(-ARENA_HALF_W - 20, Math.min(ARENA_HALF_W + 20, e.x + e.kbx * dt))
-        e.y = Math.max(-ARENA_HALF_H - 20, Math.min(ARENA_HALF_H + 20, e.y + e.kby * dt))
-        const decay = Math.max(0, 1 - dt * 11)
+        const nextX = e.x + e.kbx * dt
+        const nextY = e.y + e.kby * dt
+        const clampedX = Math.max(-ARENA_HALF_W - 20, Math.min(ARENA_HALF_W + 20, nextX))
+        const clampedY = Math.max(-ARENA_HALF_H - 20, Math.min(ARENA_HALF_H + 20, nextY))
+        const hitWall = clampedX !== nextX || clampedY !== nextY
+        e.x = clampedX
+        e.y = clampedY
+        const kbSpd = Math.hypot(e.kbx, e.kby)
+        if (kbSpd > 85) {
+          kbSliding = true
+          // 滑行中撞到身后食客时自然传递一点多米诺冲量，老坛酸笋满级触发 40 点碰撞伤害
+          this.grid.around(e, e.r + 6, (other) => {
+            if (other === e || other.life <= 0 || other.kind === 8 || other.kind === 7) return
+            other.kbx += e.kbx * 0.22
+            other.kby += e.kby * 0.22
+            if (e.kbCrash) {
+              e.kbCrash = false
+              this.hit(other, 6, 40, true)
+              if (e.life > 0) this.hit(e, 6, 40, true)
+            }
+          })
+          if (hitWall && e.kbCrash && e.life > 0) {
+            e.kbCrash = false
+            this.hit(e, 6, 40, true)
+          }
+        }
+        const decay = Math.exp(-9.5 * dt)
         e.kbx *= decay
         e.kby *= decay
-        if (Math.abs(e.kbx) + Math.abs(e.kby) < 4) e.kbx = e.kby = 0
+        if (kbSpd < 8) {
+          e.kbx = e.kby = 0
+          e.kbCrash = false
+        }
       }
       if (k === 8) continue
       // 2.5 群体软碰撞推挤分离（Crowd Separation：食客不再叠成纸片，人海真正活起来！）
@@ -2271,7 +2296,7 @@ export class Game {
             })
             if (e.age > 4.8) e.life = 0
           }
-        } else {
+        } else if (!kbSliding) {
           const slowMul = e.slow > 0 ? 0.72 : 1
           move(e, aim(e, p), dt * stats[k][1] * waveSpeedScale * slowMul)
           if (d > 720 ** 2 && k !== 7) {
