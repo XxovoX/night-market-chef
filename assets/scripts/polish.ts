@@ -292,6 +292,8 @@ export class SoundEngine {
   ctx?: AudioContext;
   muted = false;
   private noiseBuf?: AudioBuffer;
+  private master?: AudioNode;
+  private echoSend?: GainNode;
   private lastPlayed = new Map<string, number>();
   private xpStreak = 0;
   private lastXpMs = 0;
@@ -305,37 +307,106 @@ export class SoundEngine {
     if (!AC) return;
     if (!this.ctx) {
       this.ctx = new AC();
+      this.initBus();
       this.initNoise();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
 
+  private initBus() {
+    if (!this.ctx) return;
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 18;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.14;
+    comp.connect(this.ctx.destination);
+    this.master = comp;
+
+    // 轻量质感双抽头回声总线（专供三选一/刷新/进化等仪式感音效，营造通透大厂空间尾韵）
+    const send = this.ctx.createGain();
+    send.gain.value = 0.34;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 3400;
+    const d1 = this.ctx.createDelay(0.3);
+    d1.delayTime.value = 0.068;
+    const g1 = this.ctx.createGain();
+    g1.gain.value = 0.42;
+    const d2 = this.ctx.createDelay(0.3);
+    d2.delayTime.value = 0.145;
+    const g2 = this.ctx.createGain();
+    g2.gain.value = 0.24;
+
+    send.connect(lp);
+    lp.connect(d1);
+    d1.connect(g1);
+    g1.connect(comp);
+    d1.connect(d2);
+    d2.connect(g2);
+    g2.connect(comp);
+    this.echoSend = send;
+  }
+
   private initNoise() {
     if (!this.ctx) return;
-    const len = Math.floor(this.ctx.sampleRate * 0.25);
+    const len = Math.floor(this.ctx.sampleRate * 0.35);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
   }
 
-  private tone(freq: number, endFreq: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
+  private outNode(): AudioNode {
+    return this.master ?? this.ctx!.destination;
+  }
+
+  private tone(freq: number, endFreq: number, dur: number, type: OscillatorType, vol: number, delay = 0, wet = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(40, freq), t);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
-    g.gain.setValueAtTime(vol, t);
+    osc.frequency.setValueAtTime(Math.max(36, freq), t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(36, endFreq), t + dur);
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.008, dur * 0.2));
     g.gain.exponentialRampToValueAtTime(0.0007, t + dur);
     osc.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.outNode());
+    if (wet && this.echoSend) g.connect(this.echoSend);
     osc.start(t);
-    osc.stop(t + dur + 0.015);
+    osc.stop(t + dur + 0.02);
   }
 
-  private noise(dur: number, filterType: BiquadFilterType, freq: number, vol: number, delay = 0) {
+  /** 双微失谐水晶钟/金属泛音（模拟金铲铲/炉石出金出彩的清脆饱满音色） */
+  private chime(freq: number, dur: number, vol: number, delay = 0, wet = true) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const partials: [number, OscillatorType, number, number][] = [
+      [1, 'triangle', vol, dur],
+      [1.004, 'sine', vol * 0.55, dur * 0.95],
+      [2.0, 'sine', vol * 0.32, dur * 0.65],
+      [3.01, 'sine', vol * 0.14, dur * 0.35],
+    ];
+    for (const [mul, type, amp, d] of partials) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq * mul, t);
+      g.gain.setValueAtTime(0.0005, t);
+      g.gain.linearRampToValueAtTime(amp, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0006, t + d);
+      osc.connect(g);
+      g.connect(this.outNode());
+      if (wet && this.echoSend) g.connect(this.echoSend);
+      osc.start(t);
+      osc.stop(t + d + 0.02);
+    }
+  }
+
+  private noise(dur: number, filterType: BiquadFilterType, freq: number, vol: number, delay = 0, wet = false) {
     if (!this.ctx || !this.noiseBuf) return;
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
@@ -348,22 +419,49 @@ export class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     src.connect(flt);
     flt.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.outNode());
+    if (wet && this.echoSend) g.connect(this.echoSend);
     src.start(t);
-    src.stop(t + dur + 0.01);
+    src.stop(t + dur + 0.015);
+  }
+
+  /** 牌面切风 / 洗牌扫频噪音 */
+  private sweepNoise(dur: number, startFreq: number, endFreq: number, vol: number, delay = 0, wet = true) {
+    if (!this.ctx || !this.noiseBuf) return;
+    const t = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.Q.value = 1.8;
+    flt.frequency.setValueAtTime(startFreq, t);
+    flt.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(this.outNode());
+    if (wet && this.echoSend) g.connect(this.echoSend);
+    src.start(t);
+    src.stop(t + dur + 0.015);
   }
 
   play(ev: number | SoundEvent | 'hex_hover') {
     if (this.muted) return;
     const key = typeof ev === 'number' ? (ev === 0 ? 'hit_0' : ev === 1 ? 'fed' : ev === 2 ? 'hex_reveal_gold' : 'fever') : ev;
     const nowMs = performance.now();
-    // 高频命中与拾取 60ms 节流（海克斯仪式音效不节流）
-    const throttle = key.startsWith('hex_') || key === 'fever' || key === 'finish' ? 20 : 60;
+    // 高频命中与拾取 60ms 节流（海克斯仪式音效不丢音）
+    const throttle = key.startsWith('hex_') || key === 'fever' || key === 'finish' ? 18 : 60;
     if (nowMs - (this.lastPlayed.get(key) || 0) < throttle) return;
     this.lastPlayed.set(key, nowMs);
 
     if (!this.ctx) this.unlock();
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
     const jit = () => 0.94 + Math.random() * 0.12;
 
     switch (key) {
@@ -429,41 +527,81 @@ export class SoundEngine {
         this.tone(360, 1480, 0.24, 'triangle', 0.045, 0.04);
         break;
       case 'hex_hover':
-        this.tone(760, 880, 0.03, 'sine', 0.025);
+        // 清脆微动机械轻敲（滑过三张卡时滴答解压）
+        this.tone(1180, 1480, 0.032, 'triangle', 0.06, 0);
+        this.noise(0.018, 'highpass', 3600, 0.03, 0);
         break;
       case 'hex_reroll':
-        this.noise(0.05, 'bandpass', 2200, 0.05, 0);
-        this.tone(420, 620, 0.05, 'triangle', 0.05, 0.03);
-        this.tone(560, 820, 0.06, 'triangle', 0.05, 0.08);
+        // 参考金铲铲 D 牌 / 老虎机洗牌：四连机械拨片咔哒 + 牌面切风 + 落锁脆响
+        this.sweepNoise(0.14, 900, 3400, 0.14, 0, true);
+        this.tone(360, 520, 0.04, 'triangle', 0.11, 0);
+        this.tone(460, 660, 0.04, 'triangle', 0.12, 0.04);
+        this.tone(580, 820, 0.045, 'triangle', 0.13, 0.08);
+        this.tone(740, 1060, 0.055, 'triangle', 0.14, 0.12);
+        this.chime(1174.66, 0.22, 0.11, 0.15, true);
+        this.noise(0.03, 'highpass', 3200, 0.08, 0.15);
         break;
       case 'hex_reveal_silver':
-        this.noise(0.04, 'highpass', 2800, 0.035, 0);
-        this.tone(587, 880, 0.14, 'sine', 0.065, 0.02);
+        // 三张牌依次切风翻开（0/60/120ms 音画同步）+ 银钟大三和弦
+        this.sweepNoise(0.07, 1200, 3000, 0.1, 0, false);
+        this.sweepNoise(0.07, 1400, 3400, 0.1, 0.06, false);
+        this.sweepNoise(0.08, 1600, 3800, 0.11, 0.12, true);
+        this.tone(196, 130, 0.16, 'sine', 0.14, 0);
+        this.chime(587.33, 0.26, 0.11, 0.02, true);
+        this.chime(739.99, 0.28, 0.12, 0.08, true);
+        this.chime(880.0, 0.38, 0.14, 0.14, true);
         break;
       case 'hex_reveal_gold':
-        this.tone(440, 554, 0.12, 'triangle', 0.07, 0);
-        this.tone(554, 659, 0.14, 'triangle', 0.075, 0.07);
-        this.tone(880, 1108, 0.22, 'sine', 0.075, 0.14);
+        // 参考炉石出金 / 吸血鬼幸存者升级号角：低音托底 + 三连切风 + 金色明亮大三琶音 + 叮铃星光
+        this.tone(146.83, 98, 0.26, 'sine', 0.2, 0);
+        this.sweepNoise(0.08, 1000, 3200, 0.11, 0, false);
+        this.sweepNoise(0.08, 1400, 3800, 0.12, 0.06, false);
+        this.sweepNoise(0.1, 1800, 4400, 0.13, 0.12, true);
+        this.chime(523.25, 0.28, 0.12, 0.01, true);
+        this.chime(659.25, 0.3, 0.13, 0.07, true);
+        this.chime(783.99, 0.34, 0.14, 0.13, true);
+        this.chime(1046.5, 0.52, 0.17, 0.19, true);
+        this.chime(1567.98, 0.42, 0.09, 0.22, true);
         break;
       case 'hex_reveal_prism':
-        this.tone(110, 65, 0.28, 'sine', 0.11, 0);
-        this.tone(523, 659, 0.14, 'triangle', 0.07, 0.04);
-        this.tone(784, 1046, 0.16, 'sine', 0.075, 0.11);
-        this.tone(1046, 1568, 0.26, 'sine', 0.08, 0.19);
-        this.noise(0.14, 'highpass', 4200, 0.035, 0.12);
+        // 参考海克斯棱彩降临：Sub 低音炮冲击 + 极速梦幻扫弦 + 水晶星尘爆发
+        this.tone(110, 46, 0.42, 'sine', 0.26, 0, true);
+        this.tone(220, 110, 0.22, 'triangle', 0.14, 0);
+        this.sweepNoise(0.24, 900, 5600, 0.16, 0.02, true);
+        this.chime(523.25, 0.32, 0.12, 0.03, true);
+        this.chime(659.25, 0.34, 0.13, 0.08, true);
+        this.chime(783.99, 0.38, 0.14, 0.13, true);
+        this.chime(987.77, 0.42, 0.14, 0.18, true);
+        this.chime(1174.66, 0.48, 0.15, 0.23, true);
+        this.chime(1567.98, 0.65, 0.18, 0.28, true);
+        this.chime(2093.0, 0.52, 0.1, 0.32, true);
         break;
       case 'hex_select_silver':
-        this.tone(660, 990, 0.09, 'triangle', 0.07, 0);
+        // 机械锁定咔哒 + 清亮上升五度确认音
+        this.tone(240, 110, 0.12, 'sine', 0.18, 0);
+        this.noise(0.035, 'bandpass', 2400, 0.11, 0);
+        this.chime(659.25, 0.2, 0.13, 0.01, true);
+        this.chime(987.77, 0.34, 0.16, 0.06, true);
         break;
       case 'hex_select_gold':
-        this.tone(220, 160, 0.1, 'sine', 0.08, 0);
-        this.tone(659, 988, 0.16, 'triangle', 0.08, 0.03);
+        // 重锤盖金印 + 金属锁扣 + 明亮大三和弦绽放
+        this.tone(190, 62, 0.22, 'sine', 0.24, 0, true);
+        this.noise(0.05, 'bandpass', 2200, 0.13, 0);
+        this.chime(587.33, 0.24, 0.13, 0.02, true);
+        this.chime(739.99, 0.28, 0.14, 0.06, true);
+        this.chime(880.0, 0.34, 0.15, 0.1, true);
+        this.chime(1174.66, 0.52, 0.19, 0.14, true);
         break;
       case 'hex_select_prism':
-        this.tone(130, 55, 0.26, 'sine', 0.12, 0);
-        this.tone(587, 880, 0.12, 'triangle', 0.075, 0.04);
-        this.tone(880, 1175, 0.15, 'triangle', 0.08, 0.1);
-        this.tone(1175, 1760, 0.28, 'sine', 0.085, 0.17);
+        // 神装超武/棱彩锁定：震撼低音砸落 + 能量注入扫频 + 璀璨水晶尾韵
+        this.tone(135, 44, 0.36, 'sine', 0.28, 0, true);
+        this.tone(270, 120, 0.18, 'triangle', 0.15, 0);
+        this.sweepNoise(0.22, 1200, 6000, 0.16, 0.02, true);
+        this.chime(587.33, 0.28, 0.13, 0.02, true);
+        this.chime(880.0, 0.34, 0.15, 0.07, true);
+        this.chime(1174.66, 0.42, 0.16, 0.12, true);
+        this.chime(1479.98, 0.54, 0.18, 0.17, true);
+        this.chime(1760.0, 0.68, 0.2, 0.22, true);
         break;
       case 'boom':
         this.tone(150, 48, 0.22, 'sine', 0.11, 0);
