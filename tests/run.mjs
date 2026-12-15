@@ -20,6 +20,7 @@ const {
   packageNames,
   WEAPON_COUNT,
   MAX_SLOTS,
+  MAX_WEAPON_LV,
   MAX_MOD_LEVEL,
   BOSS_MAX_HP,
   BOSS_SPAWN_TIME,
@@ -28,6 +29,7 @@ const {
 
 assert.equal(WEAPON_COUNT, 8);
 assert.equal(MAX_SLOTS, 4);
+assert.equal(MAX_WEAPON_LV, 4);
 assert.equal(MAX_MOD_LEVEL, 8);
 assert.equal(BOSS_MAX_HP, 7500);
 assert.equal(BOSS_SPAWN_TIME, 300);
@@ -66,12 +68,12 @@ assert.equal(g.fed, 1);
 assert.equal(g.loot.items.length, 2); // 经验球 + 金币
 assert.ok(g.heat > 2, '烤串开局特质应提供额外锅气获取');
 
-g.weapons[0] = 5;
+g.weapons[0] = MAX_WEAPON_LV;
 g.passives[0] = 1;
 g.xp = g.need;
 g.offer();
 assert.equal(g.choices.length, 3);
-assert.ok(g.choices.includes(16), '满级主菜配对应调料必出招牌套餐进化');
+assert.ok(g.choices.includes(16), 'Lv.4 满级主菜配对应调料应提前必出招牌套餐进化');
 g.choose(16);
 assert.equal(g.weapons[0], 6);
 assert.equal(s2.book[0], true);
@@ -113,14 +115,32 @@ function simDps(w, lv, isBoss = false) {
 
 for (let w = 0; w < WEAPON_COUNT; w++) {
   const dps1 = simDps(w, 1);
-  const dps5 = simDps(w, 5);
+  const dpsMax = simDps(w, MAX_WEAPON_LV);
   const dps6 = simDps(w, 6);
   const dps6Boss = simDps(w, 6, true);
   assert.ok(dps1 >= 18 && dps1 <= 50, `武器 ${w} Lv.1 DPS 失衡: ${Math.round(dps1)}`);
-  assert.ok(dps5 >= 90 && dps5 <= 175, `武器 ${w} Lv.5 DPS 失衡: ${Math.round(dps5)}`);
-  assert.ok(dps6 > dps5 * 1.15, `武器 ${w} 超武出现进化倒挂: Lv.5=${Math.round(dps5)}, Lv.6=${Math.round(dps6)}`);
+  assert.ok(dpsMax >= 90 && dpsMax <= 185, `武器 ${w} Lv.${MAX_WEAPON_LV} 满级 DPS 失衡: ${Math.round(dpsMax)}`);
+  assert.ok(dps6 > dpsMax * 1.15, `武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
   assert.ok(dps6Boss >= 180, `武器 ${w} 超武对 Boss 输出过低: ${Math.round(dps6Boss)}`);
 }
+
+// 5.5 群体推挤分离（Crowd Separation）与菜品化学反应（麻辣毒爆）验证
+const gChem = new Game(restore(null));
+gChem.seeded = true;
+gChem.spawnIn = 999;
+const eA = gChem.guests.add(0, 150, 0);
+const eB = gChem.guests.add(0, 154, 0);
+eA.hp = eA.maxHp = 500;
+eB.hp = eB.maxHp = 500;
+eA.r = eB.r = 24;
+gChem.tick(0.05, 0, 0);
+assert.ok(Math.abs(eA.x - eB.x) > 4.5, '重叠食客应通过群体软碰撞推挤分离');
+eA.fragile = 3;
+gChem.hit(eA, 0, 20);
+assert.ok(
+  gChem.texts.items.some((t) => t.label === '麻辣毒爆！'),
+  '烤串命中带易伤食客应触发「麻辣毒爆！」菜品化学反应'
+);
 
 // 6. 主动技「颠勺滑步」+「完美颠勺」验证
 const gDash = new Game(restore(null));

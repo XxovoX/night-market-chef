@@ -1,5 +1,6 @@
 export const WEAPON_COUNT = 8
 export const MAX_SLOTS = 4
+export const MAX_WEAPON_LV = 4
 export const MAX_MOD_LEVEL = 8
 export const ARENA_HALF_W = 920
 export const ARENA_HALF_H = 520
@@ -302,6 +303,14 @@ export class Thing {
   sweat = 0
   burnTick = 0
   burnCount = 0
+  squish = 0
+  kbx = 0
+  kby = 0
+  cutTimer = 0
+  chemCd = 0
+  vx = 0
+  vy = 0
+  pullDelay = 0
   returning = false
   lockTarget?: Thing
   hits = new Set<Thing>()
@@ -343,6 +352,14 @@ class Pool {
       p.sweat =
       p.burnTick =
       p.burnCount =
+      p.squish =
+      p.kbx =
+      p.kby =
+      p.cutTimer =
+      p.chemCd =
+      p.vx =
+      p.vy =
+      p.pullDelay =
       p.power =
         0
     p.returning = false
@@ -545,6 +562,13 @@ export class Game {
   spotlightDmgCd = 0
   // 2.0 地面残留（臭豆腐毒雾 / 糖丝减速带）
   hazards: { kind: 'tofu' | 'sugar'; x: number; y: number; r: number; life: number; tick: number }[] = []
+  // 2.5 吃饱欢呼蹦跳演出队列 & 完美颠勺脉冲预警 & 镜头缩放脉冲
+  fedPops: { kind: number; x: number; y: number; r: number; age: number; dur: number }[] = []
+  canPerfectDash = false
+  camZoomPulse = 0
+  evoFlash = 0
+  moveVx = 0
+  moveVy = 0
 
   hexes = Array.from({ length: HEX_AUGMENTS.length }, () => false)
   weapons = [1, 0, 0, 0, 0, 0, 0, 0]
@@ -751,6 +775,7 @@ export class Game {
       this.perfectCount++
       this.dashCd *= 0.5
       this.perfectBuff = 2.0
+      this.camZoomPulse = 0.065
       this.hitstop = Math.max(this.hitstop, 0.05)
       this.addHeat(18)
       this.sound('crit')
@@ -803,9 +828,9 @@ export class Game {
     const pSlots = this.equippedPassives
     const out: number[] = []
 
-    // 1. 必出已满足条件的招牌套餐超武进化
+    // 1. 必出已满足条件的招牌套餐超武进化（Lv.4 满级即进化，前移质变节点！）
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      if (this.weapons[i] === 5 && this.passives[i]) out.push(i + WEAPON_COUNT * 2)
+      if (this.weapons[i] === MAX_WEAPON_LV && this.passives[i]) out.push(i + WEAPON_COUNT * 2)
     }
 
     // 2. 固定里程碑海克斯专场（Lv.2 白银、Lv.5 黄金、Lv.8 棱彩）+ 智能标签过滤（去废卡）
@@ -828,7 +853,7 @@ export class Game {
     const priority: number[] = []
     const normal: number[] = []
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      if (this.weapons[i] > 0 && this.weapons[i] < 5) priority.push(i)
+      if (this.weapons[i] > 0 && this.weapons[i] < MAX_WEAPON_LV) priority.push(i)
       else if (this.weapons[i] === 0 && wSlots < MAX_SLOTS) normal.push(i)
 
       const isPartner = this.weapons[i] > 0
@@ -900,6 +925,8 @@ export class Game {
       this.weapons[idx] = 6
       this.save.book[idx] = true
       this.persist()
+      this.evoFlash = 0.45
+      this.camZoomPulse = 0.08
       this.onEffect('evo', this.player.x, this.player.y)
       this.say('招牌套餐：' + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
@@ -1226,7 +1253,39 @@ export class Game {
     this.output[i] += Math.min(e.hp, dmg)
     e.hp -= dmg
     e.flash = 0.09
+    e.squish = 0.14
+    // 真实受击微弹退（保龄球手感，Boss/辣油桶不弹飞）
+    if (e.kind !== 7 && e.kind !== 8) {
+      const ka = aim(this.player, e)
+      const kbForce = crit ? 145 : 78
+      e.kbx += Math.cos(ka) * kbForce
+      e.kby += Math.sin(ka) * kbForce
+    }
     this.sound(`hit_${i}` as SoundEvent)
+
+    // 2.5 菜品交叉化学反应（《球比伦战记》融合连锁灵魂，零新增武器！）
+    if (i === 4) e.cutTimer = Math.max(e.cutTimer, 2.5)
+    if (!isSecondary && e.chemCd <= 0 && e.kind !== 8) {
+      // 反应 1：麻辣毒爆（烤串/火锅命中臭豆腐易伤食客）
+      if ((i === 0 || i === 2) && e.fragile > 0) {
+        e.chemCd = 0.7
+        this.sound('boom')
+        this.onEffect('boom', e.x, e.y, 2)
+        this.popup(e, '麻辣毒爆！', '#f472b6', -3)
+        this.grid.around(e, 135, (b) => {
+          if (b.life > 0 && b.kind !== 8) this.hit(b, 2, 75, true)
+        })
+      }
+      // 反应 2：铁板弹飞（牛肉丸命中刚被烤冷面切过的食客）
+      else if (i === 3 && e.cutTimer > 0) {
+        e.chemCd = 0.65
+        e.cutTimer = 0
+        this.sound('crit')
+        this.onEffect('crit', e.x, e.y, 4)
+        this.popup(e, '铁板弹飞！', '#ffe066', -3)
+        this.hit(e, 4, 55, true)
+      }
+    }
 
     // 孜然辣椒面满级：15% 概率焦香暴击回 1 锅气
     if (!isSecondary && this.passives[0] >= 3 && rand(1) < 0.15) {
@@ -1299,6 +1358,9 @@ export class Game {
 
     this.sound('fed')
     this.onEffect('fed', e.x, e.y, i)
+    if (this.fedPops.length < 36) {
+      this.fedPops.push({ kind: e.kind, x: e.x, y: e.y, r: e.r, age: 0, dur: 0.28 })
+    }
     if (e.kind === 6) {
       this.gotCat = true
       this.cat = 20
@@ -1351,16 +1413,41 @@ export class Game {
     const xpVal = stats[e.kind][3]
     const coinMul = this.diffCfg.coinMul * (1 + this.vipCoinBonus) * (this.fever > 0 ? 2 : 1)
     const coinVal = Math.max(1, Math.round(stats[e.kind][4] * coinMul))
-    // 超过 220 个掉落物时自动合并经验/金币到已有球（类似吸血鬼幸存者红宝石合并），保 60FPS
-    if (this.loot.items.length >= 220) {
+    // 精英怪爆出礼花式经验与金币雨（参考《黎明前20分钟》高潮爆装反馈）
+    if (e.kind === 5) {
+      this.camZoomPulse = Math.max(this.camZoomPulse, 0.05)
+      for (let k = 0; k < 6; k++) {
+        const a = (TAU * k) / 6 + rand(0.3)
+        const sp = 140 + rand(80)
+        const xd = this.loot.add(0, e.x, e.y)
+        xd.power = Math.round(xpVal / 6)
+        xd.vx = Math.cos(a) * sp
+        xd.vy = Math.sin(a) * sp
+      }
+      for (let k = 0; k < 8; k++) {
+        const a = (TAU * k) / 8 + rand(0.25)
+        const sp = 160 + rand(90)
+        const cd = this.loot.add(1, e.x, e.y)
+        cd.power = Math.max(2, Math.round(coinVal / 8))
+        cd.vx = Math.cos(a) * sp
+        cd.vy = Math.sin(a) * sp
+      }
+    } else if (this.loot.items.length >= 220) {
+      // 超过 220 个掉落物时自动合并经验/金币到已有球（类似吸血鬼幸存者红宝石合并），保 60FPS
       const existingXp = this.loot.items.find((l) => l.life > 0 && l.kind === 0)
       if (existingXp) existingXp.power += xpVal
       const existingCoin = this.loot.items.find((l) => l.life > 0 && l.kind === 1)
       if (existingCoin) existingCoin.power += coinVal
     } else {
-      const drop = this.loot.add(0, e.x - 10, e.y)
+      const a1 = rand(TAU)
+      const drop = this.loot.add(0, e.x - 6, e.y)
       drop.power = xpVal
-      this.loot.add(1, e.x + 10, e.y).power = coinVal
+      drop.vx = Math.cos(a1) * 85
+      drop.vy = Math.sin(a1) * 85
+      const cDrop = this.loot.add(1, e.x + 6, e.y)
+      cDrop.power = coinVal
+      cDrop.vx = Math.cos(a1 + Math.PI) * 95
+      cDrop.vy = Math.sin(a1 + Math.PI) * 95
     }
     if (e.kind === 5) this.loot.add(2, e.x, e.y - 32)
     else if (this.fed % 55 === 0) this.loot.add(3, e.x, e.y - 24) // 2.0 削减免费磁铁供给 (24 -> 55)
@@ -1420,7 +1507,7 @@ export class Game {
         if (e.power > this.clock) return
         const up = this.weapons[1] === 6
         e.power = this.clock + (up ? 0.24 : 0.28) / speed
-        const base = up ? 48 : 13 + (this.weapons[1] - 1) * 4.2
+        const base = up ? 48 : 13 + (this.weapons[1] - 1) * 5.6
         this.hit(e, 1, base)
         if (up) {
           this.steamerHits++
@@ -1443,7 +1530,7 @@ export class Game {
       const target = this.nearest(p)
       if (!target && i !== 6) continue
 
-      const lvCdMul = up ? 1 : Math.max(0.68, 1 - 0.07 * (l - 1))
+      const lvCdMul = up ? 1 : Math.max(0.68, 1 - 0.095 * (l - 1))
       const cooldowns = [
         up ? 0.42 : 0.85, // 0 烤串
         0, // 1 蒸笼
@@ -1458,12 +1545,12 @@ export class Game {
 
       if (i === 6) {
         // 臭豆腐螺蛳粉 2.0：基伤提升 + 全等级易伤 + 超武 3 秒残留毒雾圈
-        const r = (up ? 245 : 132 + l * 24) * this.range
+        const r = (up ? 245 : 132 + l * 28) * this.range
         const wave = this.shots.add(6, p.x, p.y, 0.42)
         wave.r = r
-        const push = (up ? 95 : 50 + l * 9) * (1 + 0.18 * this.passives[6] + (this.starterWeapon === 6 ? 0.2 : 0))
+        const push = (up ? 95 : 50 + l * 11) * (1 + 0.18 * this.passives[6] + (this.starterWeapon === 6 ? 0.2 : 0))
         this.grid.around(p, r, (e) => {
-          this.hit(e, 6, up ? 86 : 28 + (l - 1) * 18)
+          this.hit(e, 6, up ? 86 : 28 + (l - 1) * 24)
           if (e.life > 0) {
             this.knockback(e, aim(p, e), e.kind === 7 ? push * 0.2 : push)
             e.fragile = Math.max(e.fragile, up ? 4.0 : 2.5)
@@ -1477,19 +1564,18 @@ export class Game {
       }
 
       if (i === 7) {
-        // 糖画转盘 2.0：严格同屏上限（Lv.1~5 为 [1,2,2,3,4]，超武 3 条金龙）
-        const maxActive = up ? 3 : [1, 2, 2, 3, 4][l - 1]
+        // 糖画转盘 2.0：严格同屏上限（Lv.1~4 为 [1,2,3,4]，超武 3 条金龙）
+        const maxActive = up ? 3 : [1, 2, 3, 4][Math.min(3, l - 1)]
         const activeDragons = this.shots.items.filter((s) => s.kind === 7 && s.life > 0)
         const canSpawn = Math.max(0, maxActive - activeDragons.length)
         const baseAngle = target ? aim(p, target) : rand(TAU)
         if (canSpawn === 0 && activeDragons.length > 0) {
-          // 已达上限时刷新最老一只的寿命，避免浪费冷却
-          activeDragons[0].life = up ? 3.4 : 2.6 + l * 0.18
+          activeDragons[0].life = up ? 3.4 : 2.6 + l * 0.22
         }
         for (let j = 0; j < canSpawn; j++) {
-          const q = this.shots.add(7, p.x, p.y, up ? 3.4 : 2.6 + l * 0.18)
+          const q = this.shots.add(7, p.x, p.y, up ? 3.4 : 2.6 + l * 0.22)
           q.angle = baseAngle + (j - (canSpawn - 1) / 2) * 0.7
-          q.r = (up ? 28 : 19 + l * 1.4) * this.range
+          q.r = (up ? 28 : 19 + l * 1.6) * this.range
           q.hp = 99
         }
         continue
@@ -1499,31 +1585,33 @@ export class Game {
         i === 0
           ? up
             ? 16 // 12 散射 + 4 聚焦锁定
+            : l >= 4
+            ? 5
             : l
           : i === 2
           ? up
             ? 9
-            : l >= 5
+            : l >= 4
             ? 3
-            : l >= 3
+            : l >= 2
             ? 2
             : 1
           : i === 3
           ? up
             ? 3
-            : l >= 4
+            : l >= 3
             ? 2
             : 1
           : i === 4
           ? up
-            ? 4 // 修复倒挂：超武保持 4 张巨型面皮
+            ? 4
             : Math.min(4, l)
           : i === 5
           ? up
-            ? 3 // 1 死锁 + 2 旋转
-            : l >= 5
             ? 3
-            : l >= 3
+            : l >= 4
+            ? 3
+            : l >= 2
             ? 2
             : 1
           : 1
@@ -1676,7 +1764,24 @@ export class Game {
           for (const e of this.guests.items) {
             if (e.life <= 0) continue
             if (pointSegDistSq(e.x, e.y, p.x, p.y, ex, ey) <= (halfW + e.r) ** 2) {
-              this.hit(e, 5, up ? 38 : 13 + (l - 1) * 5.2)
+              this.hit(e, 5, up ? 38 : 13 + (l - 1) * 8.5)
+            }
+          }
+          // 2.5 菜品化学反应 3：滚烫蒸汽爆（工夫茶高压水柱扫过已落地的红油池）
+          for (const pot of this.shots.items) {
+            if (pot.kind !== 2 || !pot.power || pot.chemCd > 0 || pot.life <= 0) continue
+            if (pointSegDistSq(pot.x, pot.y, p.x, p.y, ex, ey) <= (halfW + pot.r * 0.65) ** 2) {
+              pot.chemCd = 1.4
+              this.sound('boom')
+              this.onEffect('dash', pot.x, pot.y, 5)
+              this.popup(pot, '滚烫蒸汽！', '#e0f2fe', -3)
+              this.grid.around(pot, 150, (b) => {
+                if (b.life > 0 && b.kind !== 8) {
+                  this.hit(b, 5, 65, true)
+                  b.slow = Math.max(b.slow, 2.5)
+                  this.knockback(b, aim(pot, b), 45)
+                }
+              })
             }
           }
         }
@@ -1820,6 +1925,15 @@ export class Game {
     this.splitCd = Math.max(0, this.splitCd - dt)
     this.satayCd = Math.max(0, this.satayCd - dt)
     this.spotlightDmgCd = Math.max(0, this.spotlightDmgCd - dt)
+    this.camZoomPulse = Math.max(0, this.camZoomPulse - dt * 0.28)
+    this.evoFlash = Math.max(0, this.evoFlash - dt)
+    for (let idx = this.fedPops.length - 1; idx >= 0; idx--) {
+      this.fedPops[idx].age += dt
+      if (this.fedPops[idx].age >= this.fedPops[idx].dur) this.fedPops.splice(idx, 1)
+    }
+    for (const q of this.shots.items) {
+      if (q.chemCd > 0) q.chemCd -= dt
+    }
 
     if (this.comboTimer > 0) {
       this.comboTimer -= dt
@@ -1859,6 +1973,9 @@ export class Game {
       Math.max(1, Math.hypot(x, y))
     p.x = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, p.x + x * s))
     p.y = Math.max(-ARENA_HALF_H, Math.min(ARENA_HALF_H, p.y + y * s))
+    const mLen = Math.hypot(x, y) || 1
+    this.moveVx = x !== 0 || y !== 0 ? x / mLen : 0
+    this.moveVy = x !== 0 || y !== 0 ? y / mLen : 0
 
     // 突发大单：公司团建包场更新
     if (this.banquet) {
@@ -1920,7 +2037,41 @@ export class Game {
       e.fragile -= dt
       e.flash -= dt
       e.wait -= dt
+      if (e.squish > 0) e.squish = Math.max(0, e.squish - dt)
+      if (e.cutTimer > 0) e.cutTimer = Math.max(0, e.cutTimer - dt)
+      if (e.chemCd > 0) e.chemCd = Math.max(0, e.chemCd - dt)
+      if (e.kbx !== 0 || e.kby !== 0) {
+        e.x = Math.max(-ARENA_HALF_W - 20, Math.min(ARENA_HALF_W + 20, e.x + e.kbx * dt))
+        e.y = Math.max(-ARENA_HALF_H - 20, Math.min(ARENA_HALF_H + 20, e.y + e.kby * dt))
+        const decay = Math.max(0, 1 - dt * 11)
+        e.kbx *= decay
+        e.kby *= decay
+        if (Math.abs(e.kbx) + Math.abs(e.kby) < 4) e.kbx = e.kby = 0
+      }
       if (k === 8) continue
+      // 2.5 群体软碰撞推挤分离（Crowd Separation：食客不再叠成纸片，人海真正活起来！）
+      if (k < 6) {
+        let sepX = 0
+        let sepY = 0
+        let neighbors = 0
+        this.grid.around(e, e.r * 0.95, (other) => {
+          if (other === e || other.kind === 8 || neighbors >= 5) return
+          const dx = e.x - other.x
+          const dy = e.y - other.y
+          const dSq = dx * dx + dy * dy
+          const minD = (e.r + other.r) * 0.82
+          if (dSq > 0.01 && dSq < minD * minD) {
+            const inv = 1 / Math.sqrt(dSq)
+            sepX += dx * inv
+            sepY += dy * inv
+            neighbors++
+          }
+        })
+        if (neighbors > 0) {
+          e.x = Math.max(-ARENA_HALF_W - 20, Math.min(ARENA_HALF_W + 20, e.x + sepX * dt * 82))
+          e.y = Math.max(-ARENA_HALF_H - 20, Math.min(ARENA_HALF_H + 20, e.y + sepY * dt * 82))
+        }
+      }
 
       // 神秘美食探子（VIP）：绕玩家外围环形跑，超时撤离
       if (k === 9) {
@@ -2079,15 +2230,53 @@ export class Game {
 
     this.attack(dt)
 
+    // 2.5 实时检测「完美颠勺」高光预警（让玩家自然捕捉完美颠勺时机）
+    this.canPerfectDash = false
+    if (this.dashCd <= 0) {
+      for (const e of this.guests.items) {
+        if (e.life <= 0) continue
+        const isDanger = (e.kind === 4 && e.wait <= 0) || (e.kind === 7 && e.dash > 0) || e.kind === 8
+        if (isDanger && dist(e, p) <= 215 ** 2) {
+          this.canPerfectDash = true
+          break
+        }
+      }
+      if (!this.canPerfectDash) {
+        for (const b of this.enemyBullets) {
+          if (dist(b, p) <= 185 ** 2) {
+            this.canPerfectDash = true
+            break
+          }
+        }
+      }
+    }
+
     const pickupR = 145 * (1 + 0.12 * (this.save.mods[2] || 0) + 0.18 * this.passives[7] + (this.hexes[0] ? 0.25 : 0))
     const xpMul = (1 + 0.08 * (this.save.mods[4] || 0)) * (this.hexes[7] && this.magnet > 0 ? 1.2 : 1)
     const magCoinMul = this.hexes[7] && this.magnet > 0 ? 1.2 : 1
 
     for (const q of this.loot.items) {
+      // 掉落物初始弹跳滑行衰减
+      if (q.vx !== 0 || q.vy !== 0) {
+        q.x += q.vx * dt
+        q.y += q.vy * dt
+        const dcy = Math.max(0, 1 - dt * 6.5)
+        q.vx *= dcy
+        q.vy *= dcy
+        if (Math.abs(q.vx) + Math.abs(q.vy) < 6) q.vx = q.vy = 0
+      }
       const d = dist(q, p)
-      if (this.cat > 0 || this.magnet > 0 || d < pickupR ** 2) q.wait = 1
+      if (!q.wait && (this.cat > 0 || this.magnet > 0 || d < pickupR ** 2)) {
+        q.wait = 1
+        q.pullDelay = 0.11 // 《吸血鬼幸存者》经典预备动作：先反方向轻弹再高速回吸！
+      }
       if (!q.wait) continue
-      if (d < 30 ** 2) {
+      if (q.pullDelay > 0) {
+        q.pullDelay -= dt
+        move(q, aim(p, q), dt * 135)
+        continue
+      }
+      if (d < 32 ** 2) {
         if (!q.kind) {
           this.xp += q.power * xpMul
           this.sound('pickup_xp')

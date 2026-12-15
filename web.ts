@@ -6,6 +6,7 @@ import {
   HEX_AUGMENTS,
   MAX_MOD_LEVEL,
   MAX_SLOTS,
+  MAX_WEAPON_LV,
   MILESTONES,
   SYNERGY_INFO,
   Save,
@@ -87,9 +88,27 @@ const CHOICE_META = (game: Game, id: number) => {
     else if (id === 5) desc = next === 3 ? '双茶柱齐喷 · 射程+' : next === 5 ? '三茶柱横扫 · 伤害+22%' : '茶柱加粗 · 伤害 +22%';
     else if (id === 6) desc = '香气圈 +22% · 伤害 +25%';
     else desc = `糖兽 ${Math.min(4, lv)}→${Math.min(4, next)} 只 · 移速+`;
+    let badge = lv === 0 ? '新菜' : next === MAX_WEAPON_LV ? '满级' : `Lv.${next}`;
+    if (lv === 0) {
+      for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
+        const info = SYNERGY_INFO[tag];
+        if (!info.weapons.includes(id)) continue;
+        const cur = game.synergyCount(tag);
+        if (cur === 1) {
+          badge = `点亮${info.short}2`;
+          break;
+        }
+        if (cur === 2) {
+          badge = `凑齐${info.short}3`;
+          break;
+        }
+      }
+    } else if (next === MAX_WEAPON_LV && game.passives[id] > 0) {
+      badge = '下级进化';
+    }
     return {
       icon: DISH_ICONS[id],
-      badge: lv === 0 ? '新菜' : `Lv.${next}`,
+      badge,
       title: dishes[id],
       desc,
       tier: 'gold' as const,
@@ -98,9 +117,11 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT * 2) {
     const idx = id - WEAPON_COUNT;
     const lv = game.passives[idx];
+    const isPartner = game.weapons[idx] > 0;
+    const badge = lv === 0 ? (isPartner ? '搭档进化' : '调料') : lv === 2 ? '满级质变' : `Lv.${lv + 1}`;
     return {
       icon: SPICE_ICONS[idx],
-      badge: lv === 0 ? '调料' : `Lv.${lv + 1}`,
+      badge,
       title: spices[idx],
       desc: effects[idx],
       tier: 'silver' as const,
@@ -301,6 +322,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .syn-pill{font-size:11px;font-weight:900;padding:3px 8px;border-radius:999px;background:rgba(255,123,59,.24);border:1px solid rgba(255,214,90,.65);color:#ffe082}
 .dash-btn{pointer-events:auto;position:absolute;right:18px;bottom:34px;width:74px;height:74px;border-radius:50%;border:3px solid #ffd65a;background:radial-gradient(circle at 30% 30%,#ff9b42,#c43131);color:#fff7e6;font-weight:900;font-size:14px;box-shadow:0 6px 20px rgba(255,120,40,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;user-select:none;touch-action:none}
 .dash-btn.cooling{filter:grayscale(.75) brightness(.72);border-color:rgba(255,255,255,.35);box-shadow:none}
+@keyframes perfectPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,224,102,.85),0 6px 24px rgba(255,214,90,.7)}50%{transform:scale(1.1);box-shadow:0 0 0 12px rgba(255,224,102,0),0 6px 28px rgba(255,214,90,.95)}}
+.dash-btn.perfect-ready{border-color:#fff7c2;background:radial-gradient(circle at 30% 30%,#ffe066,#ff6b2b);color:#2a1004;animation:perfectPulse .7s ease-in-out infinite}
 .dash-sub{font-size:10px;font-weight:700;opacity:.92}
 .danmaku-bar{position:absolute;top:116px;left:0;right:0;overflow:hidden;pointer-events:none;height:24px}
 .danmaku-item{position:absolute;white-space:nowrap;font-size:13px;font-weight:900;color:#fff7d6;text-shadow:0 1px 4px rgba(0,0,0,.95)}
@@ -650,7 +673,7 @@ export function mountWebGame() {
       item.innerHTML = `
         <div style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px">
           <strong style="font-size:15px;display:flex;align-items:center;gap:6px;color:${has ? '#ffd65a' : '#d0c4da'}">${has ? `${ico(DISH_ICONS[i], 'ico-md')} ${packageNames[i]}` : `${ico(UI_ICONS.lock, 'ico')} 未解锁招牌套餐`}</strong>
-          <span style="font-size:11px;color:#c9b8cf;white-space:nowrap">${has ? '已点亮 +2%伤' : `${dishes[i]} Lv.5 + ${spices[i]}`}</span>
+          <span style="font-size:11px;color:#c9b8cf;white-space:nowrap">${has ? '已点亮 +2%伤' : `${dishes[i]} Lv.${MAX_WEAPON_LV} + ${spices[i]}`}</span>
         </div>
         <div style="font-size:12.5px;color:#d6c7de;line-height:1.5;margin-top:4px">${has ? `${lore[i]} ${packageLore[i]}` : '在局内合成对应招牌套餐后，即可点亮该地方风物图鉴并获得全局永久 +2% 投喂伤害。'}</div>
       `;
@@ -958,14 +981,20 @@ export function mountWebGame() {
     }
     synEl.innerHTML = synHtml;
 
-    // 2.0 颠勺滑步按钮状态
+    // 2.0 颠勺滑步按钮状态（含完美颠勺高光脉冲提示）
     const dashBtn = $('btn-dash');
     const dashSub = $('dash-sub');
     if (game.dashCd > 0) {
       dashBtn.classList.add('cooling');
+      dashBtn.classList.remove('perfect-ready');
       dashSub.textContent = `${game.dashCd.toFixed(1)}s`;
+    } else if (game.canPerfectDash) {
+      dashBtn.classList.remove('cooling');
+      dashBtn.classList.add('perfect-ready');
+      dashSub.textContent = '完美!';
     } else {
       dashBtn.classList.remove('cooling');
+      dashBtn.classList.remove('perfect-ready');
       dashSub.textContent = '就绪';
     }
 
@@ -1095,12 +1124,26 @@ export function mountWebGame() {
 
     const sx = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
     const sy = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
+    const zoom = 1 + game.camZoomPulse;
     ctx.save();
-    ctx.translate(cx - camX + sx, cy - camY + sy);
+    ctx.translate(cx + sx, cy + sy);
+    if (zoom > 1.001) ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
 
     // 0. 真正的中国文旅古街四合院广场大地图（2560x1620，镜头夹紧绝不露黑边）
     if (plazaMap.complete && plazaMap.naturalWidth > 0) {
       ctx.drawImage(plazaMap, -mapHalfW, -mapHalfH, mapHalfW * 2, mapHalfH * 2);
+      // 《黎明前20分钟》光影聚焦法则：背景微压暗 + 以摊车为中心的暖黄摊灯光晕，让前景人物与特效瞬间跳出
+      ctx.fillStyle = 'rgba(14, 10, 22, 0.24)';
+      ctx.fillRect(-mapHalfW, -mapHalfH, mapHalfW * 2, mapHalfH * 2);
+      const lamp = ctx.createRadialGradient(game.player.x, game.player.y, 40, game.player.x, game.player.y, 380);
+      lamp.addColorStop(0, 'rgba(255, 198, 108, 0.16)');
+      lamp.addColorStop(0.65, 'rgba(255, 160, 72, 0.05)');
+      lamp.addColorStop(1, 'rgba(255, 160, 72, 0)');
+      ctx.fillStyle = lamp;
+      ctx.beginPath();
+      ctx.arc(game.player.x, game.player.y, 380, 0, TAU);
+      ctx.fill();
     }
 
     // 0.5 文旅广场地标装饰物（四角灯笼柱、石狮、竹茶桌、牌坊石柱，不影响中心走位）
@@ -1432,9 +1475,10 @@ export function mountWebGame() {
       }
 
       const bounce = 1 + Math.sin(e.age * 11 + e.id) * 0.08;
+      const sq = e.squish > 0 ? Math.sin((e.squish / 0.14) * Math.PI) * 0.24 : 0;
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.scale(2 - bounce, bounce);
+      ctx.scale(2 - bounce + sq, bounce - sq * 0.75);
 
       // 底部阴影
       ctx.fillStyle = 'rgba(0,0,0,0.34)';
@@ -1536,6 +1580,23 @@ export function mountWebGame() {
       }
     }
 
+    // 4.5 吃饱食客欢呼蹦跳消散动画（不再凭空消失）
+    for (const fp of game.fedPops) {
+      const u = fp.age / fp.dur;
+      const sp = guestSprites[fp.kind];
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - u);
+      ctx.translate(fp.x, fp.y - Math.sin(u * Math.PI) * 34);
+      const sc = 1 + u * 0.28;
+      ctx.scale(sc, sc);
+      if (sp && sp.complete && sp.naturalWidth > 0) {
+        const size = fp.r * 2.55;
+        ctx.filter = 'brightness(1.45)';
+        ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+      }
+      ctx.restore();
+    }
+
     // 5. 跟随中的流浪橘猫伙伴
     if (game.cat > 0) {
       const ca = now * 0.004;
@@ -1613,7 +1674,7 @@ export function mountWebGame() {
     ctx.beginPath();
     ctx.ellipse(0, 34, 42, 13, 0, 0, TAU);
     ctx.fill();
-    const wob = Math.sin(now * 0.012) * 0.04;
+    const wob = Math.sin(now * 0.012) * 0.035 + game.moveVx * 0.14;
     ctx.rotate(wob);
     if (cartSprite.complete && cartSprite.naturalWidth > 0) {
       if (game.hurt > 0.12) ctx.filter = 'brightness(2.2)';
@@ -1793,8 +1854,17 @@ export function mountWebGame() {
 
     ctx.restore();
 
-    // 10. 夜市头顶灯笼串与 Fever 暖橙热气光晕
+    // 10. 夜市头顶灯笼串、边缘柔暗角聚焦与 Fever/进化光幕
     drawLanterns(now);
+    const vig = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.62, cx, cy, Math.max(cx, cy) * 1.15);
+    vig.addColorStop(0, 'rgba(10, 6, 16, 0)');
+    vig.addColorStop(1, 'rgba(10, 6, 16, 0.34)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, VIEW_W, viewH);
+    if (game.evoFlash > 0) {
+      ctx.fillStyle = `rgba(255, 224, 110, ${(game.evoFlash * 0.7).toFixed(2)})`;
+      ctx.fillRect(0, 0, VIEW_W, viewH);
+    }
     if (game.fever > 0) {
       const pulse = 0.28 + Math.sin(now * 0.012) * 0.08;
       const edge = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.55, cx, cy, Math.max(cx, cy) * 1.1);
