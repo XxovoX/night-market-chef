@@ -923,38 +923,6 @@ export class Game {
     return true
   }
 
-  /** 单卡独立重随（对标云顶之弈/金铲铲：只替换指定槽位，海克斯卡优先同阶替换） */
-  rerollSlot(slotIdx: number): boolean {
-    if (!this.choices.length || this.rerolls <= 0 || slotIdx < 0 || slotIdx >= this.choices.length) return false
-    const oldId = this.choices[slotIdx]
-    const current = [...this.choices]
-    let replacement: number | undefined
-
-    // 若原槽位是海克斯强化，优先抽同阶未持有且不与当前三张重复的海克斯
-    if (oldId >= WEAPON_COUNT * 3 + 3) {
-      const targetTier = this.tierOf(oldId)
-      const sameTier = HEX_AUGMENTS.filter((h, idx) => {
-        if (h.tier !== targetTier || this.hexes[idx] || current.includes(h.id)) return false
-        if (h.requireTag && this.synergyCount(h.requireTag) === 0) return false
-        return true
-      }).map((h) => h.id)
-      if (sameTier.length) {
-        replacement = sameTier[Math.floor(rand(sameTier.length))]
-      }
-    }
-
-    if (replacement === undefined) {
-      const rolled = this.rollChoices(current)
-      replacement = rolled.find((id) => !current.includes(id)) ?? rolled[0]
-    }
-    if (replacement === undefined || replacement === oldId) return false
-
-    this.rerolls--
-    this.choices[slotIdx] = replacement
-    this.sound('hex_reroll')
-    return true
-  }
-
   choose(i: number) {
     if (!this.choices.includes(i)) return
     const tier = this.tierOf(i)

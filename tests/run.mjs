@@ -171,20 +171,6 @@ gSyn.xp = gSyn.need;
 gSyn.offer();
 assert.ok(!gSyn.choices.includes(33), '未装备辣味主菜时不应刷出辣味专属海克斯');
 
-// 7.5 单卡独立重随（金铲铲/云顶之弈式只刷单张且保留其余两张）
-const gSlotReroll = new Game(restore(null));
-gSlotReroll.xp = gSlotReroll.need;
-gSlotReroll.offer();
-assert.equal(gSlotReroll.choices.length, 3);
-const beforeChoices = [...gSlotReroll.choices];
-const beforeRerolls = gSlotReroll.rerolls;
-assert.equal(gSlotReroll.rerollSlot(1), true, '单卡独立重随应成功');
-assert.equal(gSlotReroll.rerolls, beforeRerolls - 1, '单卡重随应消耗 1 次重随');
-assert.equal(gSlotReroll.choices[0], beforeChoices[0], '单卡重随不应改变第 1 张卡');
-assert.equal(gSlotReroll.choices[2], beforeChoices[2], '单卡重随不应改变第 3 张卡');
-assert.notEqual(gSlotReroll.choices[1], beforeChoices[1], '单卡重随应替换第 2 张卡');
-assert.equal(new Set(gSlotReroll.choices).size, 3, '单卡重随后三张卡不得重复');
-
 // 8. Boss 300 秒登场、暂停营业倒计时（取消 360 秒强制打烊）与二阶段狂暴
 const gBoss = new Game(restore(null));
 gBoss.time = 299.95;
@@ -350,7 +336,7 @@ assert.ok(
 assert.ok(webSrc.includes('aria-label="静音开关"') && webSrc.includes('aria-label="暂停游戏"'), 'web.ts 图标按钮必须提供无障碍 aria-label');
 assert.ok(webSrc.includes('visibilitychange') && webSrc.includes('autoPauseIfPlaying'), 'web.ts 必须支持切后台/失焦自动暂停保护');
 assert.ok(webSrc.includes('choiceUnlockAt'), 'web.ts 升级选卡弹出必须保留短时防误触保护');
-assert.ok(webSrc.includes('grid-template-columns:repeat(3,minmax(0,1fr))') && webSrc.includes('slot-reroll-btn'), 'web.ts 三选一必须保持金铲铲/云顶之弈横向三列并排与单卡独立刷新');
+assert.ok(webSrc.includes('grid-template-columns:repeat(3,minmax(0,1fr))') && !webSrc.includes('slot-reroll-btn'), 'web.ts 三选一必须保持金铲铲/云顶之弈横向三列并排且仅保留全局刷新');
 assert.ok(webSrc.includes('id="txt-xp"') && webSrc.includes('id="xp-strip"'), 'web.ts 顶部经验条必须醒目展示当前等级与经验进度');
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯）通过！`);
