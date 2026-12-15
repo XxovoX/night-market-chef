@@ -180,6 +180,10 @@ function pointSegDistSq(px: number, py: number, ax: number, ay: number, bx: numb
 class Thing {
   x = 0
   y = 0
+  sx = 0
+  sy = 0
+  tx = 0
+  ty = 0
   kind = 0
   hp = 0
   r = 0
@@ -211,6 +215,10 @@ class Pool {
     p.kind = kind
     p.x = x
     p.y = y
+    p.sx = x
+    p.sy = y
+    p.tx = x
+    p.ty = y
     p.life = life
     p.hp = p.r = p.age = p.angle = p.wait = p.fire = p.slow = p.fragile = p.flash = p.next = p.dash = p.power = 0
     p.hits.clear()
@@ -881,7 +889,7 @@ export class Game {
       for (let j = 0; j < count; j++) {
         const life =
           i === 2
-            ? 2.1 + l * 0.5
+            ? 2.55 + l * 0.5
             : i === 3
             ? 4.2 * this.range
             : i === 4
@@ -916,10 +924,14 @@ export class Game {
             : (14 + l * 1.2) * this.range
 
         if (i === 2) {
-          // 火锅首锅优先砸向最近食客脚下，确保 1 级起手防身稳健
+          // 火锅从摊车抛物线甩出，首锅瞄准最近食客，落地才炸开沸腾红油池
           const b = up ? p : j === 0 && target ? target : this.guests.items[Math.floor(rand(this.guests.items.length))]
-          q.x = b.x + (up ? ((j % 3) - 1) * 215 : j === 0 ? 0 : rand(90) - 45)
-          q.y = b.y + (up ? (Math.floor(j / 3) - 1) * 215 : j === 0 ? 0 : rand(90) - 45)
+          q.sx = p.x
+          q.sy = p.y
+          q.tx = b.x + (up ? ((j % 3) - 1) * 215 : j === 0 ? 0 : rand(90) - 45)
+          q.ty = b.y + (up ? (Math.floor(j / 3) - 1) * 215 : j === 0 ? 0 : rand(90) - 45)
+          q.x = p.x
+          q.y = p.y
         }
         q.hp = i === 3 ? l + 3 + this.passives[4] : up ? 10 : Math.ceil((l + 1) / 2) + this.passives[4]
       }
@@ -935,6 +947,20 @@ export class Game {
       const up = l === 6
 
       if (i === 2) {
+        const flyDur = 0.36
+        if (q.age < flyDur) {
+          const u = q.age / flyDur
+          q.x = q.sx + (q.tx - q.sx) * u
+          q.y = q.sy + (q.ty - q.sy) * u
+          continue
+        }
+        if (!q.power) {
+          q.power = 1
+          q.x = q.tx
+          q.y = q.ty
+          this.sound('hit_2')
+          this.onEffect('crit', q.x, q.y, 2)
+        }
         if ((q.wait -= dt) <= 0) {
           q.wait = 0.4 / speed
           this.grid.around(q, q.r, (e) => this.hit(e, 2, up ? 28 : 10 * (1 + 0.22 * (l - 1))))

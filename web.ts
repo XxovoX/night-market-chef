@@ -446,8 +446,12 @@ export function mountWebGame() {
   const cartSprite = loadImg('./sprites/cart.png');
   const streetTile = loadImg('./sprites/street_tile.jpg');
   const drinkSprite = loadImg('./sprites/icons/ui_drink.png');
-  const steamerSprite = loadImg('./sprites/icons/dish_1.png');
-  const dragonSprite = loadImg('./sprites/icons/dish_7.png');
+  const dishSprites = DISH_ICONS.map((src) => loadImg(src));
+  const steamerSprite = dishSprites[1];
+  const hotpotSprite = dishSprites[2];
+  const beefballSprite = dishSprites[3];
+  const noodleSprite = dishSprites[4];
+  const dragonSprite = dishSprites[7];
   const catSprite = loadImg('./sprites/guest_cat.png');
   let streetPattern: CanvasPattern | null = null;
   streetTile.onload = () => {
@@ -1000,46 +1004,107 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 2. 地面红油火锅池（kind === 2）与臭豆腐香气冲击波（kind === 6）
+    // 2. 牛油火锅（抛物线飞锅 + 落点预警 + 多层沸腾红油池）与臭豆腐香气波（kind === 6）
     for (const q of game.shots.items) {
       if (q.kind === 2) {
         const isEvo = game.weapons[2] === 6;
+        const flyDur = 0.36;
+        if (q.age < flyDur) {
+          // 飞行阶段：落点暖红预警圈 + 高抛旋转手绘铜锅
+          const u = q.age / flyDur;
+          const arcH = Math.sin(u * Math.PI) * 95;
+          ctx.save();
+          ctx.translate(q.tx, q.ty);
+          ctx.strokeStyle = 'rgba(255, 118, 52, 0.72)';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, q.r * (0.35 + 0.65 * u), 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.save();
+          ctx.translate(q.x, q.y - arcH);
+          ctx.rotate(u * TAU * 1.2);
+          const sc = 0.85 + Math.sin(u * Math.PI) * 0.45;
+          ctx.scale(sc, sc);
+          if (hotpotSprite.complete && hotpotSprite.naturalWidth > 0) {
+            ctx.drawImage(hotpotSprite, -28, -28, 56, 56);
+          } else {
+            ctx.fillStyle = '#d9480f';
+            ctx.beginPath();
+            ctx.arc(0, 0, 18, 0, TAU);
+            ctx.fill();
+          }
+          ctx.restore();
+          continue;
+        }
+        // 落地沸腾红油池：多层径向红油渐变 + 旋转热浪环 + 翻滚油泡 + 中心手绘铜锅光晕
+        const fade = Math.min(1, q.life / 0.45);
         ctx.save();
+        ctx.globalAlpha = fade;
         ctx.translate(q.x, q.y);
-        ctx.fillStyle = isEvo ? 'rgba(235, 52, 24, 0.42)' : 'rgba(220, 64, 32, 0.34)';
+        const grad = ctx.createRadialGradient(0, 0, q.r * 0.12, 0, 0, q.r);
+        grad.addColorStop(0, isEvo ? 'rgba(255, 152, 38, 0.62)' : 'rgba(245, 76, 28, 0.52)');
+        grad.addColorStop(0.62, 'rgba(186, 28, 18, 0.42)');
+        grad.addColorStop(1, 'rgba(120, 14, 12, 0)');
+        ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(0, 0, q.r, 0, TAU);
         ctx.fill();
-        ctx.strokeStyle = isEvo ? '#ffd45a' : '#ff6b3d';
-        ctx.lineWidth = 3;
+
+        // 旋转翻滚热浪边缘
+        ctx.save();
+        ctx.rotate(q.age * 1.4);
+        ctx.strokeStyle = isEvo ? 'rgba(255, 214, 90, 0.82)' : 'rgba(255, 118, 52, 0.68)';
+        ctx.lineWidth = isEvo ? 4 : 2.5;
+        ctx.setLineDash([18, 12]);
         ctx.beginPath();
-        ctx.arc(0, 0, q.r, 0, TAU);
+        ctx.arc(0, 0, q.r * 0.92, 0, TAU);
         ctx.stroke();
-        for (let b = 0; b < 4; b++) {
-          const ang = q.age * 1.8 + b * 1.6;
-          const br = q.r * 0.48;
-          ctx.fillStyle = 'rgba(255, 224, 150, 0.65)';
+        ctx.restore();
+
+        // 翻滚热油泡与浮椒
+        for (let b = 0; b < 6; b++) {
+          const phase = (q.age * 1.7 + b * 0.37) % 1;
+          const ang = b * 1.05 + q.id;
+          const br = q.r * (0.22 + 0.55 * ((b * 0.29) % 1));
+          const bx = Math.cos(ang) * br;
+          const by = Math.sin(ang) * br;
+          ctx.strokeStyle = `rgba(255, 228, 156, ${(1 - phase) * 0.85})`;
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(Math.cos(ang) * br, Math.sin(ang * 1.2) * br, 4 + ((b + Math.floor(q.age * 5)) % 4), 0, TAU);
-          ctx.fill();
+          ctx.arc(bx, by, 3 + phase * 9, 0, TAU);
+          ctx.stroke();
+        }
+        if (hotpotSprite.complete && hotpotSprite.naturalWidth > 0) {
+          ctx.globalAlpha = fade * 0.78;
+          const bob = Math.sin(q.age * 9) * 2;
+          ctx.drawImage(hotpotSprite, -22, -22 + bob, 44, 44);
         }
         ctx.restore();
       } else if (q.kind === 6) {
+        // 臭豆腐螺蛳粉：双层柔光香气冲击波 + 旋转香气飘带
         const isEvo = game.weapons[6] === 6;
         const progress = Math.min(1, q.age / 0.42);
-        const curR = q.r * (0.35 + 0.65 * progress);
+        const curR = q.r * (0.25 + 0.75 * progress);
         ctx.save();
         ctx.translate(q.x, q.y);
-        ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
-        ctx.fillStyle = isEvo ? 'rgba(168, 85, 247, 0.25)' : 'rgba(74, 222, 128, 0.22)';
+        ctx.globalAlpha = Math.max(0, 1 - progress * 0.88);
+        const g = ctx.createRadialGradient(0, 0, curR * 0.55, 0, 0, curR);
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(0.75, isEvo ? 'rgba(217, 70, 239, 0.32)' : 'rgba(74, 222, 128, 0.28)');
+        g.addColorStop(1, isEvo ? 'rgba(255, 214, 90, 0.55)' : 'rgba(134, 239, 172, 0.5)');
+        ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(0, 0, curR, 0, TAU);
         ctx.fill();
-        ctx.strokeStyle = isEvo ? '#e879f9' : '#4ade80';
-        ctx.lineWidth = isEvo ? 6 : 4;
-        ctx.setLineDash([14, 8]);
+        ctx.rotate(q.age * 4);
+        ctx.strokeStyle = isEvo ? '#ffd65a' : '#86efac';
+        ctx.lineWidth = isEvo ? 5 : 3.5;
+        ctx.setLineDash([24, 14]);
         ctx.beginPath();
-        ctx.arc(0, 0, curR, 0, TAU);
+        ctx.arc(0, 0, curR * 0.96, 0, TAU);
         ctx.stroke();
         ctx.restore();
       }
@@ -1298,67 +1363,108 @@ export function mountWebGame() {
       ctx.restore();
     });
 
-    // 8. 飞行投射物、高压茶柱与召唤糖画
+    // 8. 飞行投射物、高压茶柱与召唤糖画（手绘贴图 + 火焰/流光拖尾）
     for (const q of game.shots.items) {
       if (q.kind === 2 || q.kind === 6) continue;
       ctx.save();
       ctx.translate(q.x, q.y);
       ctx.rotate(q.angle);
       if (q.kind === 0) {
-        // 炭火烤串签
-        ctx.strokeStyle = '#f3d5a5';
+        // 炭火烤串签：火焰流光尾焰 + 焦香肉串
+        const isEvo = game.weapons[0] === 6;
+        const tail = ctx.createLinearGradient(-34, 0, 14, 0);
+        tail.addColorStop(0, 'rgba(255, 120, 32, 0)');
+        tail.addColorStop(0.6, isEvo ? 'rgba(255, 214, 90, 0.65)' : 'rgba(255, 112, 42, 0.55)');
+        tail.addColorStop(1, 'rgba(255, 244, 200, 0.9)');
+        ctx.fillStyle = tail;
+        ctx.beginPath();
+        ctx.moveTo(-34, 0);
+        ctx.lineTo(12, -7);
+        ctx.lineTo(18, 0);
+        ctx.lineTo(12, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#f5d9a8';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(-18, 0);
         ctx.lineTo(18, 0);
         ctx.stroke();
-        ctx.fillStyle = game.weapons[0] === 6 ? '#ffd45a' : '#d9480f';
+        ctx.fillStyle = isEvo ? '#ffd45a' : '#c93c14';
+        ctx.strokeStyle = '#2d140c';
+        ctx.lineWidth = 1.5;
         for (let m = -8; m <= 8; m += 8) {
           ctx.beginPath();
-          ctx.arc(m, 0, 5.5, 0, TAU);
+          ctx.arc(m, 0, 5.2, 0, TAU);
           ctx.fill();
+          ctx.stroke();
         }
       } else if (q.kind === 3) {
-        // 手打牛肉丸
-        ctx.fillStyle = game.weapons[3] === 6 ? '#f59e0b' : '#8d5524';
-        ctx.strokeStyle = '#fff3d6';
-        ctx.lineWidth = 2.5;
+        // 手打牛肉丸：手绘贴图 + 弹性金光拖尾
+        const tail = ctx.createLinearGradient(-32, 0, 0, 0);
+        tail.addColorStop(0, 'rgba(255, 204, 86, 0)');
+        tail.addColorStop(1, 'rgba(255, 204, 86, 0.55)');
+        ctx.fillStyle = tail;
         ctx.beginPath();
-        ctx.arc(0, 0, q.r * 0.8, 0, TAU);
+        ctx.moveTo(-32, 0);
+        ctx.lineTo(0, -10);
+        ctx.lineTo(0, 10);
+        ctx.closePath();
         ctx.fill();
-        ctx.stroke();
+        ctx.rotate(q.age * 10);
+        if (beefballSprite.complete && beefballSprite.naturalWidth > 0) {
+          const s = q.r * 2.4;
+          ctx.drawImage(beefballSprite, -s / 2, -s / 2, s, s);
+        } else {
+          ctx.fillStyle = '#8d5524';
+          ctx.beginPath();
+          ctx.arc(0, 0, q.r * 0.8, 0, TAU);
+          ctx.fill();
+        }
       } else if (q.kind === 4) {
-        // 铁板烤冷面回旋镖（高速旋转）
-        ctx.rotate(q.age * 12);
-        const isEvo = game.weapons[4] === 6;
-        ctx.fillStyle = isEvo ? '#fbbf24' : '#f6c873';
-        ctx.strokeStyle = isEvo ? '#b91c1c' : '#7c2d12';
-        ctx.lineWidth = 3.5;
-        drawRoundedRect(-q.r * 0.85, -q.r * 0.55, q.r * 1.7, q.r * 1.1, 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = '#dc2626';
+        // 铁板烤冷面回旋镖：手绘烤冷面贴图高速旋转 + 风刃光弧
+        ctx.rotate(q.age * 13);
+        ctx.strokeStyle = 'rgba(255, 214, 110, 0.65)';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(-q.r * 0.55, -q.r * 0.2);
-        ctx.lineTo(q.r * 0.55, -q.r * 0.2);
-        ctx.moveTo(-q.r * 0.55, q.r * 0.2);
-        ctx.lineTo(q.r * 0.55, q.r * 0.2);
+        ctx.arc(0, 0, q.r * 1.05, 0, Math.PI * 1.2);
         ctx.stroke();
+        if (noodleSprite.complete && noodleSprite.naturalWidth > 0) {
+          const s = q.r * 2.1;
+          ctx.drawImage(noodleSprite, -s / 2, -s / 2, s, s);
+        } else {
+          ctx.fillStyle = '#f6c873';
+          drawRoundedRect(-q.r * 0.85, -q.r * 0.55, q.r * 1.7, q.r * 1.1, 8);
+          ctx.fill();
+        }
       } else if (q.kind === 5) {
-        // 长嘴壶工夫茶高压水柱
+        // 长嘴壶工夫茶高压茶瀑：三层流光水柱 + 末端水花
         const isEvo = game.weapons[5] === 6;
-        const w = isEvo ? 20 : 12;
-        ctx.fillStyle = isEvo ? 'rgba(251, 191, 36, 0.72)' : 'rgba(245, 158, 11, 0.62)';
-        drawRoundedRect(0, -w / 2, q.r, w, w / 2);
+        const w = isEvo ? 26 : 16;
+        const g = ctx.createLinearGradient(0, -w, 0, w);
+        g.addColorStop(0, 'rgba(255, 196, 62, 0)');
+        g.addColorStop(0.3, isEvo ? 'rgba(255, 196, 62, 0.78)' : 'rgba(245, 158, 11, 0.68)');
+        g.addColorStop(0.5, 'rgba(255, 253, 232, 0.96)');
+        g.addColorStop(0.7, isEvo ? 'rgba(255, 196, 62, 0.78)' : 'rgba(245, 158, 11, 0.68)');
+        g.addColorStop(1, 'rgba(255, 196, 62, 0)');
+        ctx.fillStyle = g;
+        drawRoundedRect(0, -w, q.r, w * 2, w);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255, 251, 235, 0.85)';
-        ctx.fillRect(0, -w * 0.18, q.r, w * 0.36);
+        ctx.fillStyle = 'rgba(255, 250, 224, 0.85)';
+        ctx.beginPath();
+        ctx.arc(q.r, 0, w * 0.55 + Math.sin(q.age * 35) * 3, 0, TAU);
+        ctx.fill();
       } else if (q.kind === 7) {
-        // 糖画小兽 / 非遗金龙（使用真实手绘糖画金龙贴图）
+        // 糖画小兽 / 非遗金龙（真实手绘糖画金龙贴图 + 金色流光尾迹）
         const isEvo = game.weapons[7] === 6;
+        ctx.strokeStyle = isEvo ? 'rgba(255, 214, 90, 0.75)' : 'rgba(245, 158, 11, 0.55)';
+        ctx.lineWidth = isEvo ? 5 : 3;
+        ctx.beginPath();
+        ctx.moveTo(-36, Math.sin(q.age * 18) * 7);
+        ctx.quadraticCurveTo(-16, 0, 0, 0);
+        ctx.stroke();
         if (dragonSprite.complete && dragonSprite.naturalWidth > 0) {
-          const ds = isEvo ? 64 : 46;
+          const ds = isEvo ? 66 : 48;
           ctx.drawImage(dragonSprite, -ds / 2, -ds / 2, ds, ds);
         } else {
           ctx.fillStyle = isEvo ? '#ffd65a' : '#f59e0b';
