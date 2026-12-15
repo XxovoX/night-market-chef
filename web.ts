@@ -109,22 +109,21 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT) {
     const lv = game.weapons[id];
     const desc = [
-      '朝最近食客扇形发射烤串，数量与穿透随等级提升',
-      '蒸笼环绕护身，数量与转速随等级提升',
-      '随机落下红油火锅池，范围与时长随等级提升',
-      '高弹力牛肉丸在食客间连续弹射',
-      '直线穿透烤冷面回旋镖，去程返程双倍横扫',
-      '长嘴壶喷射精准高压茶柱，穿透整排食客',
-      '贴身周期性释放香气冲击波，击退围拢食客',
-      '召唤自动寻敌的糖画小兽，对甜党拍客双倍暴击',
+      '扇形散射 · 穿透+',
+      '环绕护身 · 转速+',
+      '红油灼烧 · 范围+',
+      '高弹肉丸 · 弹射+',
+      '穿透回旋 · 往返扫',
+      '高压茶柱 · 直线穿',
+      '香气波 · 击退周围',
+      '自动寻敌 · 甜党暴击',
     ][id];
     return {
       icon: DISH_ICONS[id],
-      tag: lv === 0 ? `新主菜 (${game.equippedWeapons}/${MAX_SLOTS})` : `主菜 Lv.${lv} → Lv.${lv + 1}`,
+      badge: lv === 0 ? '新主菜' : `Lv.${lv + 1}`,
       title: dishes[id],
       desc,
-      accent: '#ff7b3b',
-      evo: false,
+      tier: 'gold' as const,
     };
   }
   if (id < WEAPON_COUNT * 2) {
@@ -132,31 +131,39 @@ const CHOICE_META = (game: Game, id: number) => {
     const lv = game.passives[idx];
     return {
       icon: SPICE_ICONS[idx],
-      tag: lv === 0 ? `新调料 (${game.equippedPassives}/${MAX_SLOTS})` : `调料 Lv.${lv} → Lv.${lv + 1}`,
+      badge: lv === 0 ? '新调料' : `Lv.${lv + 1}`,
       title: spices[idx],
-      desc: `${effects[idx]} · 搭档「${dishes[idx]}」`,
-      accent: '#34b37e',
-      evo: false,
+      desc: effects[idx],
+      tier: 'silver' as const,
     };
   }
   if (id < WEAPON_COUNT * 3) {
     const idx = id - WEAPON_COUNT * 2;
+    const shortEvo = [
+      '360°烤串暴雨击退',
+      '双环蒸笼溅汁减速',
+      '九宫格沸腾爆香',
+      '五弹爆金币范围炸',
+      '巨型面皮全屏横扫',
+      '三道茶瀑打Boss+40%',
+      '核爆香气击退易伤',
+      '非遗金龙全图巡猎',
+    ][idx];
     return {
       icon: DISH_ICONS[idx],
-      tag: '★ 招牌套餐进化',
+      badge: '进化',
       title: packageNames[idx],
-      desc: packageEffects[idx],
-      accent: '#f5a623',
-      evo: true,
+      desc: shortEvo,
+      tier: 'prism' as const,
     };
   }
   if (id === WEAPON_COUNT * 3) {
-    return { icon: '🧋', tag: '紧急补给', title: '冰镇酸梅汤', desc: '立刻恢复 35 点摊主耐心值', accent: '#3aa0ff', evo: false };
+    return { icon: '🧋', badge: '补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: '🧧', tag: '夜市红包', title: '回头客打赏', desc: '立刻获得 50 枚夜市金币', accent: '#f5b82e', evo: false };
+    return { icon: '🧧', badge: '红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
   }
-  return { icon: '🔥', tag: '锅气拉满', title: '猛火颠勺', desc: '立刻触发 8 秒「满街飘香」爆单时刻', accent: '#ff5252', evo: false };
+  return { icon: '🔥', badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
 };
 
 const STYLES = `
@@ -206,16 +213,24 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .modal-box{width:100%;max-width:410px;background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:88%;overflow-y:auto}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .modal-title{margin:0;font-size:20px;font-weight:900;color:#fff3d6}
-.choice-list{display:flex;flex-direction:column;gap:10px}
-.choice-card{width:100%;text-align:left;background:var(--panel-light);border:2px solid rgba(255,255,255,.14);border-radius:16px;padding:12px 14px;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:12px;transition:transform .1s,border-color .15s}
-.choice-card:hover{border-color:var(--gold);transform:translateY(-1px)}
-.choice-card:active{transform:scale(.98)}
-.choice-card.evo{background:linear-gradient(135deg,#4d2a08,#2d1624);border-color:var(--gold);box-shadow:0 0 22px rgba(255,214,90,.34)}
-.choice-ico{width:46px;height:46px;border-radius:14px;background:rgba(12,8,18,.55);border:1.5px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
-.choice-body{display:flex;flex-direction:column;gap:3px;min-width:0}
-.choice-tag{font-size:11px;font-weight:900;letter-spacing:.03em}
-.choice-name{font-size:16.5px;font-weight:900}
-.choice-desc{font-size:12px;color:var(--muted);line-height:1.45}
+.hex-wrap{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.hex-head{display:flex;align-items:center;gap:8px}
+.hex-title{margin:0;font-size:21px;font-weight:900;letter-spacing:.08em;color:#fff4d8;text-shadow:0 2px 12px rgba(255,186,73,.45)}
+.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.choice-card{position:relative;min-height:196px;padding:12px 7px 14px;border-radius:14px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:8px;transition:transform .12s,box-shadow .15s;background:linear-gradient(180deg,#262437,#151221);border:1.5px solid rgba(186,208,236,.35);box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.choice-card:hover{transform:translateY(-4px)}
+.choice-card:active{transform:scale(.96)}
+.choice-card.tier-silver{background:linear-gradient(180deg,#252b3b,#141724);border-color:rgba(165,216,255,.55)}
+.choice-card.tier-gold{background:linear-gradient(180deg,#38251a,#1b1218);border-color:rgba(255,196,86,.72);box-shadow:0 8px 24px rgba(255,152,56,.22)}
+.choice-card.tier-prism{background:linear-gradient(160deg,#4c2452,#2c1e4a 52%,#4b2c12);border-color:#ffd65a;box-shadow:0 0 24px rgba(255,214,90,.42)}
+.choice-badge{font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;letter-spacing:.04em;background:rgba(255,255,255,.1);color:#dbeafe}
+.tier-gold .choice-badge{background:rgba(255,180,68,.2);color:#ffd65a}
+.tier-prism .choice-badge{background:linear-gradient(90deg,#ffd65a,#ff85c0);color:#240c16}
+.choice-ico{width:54px;height:58px;clip-path:polygon(50% 0%,96% 25%,96% 75%,50% 100%,4% 75%,4% 25%);background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.18),rgba(12,10,20,.88));display:flex;align-items:center;justify-content:center;font-size:27px;margin:2px 0;flex-shrink:0}
+.tier-gold .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,204,102,.32),rgba(28,16,12,.9))}
+.tier-prism .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,214,90,.48),rgba(52,18,62,.92))}
+.choice-name{font-size:13.5px;font-weight:900;line-height:1.25;color:#fff7ea}
+.choice-desc{font-size:11px;color:var(--muted);line-height:1.35}
 .shop-item,.book-item{background:var(--panel-light);border:1.5px solid var(--line);border-radius:14px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .book-item{flex-direction:column;align-items:flex-start}
 .book-item.locked{opacity:.58}
@@ -293,10 +308,10 @@ export function mountWebGame() {
         </div>
       </div>
 
-      <div id="level-overlay" class="overlay hidden">
-        <div class="modal-box">
-          <div class="modal-head">
-            <h2 class="modal-title" id="level-title">出摊升级 · 三选一</h2>
+      <div id="level-overlay" class="overlay hidden" style="padding:14px">
+        <div class="hex-wrap">
+          <div class="hex-head">
+            <h2 class="hex-title" id="level-title">选择强化</h2>
             <span class="pill" id="level-badge">Lv.2</span>
           </div>
           <div class="choice-list" id="choice-list"></div>
@@ -708,22 +723,20 @@ export function mountWebGame() {
     if (choicesKey !== lastChoicesKey) {
       lastChoicesKey = choicesKey;
       if (game.choices.length) {
-        $('level-title').textContent = game.chest ? '热搜宝箱 · 三选一' : '出摊升级 · 三选一';
+        $('level-title').textContent = game.chest ? '热搜宝箱' : '选择强化';
         $('level-badge').textContent = `Lv.${game.level}`;
         const list = $('choice-list');
         list.innerHTML = '';
-        game.choices.forEach((cid, idx) => {
+        game.choices.forEach((cid) => {
           const m = CHOICE_META(game!, cid);
           const card = document.createElement('button');
           card.type = 'button';
-          card.className = `choice-card${m.evo ? ' evo' : ''}`;
+          card.className = `choice-card tier-${m.tier}`;
           card.innerHTML = `
+            <div class="choice-badge">${m.badge}</div>
             <div class="choice-ico">${m.icon}</div>
-            <div class="choice-body">
-              <div class="choice-tag" style="color:${m.accent}">[${idx + 1}] ${m.tag}</div>
-              <div class="choice-name">${m.title}</div>
-              <div class="choice-desc">${m.desc}</div>
-            </div>
+            <div class="choice-name">${m.title}</div>
+            <div class="choice-desc">${m.desc}</div>
           `;
           card.onclick = () => {
             game?.choose(cid);
