@@ -438,15 +438,21 @@ export function restore(raw: string | null) {
   const clearsData = Array.isArray(data.clears) ? data.clears : []
   const unlockedData = Array.isArray(data.unlocked) ? data.unlocked : []
   const num = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0)
+  const totalFed = num(data.totalFed)
   const book = Array.from({ length: WEAPON_COUNT }, (_, i) => bookData[i] === true)
   const unlocked = Array.from(
     { length: WEAPON_COUNT },
-    (_, i) => DEFAULT_UNLOCKED_WEAPONS.includes(i) || unlockedData[i] === true || book[i] === true
+    (_, i) =>
+      DEFAULT_UNLOCKED_WEAPONS.includes(i) ||
+      unlockedData[i] === true ||
+      book[i] === true ||
+      (i === 6 && totalFed >= 200) ||
+      (i === 7 && book.some(Boolean))
   )
   return {
     coins: num(data.coins),
     wins: num(data.wins),
-    totalFed: num(data.totalFed),
+    totalFed,
     totalBursts: num(data.totalBursts),
     mods: Array.from({ length: mods.length }, (_, i) => Math.min(MAX_MOD_LEVEL, Math.max(0, Number(modsData[i]) | 0))),
     book,
