@@ -243,9 +243,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .choice-card.tier-gold::after{opacity:1;animation:sheenSweep 3.8s ease-in-out infinite}
 .choice-card.tier-prism{background-image:url('./sprites/ui/card_prism.png');animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both,prismBreath 2.4s ease-in-out infinite}
 .choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(255,236,170,.35),rgba(232,121,249,.28),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
-.dash-btn{pointer-events:auto;position:absolute;right:16px;bottom:42px;width:64px;height:64px;border-radius:50%;border:2.5px solid #ffd65a;background:radial-gradient(circle at 35% 30%,#ff9f43,#d9480f);color:#fff9eb;font-size:13px;font-weight:900;box-shadow:0 8px 20px rgba(255,102,38,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform .1s,opacity .15s}
-.dash-btn:active{transform:scale(.92)}
-.dash-btn:disabled{opacity:.52;filter:grayscale(.75);cursor:not-allowed}
 .choice-badge{position:relative;z-index:1;font-size:10px;font-weight:900;padding:2px 9px;border-radius:999px;letter-spacing:.05em;background:rgba(255,255,255,.12);color:#e2eeff;border:1px solid rgba(255,255,255,.18)}
 .tier-gold .choice-badge{background:rgba(255,190,72,.22);color:#ffe49c;border-color:rgba(255,214,112,.45)}
 .tier-prism .choice-badge{background:linear-gradient(90deg,#ffe066,#f472b6,#7dd3fc);color:#220a18;border-color:rgba(255,255,255,.7)}
@@ -328,8 +325,7 @@ export function mountWebGame() {
             </div>
           </div>
         </div>
-        <button class="dash-btn" id="btn-dash" type="button">${ico(UI_ICONS.fire, 'ico')}<span>冲刺</span></button>
-        <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动摇杆 或 WASD 移动 · 空格冲刺</div>
+        <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动屏幕虚拟摇杆 或 WASD / 方向键移动</div>
       </div>
 
       <div id="menu-overlay" class="overlay menu-overlay">
@@ -727,11 +723,6 @@ export function mountWebGame() {
       updateHud();
     }
   };
-  $('btn-dash').onclick = () => {
-    if (!game || paused) return;
-    game.dash(joy.active ? joy.dx : 0, joy.active ? joy.dy : 0);
-    updateHud();
-  };
   $('btn-settle-pause').onclick = () => {
     if (!game) return;
     paused = false;
@@ -743,12 +734,6 @@ export function mountWebGame() {
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     keys.add(k);
-    if ((k === ' ' || k === 'shift') && game && !paused && !game.result && !game.choices.length) {
-      e.preventDefault();
-      const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-      const iy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
-      game.dash(ix, iy);
-    }
     if (game && game.choices.length && (k === '1' || k === '2' || k === '3')) {
       const choice = game.choices[Number(k) - 1];
       if (choice !== undefined) {
@@ -847,15 +832,6 @@ export function mountWebGame() {
       slotsHtml += `<div class="slot">${ico(SPICE_ICONS[i], 'ico-sm')} ${spices[i]} Lv.${lv}</div>`;
     }
     slots.innerHTML = slotsHtml;
-
-    const dashBtn = $('btn-dash') as HTMLButtonElement;
-    if (game.dashCd > 0) {
-      dashBtn.disabled = true;
-      dashBtn.innerHTML = `<span>${Math.ceil(game.dashCd)}s</span>`;
-    } else {
-      dashBtn.disabled = false;
-      dashBtn.innerHTML = `${ico(UI_ICONS.fire, 'ico')}<span>冲刺</span>`;
-    }
 
     const comboEl = $('hud-combo');
     if (game.combo >= 3) {
@@ -1122,7 +1098,7 @@ export function mountWebGame() {
 
     // 4. 食客渲染（含预警线、Q弹动画、血条）
     const palette = ['#64748b', '#facc15', '#ec4899', '#4ade80', '#fb923c', '#a855f7', '#fb923c', '#ef4444'];
-    const maxHps = [24, 18, 55, 38, 44, 460, 40, BOSS_MAX_HP, 32];
+    const maxHps = [36, 28, 85, 58, 68, 620, 45, BOSS_MAX_HP, 48];
     for (const e of game.guests.items) {
       // 骑手/Boss 冲锋预警红线
       if ((e.kind === 4 || e.kind === 7) && e.wait > 0) {

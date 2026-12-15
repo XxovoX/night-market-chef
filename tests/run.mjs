@@ -194,7 +194,12 @@ assert.equal(gTime.result, '到点打烊');
 const events = [];
 const gFun = new Game(restore(null), (ev) => events.push(ev));
 gFun.tick(0.05, 0, 0);
-assert.ok(gFun.guests.items.length >= 8, '开局第一帧应刷出热场食客群');
+assert.ok(gFun.guests.items.length >= 6, '开局第一帧应刷出热场食客群');
+// 验证开局节奏：1 级烤串不会一击秒杀普通打工人，且经验曲线阶梯递增防止 1 秒升 1 级
+assert.equal(gFun.need, 35);
+const probe = gFun.spawn(0, 0, 0);
+gFun.hit(probe, 0, 15);
+assert.ok(probe.hp > 0, '1 级普攻不应一击秒杀基础食客');
 gFun.time = 1.98;
 gFun.tick(0.05, 0, 0);
 assert.ok(gFun.tauntTime > 0 && gFun.tauntBanner.length > 0, '2 秒应触发毒舌博主开局挑衅横幅');

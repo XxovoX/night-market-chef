@@ -146,15 +146,15 @@ export const MILESTONES: IMilestone[] = [
 ]
 
 const stats = [
-  [24, 80, 6, 10, 2, 24],
-  [18, 120, 5, 12, 3, 22],
-  [55, 62, 8, 20, 5, 26],
-  [38, 88, 6, 18, 4, 24],
-  [44, 178, 12, 25, 6, 25],
-  [460, 72, 15, 100, 30, 39],
-  [40, 90, 0, 0, 0, 21],
+  [36, 78, 6, 6, 2, 24],
+  [28, 118, 5, 7, 3, 22],
+  [85, 62, 8, 14, 5, 26],
+  [58, 86, 6, 12, 4, 24],
+  [68, 178, 12, 18, 6, 25],
+  [620, 72, 15, 80, 30, 39],
+  [45, 90, 0, 0, 0, 21],
   [BOSS_MAX_HP, 95, 20, 0, 0, 54],
-  [32, 0, 0, 0, 0, 26],
+  [48, 0, 0, 0, 0, 26],
 ]
 
 export const TAU = Math.PI * 2
@@ -353,10 +353,7 @@ export class Game {
   seeded = false
   autoMag = 12
   hitstop = 0
-  dashCd = 0
-  dashTime = 0
-  dashAngle = 0
-  nextBarrel = 14
+  nextBarrel = 22
   hexes = Array.from({ length: 12 }, () => false)
   weapons = [1, 0, 0, 0, 0, 0, 0, 0]
   passives = [0, 0, 0, 0, 0, 0, 0, 0]
@@ -399,7 +396,8 @@ export class Game {
   }
 
   get need() {
-    return 22 + 12 * (this.level - 1)
+    const lv = this.level - 1
+    return Math.round(35 + 22 * lv + 5 * lv * lv)
   }
   get range() {
     return 1 + 0.12 * this.passives[1]
@@ -576,23 +574,6 @@ export class Game {
     this.say('满街飘香！')
   }
 
-  dash(ix = 0, iy = 0) {
-    if (this.result || this.choices.length || this.dashCd > 0) return false
-    this.dashCd = 5
-    this.dashTime = 0.28
-    this.hurt = Math.max(this.hurt, 0.36)
-    if (ix !== 0 || iy !== 0) this.dashAngle = Math.atan2(iy, ix)
-    this.sound('fever')
-    this.onEffect('boom', this.player.x, this.player.y, 0)
-    // 沿冲刺起点留下一滩猛火红油灼烧周围
-    const fire = this.shots.add(2, this.player.x, this.player.y, 2.2)
-    fire.r = 78 * this.range
-    this.grid.around(this.player, 115, (e) => {
-      if (e.life > 0) this.hit(e, 0, 32)
-    })
-    return true
-  }
-
   finish(reason: string) {
     if (this.result) return
     this.result = reason
@@ -609,7 +590,8 @@ export class Game {
     const e = this.guests.add(k, p.x, p.y)
     move(e, a, Math.min(410 / Math.abs(Math.cos(a)), (this.height / 2 + 40) / Math.abs(Math.sin(a))))
     move(e, a + Math.PI / 2, offset)
-    const timeScale = k === 7 || k === 6 ? 1 : 1 + 0.12 * (this.time / 60)
+    const mins = this.time / 60
+    const timeScale = k === 7 || k === 6 ? 1 : 1 + 0.22 * mins + 0.04 * mins * mins
     e.hp = Math.round(stats[k][0] * timeScale)
     e.r = stats[k][5]
     e.angle = aim(e, p)
@@ -648,9 +630,9 @@ export class Game {
       this.rivalSay('镜头对准了，端出你的招牌菜！')
     }
     if (at(this.nextBarrel)) {
-      this.nextBarrel += 18
+      this.nextBarrel += 24
       const ba = rand(TAU)
-      const b = this.guests.add(8, this.player.x + Math.cos(ba) * 260, this.player.y + Math.sin(ba) * 260)
+      const b = this.guests.add(8, this.player.x + Math.cos(ba) * 280, this.player.y + Math.sin(ba) * 280)
       b.hp = stats[8][0]
       b.r = stats[8][5]
     }
@@ -668,12 +650,12 @@ export class Game {
     this.hot = this.vents.some((v) => dist(v, this.player) <= 78 ** 2)
     this.spawnIn -= dt
     if (this.spawnIn <= 0) {
-      const rushMul = this.rush > 0 || (t >= 180 && t < 200) ? 0.55 : 1
-      this.spawnIn += [0.56, 0.48, 0.42, 0.34, 1.15][this.wave] * rushMul
+      const rushMul = this.rush > 0 || (t >= 180 && t < 200) ? 0.58 : 1
+      this.spawnIn += [0.95, 0.72, 0.56, 0.44, 1.15][this.wave] * rushMul
       const n = rand(1)
-      const k = t < 60 ? (n < 0.72 ? 0 : 1) : n < 0.32 ? 0 : n < 0.54 ? 1 : n < 0.69 ? 2 : n < 0.84 || t < 150 ? 3 : 4
+      const k = t < 60 ? (n < 0.75 ? 0 : 1) : n < 0.32 ? 0 : n < 0.54 ? 1 : n < 0.69 ? 2 : n < 0.84 || t < 150 ? 3 : 4
       const a = rand(TAU)
-      const count = k === 1 ? 3 : k === 0 ? 2 : 1
+      const count = k === 1 && t >= 45 ? 3 : k === 0 && t >= 30 ? 2 : 1
       for (let j = 0; j < count && this.guests.items.length < cap; j++) this.spawn(k, a, (j - (count - 1) / 2) * 48)
     }
   }
@@ -821,7 +803,7 @@ export class Game {
       this.grid.around(o, 23 + this.weapons[1] * 1.5, (e) => {
         if ((e.next > this.time && e.kind !== 7) || e.power > this.time) return
         e.power = this.time + 0.28 / speed
-        const base = this.weapons[1] === 6 ? 28 : 14 * (1 + 0.22 * (this.weapons[1] - 1))
+        const base = this.weapons[1] === 6 ? 26 : 13 * (1 + 0.15 * (this.weapons[1] - 1))
         this.hit(e, 1, base)
         if (this.weapons[1] === 6)
           this.grid.around(e, 68, (b) => {
@@ -1025,7 +1007,7 @@ export class Game {
       this.grid.around(q, q.r, (e) => {
         if (q.life <= 0 || q.hits.has(e) || q.wait > this.time) return
         q.hits.add(e)
-        const baseHit = i === 0 ? 18 * (1 + 0.2 * (l - 1)) : 20 * (1 + 0.18 * (l - 1)) * (up ? 1.15 ** q.power : 1)
+        const baseHit = i === 0 ? 15 * (1 + 0.14 * (l - 1)) : 18 * (1 + 0.14 * (l - 1)) * (up ? 1.15 ** q.power : 1)
         this.hit(e, i, baseHit)
         if (this.hexes[9] && q.power < 100) {
           for (const da of [-0.42, 0.42]) {
@@ -1068,27 +1050,21 @@ export class Game {
     }
     if (!this.seeded && this.time === 0) {
       this.seeded = true
-      for (let j = 0; j < 12; j++) {
-        const a = (TAU * j) / 12 + rand(0.2)
-        const r = 210 + (j % 2) * 55
+      for (let j = 0; j < 6; j++) {
+        const a = (TAU * j) / 6 + rand(0.25)
+        const r = 240 + (j % 2) * 45
         const e = this.guests.add(j % 3 === 0 ? 1 : 0, this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r)
-        e.hp = 15
+        e.hp = stats[e.kind][0]
         e.r = stats[e.kind][5]
         e.angle = aim(e, this.player)
-        if (j % 4 === 0) e.taunt = TAUNTS[j % TAUNTS.length]
+        if (j % 3 === 0) e.taunt = TAUNTS[j % TAUNTS.length]
       }
-      // 开局附近放 1 只爆香辣油桶，引导玩家打爆体验爆炸爽感
-      const b = this.guests.add(8, this.player.x + 175, this.player.y - 95)
-      b.hp = 26
-      b.r = stats[8][5]
     }
     this.time += dt
     this.fever = Math.max(0, this.fever - dt)
     this.cat -= dt
     this.magnet -= dt
     this.rush = Math.max(0, this.rush - dt)
-    this.dashCd = Math.max(0, this.dashCd - dt)
-    this.dashTime = Math.max(0, this.dashTime - dt)
     this.messageTime -= dt
     this.tauntTime -= dt
     this.hurt -= dt
@@ -1106,20 +1082,15 @@ export class Game {
       }
     }
     const p = this.player
-    if (x !== 0 || y !== 0) this.dashAngle = Math.atan2(y, x)
-    if (this.dashTime > 0) {
-      move(p, this.dashAngle, 760 * dt)
-    } else {
-      const s =
-        (215 *
-          dt *
-          (1 + 0.04 * this.save.mods[1] + 0.05 * this.passives[4] + (this.hexes[0] ? 0.15 : 0)) *
-          (this.hot ? 1.3 : 1) *
-          (this.fever ? 1.2 : 1)) /
-        Math.max(1, Math.hypot(x, y))
-      p.x += x * s
-      p.y += y * s
-    }
+    const s =
+      (215 *
+        dt *
+        (1 + 0.04 * this.save.mods[1] + 0.05 * this.passives[4] + (this.hexes[0] ? 0.15 : 0)) *
+        (this.hot ? 1.3 : 1) *
+        (this.fever ? 1.2 : 1)) /
+      Math.max(1, Math.hypot(x, y))
+    p.x += x * s
+    p.y += y * s
     this.grid.rebuild(this.guests.items)
     let damage = 0
     for (const e of this.guests.items) {
