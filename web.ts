@@ -225,39 +225,48 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .modal-box{width:100%;max-width:410px;background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:88%;overflow-y:auto}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .modal-title{margin:0;font-size:20px;font-weight:900;color:#fff3d6}
-@keyframes hexCardIn{from{opacity:0;transform:translateY(18px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes hexCardIn{from{opacity:0;transform:translateY(22px) scale(.93)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes sheenSweep{0%{transform:translateX(-150%) skewX(-24deg)}35%,100%{transform:translateX(260%) skewX(-24deg)}}
-@keyframes prismBreath{0%,100%{box-shadow:0 0 18px rgba(255,196,90,.42),0 0 34px rgba(232,121,249,.3)}50%{box-shadow:0 0 26px rgba(125,211,252,.55),0 0 42px rgba(255,133,192,.48)}}
-.hex-wrap{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px}
-.hex-head{display:flex;align-items:center;gap:8px}
-.hex-title{margin:0;font-size:21px;font-weight:900;letter-spacing:.08em;color:#fff4d8;text-shadow:0 2px 12px rgba(255,186,73,.45)}
-.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.choice-card{position:relative;overflow:hidden;min-height:224px;padding:28px 12px 18px;border:none;border-radius:14px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:6px;transition:transform .14s,filter .18s;animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both;background-color:transparent;background-position:center;background-size:100% 100%;background-repeat:no-repeat}
+@keyframes prismEdge{0%,100%{box-shadow:0 0 0 2px #7dd3fc,0 0 24px rgba(168,85,247,.55),inset 0 0 26px rgba(56,189,248,.18)}50%{box-shadow:0 0 0 2px #f472b6,0 0 30px rgba(255,214,90,.55),inset 0 0 28px rgba(244,114,182,.22)}}
+.hex-wrap{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.hex-head{display:flex;align-items:center;gap:10px}
+.hex-title{margin:0;font-size:20px;font-weight:900;letter-spacing:.14em;color:#f0e6d2;text-shadow:0 2px 14px rgba(200,170,110,.55)}
+.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+/* 英雄联盟海克斯大乱斗原味卡牌：深蓝黑曜石底 + 利落切角 + 顶光带 + 圆形海克斯双环徽章 */
+.choice-card{position:relative;overflow:hidden;min-height:218px;padding:16px 8px 14px;border:none;border-radius:6px;color:#f0e6d2;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:8px;transition:transform .14s,filter .18s;animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(180deg,#111d2e 0%,#0a111c 58%,#070c14 100%)}
 .choice-card:nth-child(2){animation-delay:.06s}
 .choice-card:nth-child(3){animation-delay:.12s}
-.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);pointer-events:none;opacity:0}
-.choice-card:hover{transform:translateY(-5px);filter:brightness(1.08)}
+.choice-card::before{content:"";position:absolute;top:0;left:16%;right:16%;height:3px;border-radius:0 0 4px 4px;pointer-events:none}
+.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:44%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent);pointer-events:none;opacity:0}
+.choice-card:hover{transform:translateY(-6px);filter:brightness(1.1)}
 .choice-card:active{transform:scale(.96)}
-.choice-card.tier-silver{background-image:url('./sprites/ui/card_silver.png')}
-.choice-card.tier-gold{background-image:url('./sprites/ui/card_gold.png')}
+.choice-card.tier-silver{box-shadow:0 0 0 1.5px #9fb3c8,0 12px 28px rgba(0,0,0,.62),inset 0 18px 28px -14px rgba(186,214,242,.24)}
+.choice-card.tier-silver::before{background:linear-gradient(90deg,transparent,#dbeafe,transparent)}
+.choice-card.tier-gold{background:linear-gradient(180deg,#201a14 0%,#120f12 58%,#0a090d 100%);box-shadow:0 0 0 2px #c89b3c,0 12px 28px rgba(200,155,60,.3),inset 0 20px 30px -14px rgba(240,196,86,.3)}
+.choice-card.tier-gold::before{background:linear-gradient(90deg,transparent,#ffe082,transparent)}
 .choice-card.tier-gold::after{opacity:1;animation:sheenSweep 3.8s ease-in-out infinite}
-.choice-card.tier-prism{background-image:url('./sprites/ui/card_prism.png');animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both,prismBreath 2.4s ease-in-out infinite}
-.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(255,236,170,.35),rgba(232,121,249,.28),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
-.choice-badge{position:relative;z-index:1;font-size:10px;font-weight:900;padding:2px 9px;border-radius:999px;letter-spacing:.05em;background:rgba(255,255,255,.12);color:#e2eeff;border:1px solid rgba(255,255,255,.18)}
-.tier-gold .choice-badge{background:rgba(255,190,72,.22);color:#ffe49c;border-color:rgba(255,214,112,.45)}
-.tier-prism .choice-badge{background:linear-gradient(90deg,#ffe066,#f472b6,#7dd3fc);color:#220a18;border-color:rgba(255,255,255,.7)}
-.choice-ico-wrap{position:relative;z-index:1;width:62px;height:66px;display:flex;align-items:center;justify-content:center;margin:2px 0}
-.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(10px);opacity:.48;pointer-events:none;background:#93c5fd}
-.tier-gold .choice-ico-wrap::before{background:#ffb74d;opacity:.58}
-.tier-prism .choice-ico-wrap::before{background:conic-gradient(#ffd65a,#f472b6,#38bdf8,#ffd65a);opacity:.78}
-.choice-ico{position:relative;width:58px;height:62px;clip-path:polygon(50% 0%,96% 25%,96% 75%,50% 100%,4% 75%,4% 25%);background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.22),rgba(14,12,24,.92));display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.tier-gold .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,210,112,.36),rgba(32,16,12,.94))}
-.tier-prism .choice-ico{background:radial-gradient(circle at 50% 35%,rgba(255,224,130,.52),rgba(48,18,68,.94))}
-.choice-name{position:relative;z-index:1;font-size:13.5px;font-weight:900;line-height:1.25;color:#fff8ec;text-shadow:0 1px 3px rgba(0,0,0,.65)}
-.card-rule{position:relative;z-index:1;width:54%;height:1.5px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent)}
-.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(255,204,96,.65),transparent)}
-.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#ffd65a,#f472b6,transparent)}
-.choice-desc{position:relative;z-index:1;font-size:11px;color:#e3d6ec;line-height:1.38;font-weight:700}
+.choice-card.tier-prism{background:linear-gradient(170deg,#1c1638 0%,#12132a 55%,#1d1128 100%);animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both,prismEdge 2.6s ease-in-out infinite}
+.choice-card.tier-prism::before{background:linear-gradient(90deg,#38bdf8,#f472b6,#ffe066)}
+.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(125,211,252,.28),rgba(244,114,182,.26),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
+.choice-badge{position:relative;z-index:1;font-size:10px;font-weight:800;padding:1px 8px;border-radius:3px;letter-spacing:.08em;background:rgba(159,179,200,.14);color:#cbd5e1;border:1px solid rgba(159,179,200,.32)}
+.tier-gold .choice-badge{background:rgba(200,155,60,.18);color:#f0d28a;border-color:rgba(200,155,60,.52)}
+.tier-prism .choice-badge{background:linear-gradient(90deg,rgba(56,189,248,.28),rgba(244,114,182,.28));color:#fff5d6;border-color:rgba(255,214,120,.65)}
+.choice-ico-wrap{position:relative;z-index:1;width:62px;height:62px;display:flex;align-items:center;justify-content:center;margin:2px 0}
+.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(10px);opacity:.42;pointer-events:none;background:#94a3b8}
+.tier-gold .choice-ico-wrap::before{background:#e8b949;opacity:.55}
+.tier-prism .choice-ico-wrap::before{background:conic-gradient(#38bdf8,#c084fc,#f472b6,#fde047,#38bdf8);opacity:.78}
+.choice-ico{position:relative;width:56px;height:56px;border-radius:50%;border:2px solid #9fb3c8;background:radial-gradient(circle at 50% 35%,rgba(148,163,184,.22),rgba(8,14,24,.94));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 3px rgba(8,14,24,.85)}
+.tier-gold .choice-ico{border-color:#e8b949;background:radial-gradient(circle at 50% 35%,rgba(232,185,73,.28),rgba(18,14,12,.94))}
+.tier-prism .choice-ico{border-color:#f0abfc;background:radial-gradient(circle at 50% 35%,rgba(192,132,252,.35),rgba(18,14,34,.94))}
+.choice-name{position:relative;z-index:1;font-size:13.5px;font-weight:900;line-height:1.25;color:#f0e6d2;letter-spacing:.02em}
+.tier-gold .choice-name{color:#fce8b2}
+.tier-prism .choice-name{color:#fff7e6}
+.card-rule{position:relative;z-index:1;width:62%;height:1px;background:linear-gradient(90deg,transparent,rgba(159,179,200,.5),transparent)}
+.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(200,155,60,.75),transparent)}
+.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#7dd3fc,#f472b6,transparent)}
+.choice-desc{position:relative;z-index:1;font-size:11px;color:#a8b5c8;line-height:1.4;font-weight:600}
+.tier-gold .choice-desc{color:#d8c8a8}
+.tier-prism .choice-desc{color:#dfd4f5}
 .shop-item,.book-item{background:var(--panel-light);border:1.5px solid var(--line);border-radius:14px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .book-item{flex-direction:column;align-items:flex-start}
 .book-item.locked{opacity:.58}
@@ -444,8 +453,14 @@ export function mountWebGame() {
     return img;
   };
   const cartSprite = loadImg('./sprites/cart.png');
-  const streetTile = loadImg('./sprites/street_tile.jpg');
+  const plazaMap = loadImg('./sprites/plaza_map.jpg');
   const drinkSprite = loadImg('./sprites/icons/ui_drink.png');
+  const propSprites = [
+    loadImg('./sprites/prop_lamp.png'),
+    loadImg('./sprites/prop_lion.png'),
+    loadImg('./sprites/prop_tea.png'),
+    loadImg('./sprites/prop_pillar.png'),
+  ];
   const dishSprites = DISH_ICONS.map((src) => loadImg(src));
   const steamerSprite = dishSprites[1];
   const hotpotSprite = dishSprites[2];
@@ -453,10 +468,6 @@ export function mountWebGame() {
   const noodleSprite = dishSprites[4];
   const dragonSprite = dishSprites[7];
   const catSprite = loadImg('./sprites/guest_cat.png');
-  let streetPattern: CanvasPattern | null = null;
-  streetTile.onload = () => {
-    streetPattern = ctx.createPattern(streetTile, 'repeat');
-  };
   const guestSprites: (HTMLImageElement | null)[] = [
     loadImg('./sprites/guest_worker.png'),
     loadImg('./sprites/guest_student.png'),
@@ -934,36 +945,11 @@ export function mountWebGame() {
     const cx = VIEW_W / 2;
     const cy = viewH / 2;
 
-    // 无缝手绘夜市石板街地面贴图（替代测试网格线）
-    if (streetPattern) {
-      ctx.save();
-      const ox = -((camX % 384) + 384) % 384;
-      const oy = -((camY % 384) + 384) % 384;
-      ctx.translate(ox, oy);
-      ctx.fillStyle = streetPattern;
-      ctx.fillRect(-384, -384, VIEW_W + 768, viewH + 768);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = '#231b2b';
-      ctx.fillRect(0, 0, VIEW_W, viewH);
-    }
-    // 夜市路灯暖光斑
-    for (let gx = Math.floor((camX - cx) / 288) - 1; gx <= Math.floor((camX + cx) / 288) + 1; gx++) {
-      for (let gy = Math.floor((camY - cy) / 288) - 1; gy <= Math.floor((camY + cy) / 288) + 1; gy++) {
-        const sx = gx * 288 - camX + cx;
-        const sy = gy * 288 - camY + cy;
-        const grad = ctx.createRadialGradient(sx, sy, 4, sx, sy, 82);
-        grad.addColorStop(0, 'rgba(255, 166, 77, 0.13)');
-        grad.addColorStop(1, 'rgba(255, 166, 77, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 82, 0, TAU);
-        ctx.fill();
-      }
-    }
+    // 深色古建外框底色
+    ctx.fillStyle = '#18121a';
+    ctx.fillRect(0, 0, VIEW_W, viewH);
 
     if (!game) {
-      // 首页背景也挂一串轻轻摇曳的夜市灯笼
       drawLanterns(now);
       return;
     }
@@ -972,6 +958,30 @@ export function mountWebGame() {
     const sy = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
     ctx.save();
     ctx.translate(cx - camX + sx, cy - camY + sy);
+
+    // 0. 真正的中国文旅古街四合院广场大地图（2240x1260，四周带古建飞檐与暖黄灯影）
+    if (plazaMap.complete && plazaMap.naturalWidth > 0) {
+      ctx.drawImage(plazaMap, -1120, -630, 2240, 1260);
+    }
+
+    // 0.5 文旅广场地标装饰物（四角灯笼柱、石狮、竹茶桌、牌坊石柱，不影响中心走位）
+    const landmarks: [number, number, number, number][] = [
+      [-690, -330, 0, 122],
+      [690, -330, 1, 114],
+      [-690, 320, 2, 118],
+      [690, 320, 3, 126],
+      [0, -455, 0, 112],
+      [0, 455, 0, 112],
+    ];
+    for (const [lx, ly, idx, sz] of landmarks) {
+      const im = propSprites[idx];
+      if (!im || !im.complete || !im.naturalWidth) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly + sz * 0.36, sz * 0.34, sz * 0.13, 0, 0, TAU);
+      ctx.fill();
+      ctx.drawImage(im, lx - sz / 2, ly - sz / 2, sz, sz);
+    }
 
     // 1. 热辣蒸汽井盖
     for (const v of game.vents) {

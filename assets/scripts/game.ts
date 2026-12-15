@@ -1,5 +1,7 @@
 export const WEAPON_COUNT = 8
 export const MAX_SLOTS = 4
+export const ARENA_HALF_W = 860
+export const ARENA_HALF_H = 440
 
 export const dishes = [
   '炭火烤串签',
@@ -598,6 +600,8 @@ export class Game {
     const e = this.guests.add(k, p.x, p.y)
     move(e, a, Math.min(410 / Math.abs(Math.cos(a)), (this.height / 2 + 40) / Math.abs(Math.sin(a))))
     move(e, a + Math.PI / 2, offset)
+    e.x = Math.max(-ARENA_HALF_W - 40, Math.min(ARENA_HALF_W + 40, e.x))
+    e.y = Math.max(-ARENA_HALF_H - 40, Math.min(ARENA_HALF_H + 40, e.y))
     const mins = this.time / 60
     const timeScale = k === 7 || k === 6 ? 1 : 1 + 0.22 * mins + 0.04 * mins * mins
     e.hp = Math.round(stats[k][0] * timeScale)
@@ -1115,8 +1119,8 @@ export class Game {
         (this.hot ? 1.3 : 1) *
         (this.fever ? 1.2 : 1)) /
       Math.max(1, Math.hypot(x, y))
-    p.x += x * s
-    p.y += y * s
+    p.x = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, p.x + x * s))
+    p.y = Math.max(-ARENA_HALF_H, Math.min(ARENA_HALF_H, p.y + y * s))
     this.grid.rebuild(this.guests.items)
     let damage = 0
     for (const e of this.guests.items) {
