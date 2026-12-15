@@ -1259,14 +1259,7 @@ export class Game {
     e.hp -= dmg
     e.flash = 0.09
     e.squish = 0.14
-    // 仅单发/冲击类武器触发受击微弹退；高频环绕/持续类（蒸笼/火锅/茶柱/糖画）不推怪，杜绝 360° 弹飞挂机无敌；冲锋骑手霸体免疫击退
-    const canPush = (i === 0 || i === 3 || i === 4 || i === 6) && e.kind !== 7 && e.kind !== 8 && !(e.kind === 4 && e.wait <= 0)
-    if (canPush) {
-      const ka = aim(this.player, e)
-      const kbForce = crit ? 95 : 42
-      e.kbx += Math.cos(ka) * kbForce
-      e.kby += Math.sin(ka) * kbForce
-    }
+    // 普攻默认 0 击退，将击退保留为稀缺构筑属性（臭豆腐/老坛酸笋/烤串超武/铁板重击/颠勺滑步）
     this.sound(`hit_${i}` as SoundEvent)
 
     // 2.5 菜品交叉化学反应（收敛冷却与伤害，既有爽感不秒屏）
@@ -2273,7 +2266,7 @@ export class Game {
 
     if (damage && this.hurt <= 0 && this.dashInvuln <= 0) {
       this.hurt = 0.25
-      this.damagePlayer(damage * 0.25)
+      this.damagePlayer(damage * 0.45)
       if (this.result) return
     }
 
