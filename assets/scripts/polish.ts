@@ -1,8 +1,42 @@
 import { EffectKind, TAU } from './game';
 
-export const DISH_ICONS = ['🍢', '🥟', '🍲', '🍡', '🥞', '🫖', '🍜', '🐉'];
-export const SPICE_ICONS = ['🌶️', '🍶', '🔥', '🥣', '🧄', '🐾', '🎋', '🍯'];
-export const MOD_ICONS = ['🔥', '🛞', '📢', '🏮'];
+export const DISH_ICONS = [
+  './sprites/icons/dish_0.png',
+  './sprites/icons/dish_1.png',
+  './sprites/icons/dish_2.png',
+  './sprites/icons/dish_3.png',
+  './sprites/icons/dish_4.png',
+  './sprites/icons/dish_5.png',
+  './sprites/icons/dish_6.png',
+  './sprites/icons/dish_7.png',
+];
+export const SPICE_ICONS = [
+  './sprites/icons/spice_0.png',
+  './sprites/icons/spice_1.png',
+  './sprites/icons/spice_2.png',
+  './sprites/icons/spice_3.png',
+  './sprites/icons/spice_4.png',
+  './sprites/icons/spice_5.png',
+  './sprites/icons/spice_6.png',
+  './sprites/icons/spice_7.png',
+];
+export const MOD_ICONS = [
+  './sprites/icons/ui_fire.png',
+  './sprites/icons/ui_wheel.png',
+  './sprites/icons/ui_horn.png',
+  './sprites/icons/ui_lantern.png',
+];
+export const UI_ICONS = {
+  coin: './sprites/icons/ui_coin.png',
+  book: './sprites/icons/ui_book.png',
+  cart: './sprites/icons/ui_cart.png',
+  fire: './sprites/icons/ui_fire.png',
+  lock: './sprites/icons/ui_lock.png',
+  soundOn: './sprites/icons/ui_sound_on.png',
+  soundOff: './sprites/icons/ui_sound_off.png',
+  drink: './sprites/icons/ui_drink.png',
+  redpacket: './sprites/icons/ui_redpacket.png',
+};
 
 type Shape = 'dot' | 'ring' | 'heart' | 'smoke' | 'spark';
 

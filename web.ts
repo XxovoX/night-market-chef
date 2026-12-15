@@ -17,7 +17,9 @@ import {
   restore,
   spices,
 } from './assets/scripts/game';
-import { DISH_ICONS, FxPool, MOD_ICONS, NightMarketBGM, SPICE_ICONS } from './assets/scripts/polish';
+import { DISH_ICONS, FxPool, MOD_ICONS, NightMarketBGM, SPICE_ICONS, UI_ICONS } from './assets/scripts/polish';
+
+const ico = (src: string, cls = 'ico') => `<img class="${cls}" src="${src}" alt="" />`;
 
 const STORAGE_KEY = 'night_market_chef_save_v1';
 const VIEW_W = 750;
@@ -158,12 +160,12 @@ const CHOICE_META = (game: Game, id: number) => {
     };
   }
   if (id === WEAPON_COUNT * 3) {
-    return { icon: '🧋', badge: '补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
+    return { icon: UI_ICONS.drink, badge: '补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: '🧧', badge: '红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
+    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
   }
-  return { icon: '🔥', badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
+  return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
 };
 
 const STYLES = `
@@ -204,7 +206,11 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .menu-overlay{padding:0!important;justify-content:space-between!important;background:linear-gradient(180deg,rgba(14,10,24,.58) 0%,rgba(14,10,24,.06) 28%,rgba(14,10,24,.05) 66%,rgba(14,10,24,.88) 100%),url('./sprites/home_bg.jpg') center/cover no-repeat!important;backdrop-filter:none!important}
 .menu-top{width:100%;padding:16px 16px 0;display:flex;flex-direction:column;align-items:center;gap:12px}
 .menu-bar{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.menu-pill{background:rgba(18,12,28,.74);border:1.5px solid rgba(255,214,110,.5);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;color:#ffeab5;backdrop-filter:blur(4px);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.ico{width:18px;height:18px;object-fit:contain;vertical-align:middle;flex-shrink:0}
+.ico-sm{width:15px;height:15px;object-fit:contain;vertical-align:middle;flex-shrink:0}
+.ico-md{width:22px;height:22px;object-fit:contain;vertical-align:middle;flex-shrink:0}
+.ico-lg{width:34px;height:34px;object-fit:contain;vertical-align:middle;flex-shrink:0}
+.menu-pill{background:rgba(18,12,28,.74);border:1.5px solid rgba(255,214,110,.5);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;color:#ffeab5;backdrop-filter:blur(4px);box-shadow:0 4px 12px rgba(0,0,0,.35);display:inline-flex;align-items:center;gap:5px}
 .brand-plaque{padding:11px 26px 10px;border-radius:18px;background:linear-gradient(180deg,rgba(48,18,26,.88),rgba(24,10,18,.92));border:2.5px solid #ffaa4c;box-shadow:0 0 28px rgba(255,126,52,.45),0 8px 20px rgba(0,0,0,.45),inset 0 0 14px rgba(255,196,92,.25);text-align:center}
 .brand-title{margin:0;font-size:36px;font-weight:900;letter-spacing:.08em;color:#fff7e6;text-shadow:0 0 14px rgba(255,152,58,.82),0 3px 0 #8a2312}
 .brand-sub{margin:4px 0 0;color:#ffdca0;font-size:12px;font-weight:800;letter-spacing:.16em;text-shadow:0 1px 4px rgba(0,0,0,.9)}
@@ -213,7 +219,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .starter-chip{background:rgba(20,13,28,.8);border:1.5px solid rgba(255,255,255,.2);border-radius:12px;padding:7px 4px;color:#e6d8ef;font-size:11px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;backdrop-filter:blur(4px);transition:transform .1s,border-color .15s}
 .starter-chip span{font-size:19px;line-height:1.1}
 .starter-chip.on{border-color:#ffd65a;background:rgba(104,42,16,.88);color:#ffe8a3;box-shadow:0 0 14px rgba(255,180,68,.35)}
-.btn{width:100%;border:none;border-radius:16px;padding:15px 18px;font-size:18px;font-weight:900;letter-spacing:.06em;cursor:pointer;transition:transform .1s,filter .15s}
+.btn{width:100%;border:none;border-radius:16px;padding:14px 16px;font-size:17px;font-weight:900;letter-spacing:.05em;cursor:pointer;transition:transform .1s,filter .15s;display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .btn:active{transform:scale(.97)}
 .btn-primary{background:linear-gradient(180deg,#ffd166,#ff6d2d);color:#260c04;box-shadow:0 5px 0 #9b2c0e,0 12px 26px rgba(255,106,43,.42)}
 .btn-secondary{background:rgba(28,19,38,.88);color:#fff4e2;border:1.5px solid rgba(255,214,130,.32);backdrop-filter:blur(4px)}
@@ -273,7 +279,7 @@ export function mountWebGame() {
             <div class="pill" id="hud-clock">19:00 · 06:00</div>
             <div class="pill" id="hud-stats">喂饱 0 · 金币 0</div>
             <div style="display:flex;gap:6px">
-              <button class="icon-btn" id="btn-mute" type="button">🔊</button>
+              <button class="icon-btn" id="btn-mute" type="button" style="display:inline-flex;align-items:center;justify-content:center">${ico(UI_ICONS.soundOn, 'ico')}</button>
               <button class="icon-btn" id="btn-pause" type="button">暂停</button>
             </div>
           </div>
@@ -304,8 +310,8 @@ export function mountWebGame() {
       <div id="menu-overlay" class="overlay menu-overlay">
         <div class="menu-top">
           <div class="menu-bar">
-            <div class="menu-pill" id="menu-coins">🪙 金币 0</div>
-            <div class="menu-pill" id="menu-book-pill">📖 图鉴 0/8</div>
+            <div class="menu-pill" id="menu-coins">${ico(UI_ICONS.coin)} 金币 0</div>
+            <div class="menu-pill" id="menu-book-pill">${ico(UI_ICONS.book)} 图鉴 0/8</div>
           </div>
           <div class="brand-plaque">
             <h1 class="brand-title">夜市颠勺王</h1>
@@ -314,10 +320,10 @@ export function mountWebGame() {
         </div>
         <div class="menu-dock">
           <div class="starter-bar" id="starter-bar"></div>
-          <button class="btn btn-primary" id="btn-start" type="button">🔥 开始出摊</button>
+          <button class="btn btn-primary" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
           <div class="btn-row">
-            <button class="btn btn-secondary" id="btn-shop" type="button">🚚 小吃车改造</button>
-            <button class="btn btn-secondary" id="btn-book" type="button">📖 夜市图鉴</button>
+            <button class="btn btn-secondary" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-md')} 小吃车改造</button>
+            <button class="btn btn-secondary" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-md')} 夜市图鉴</button>
           </div>
         </div>
       </div>
@@ -448,8 +454,8 @@ export function mountWebGame() {
   }
 
   function refreshMenu() {
-    $('menu-coins').textContent = `🪙 金币 ${save.coins}`;
-    $('menu-book-pill').textContent = `📖 图鉴 ${save.book.filter(Boolean).length}/${WEAPON_COUNT}`;
+    $('menu-coins').innerHTML = `${ico(UI_ICONS.coin)} 金币 ${save.coins}`;
+    $('menu-book-pill').innerHTML = `${ico(UI_ICONS.book)} 图鉴 ${save.book.filter(Boolean).length}/${WEAPON_COUNT}`;
     const bar = $('starter-bar');
     const shortNames = ['烤串', '蒸笼', '火锅', '牛肉丸'];
     bar.innerHTML = '';
@@ -457,7 +463,7 @@ export function mountWebGame() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `starter-chip${starterIdx === i ? ' on' : ''}`;
-      btn.innerHTML = `<span>${DISH_ICONS[i]}</span>${shortNames[i]}`;
+      btn.innerHTML = `${ico(DISH_ICONS[i], 'ico-lg')}${shortNames[i]}`;
       btn.onclick = () => {
         starterIdx = i;
         sound.play(0);
@@ -479,7 +485,7 @@ export function mountWebGame() {
       row.className = 'shop-item';
       row.innerHTML = `
         <div>
-          <div style="font-weight:900;font-size:15px">${MOD_ICONS[i]} ${mods[i]} <span style="color:#ffd65a">Lv.${lv}/5</span></div>
+          <div style="font-weight:900;font-size:15px;display:flex;align-items:center;gap:6px">${ico(MOD_ICONS[i], 'ico-md')} ${mods[i]} <span style="color:#ffd65a">Lv.${lv}/5</span></div>
           <div style="font-size:12px;color:#c9b8cf;margin-top:3px">每级 ${benefits[i]}</div>
         </div>
         <button class="buy-btn" type="button" ${maxed || save.coins < cost ? 'disabled' : ''}>${maxed ? '已满级' : `${cost} 金币`}</button>
@@ -507,9 +513,9 @@ export function mountWebGame() {
       const item = document.createElement('div');
       item.className = `book-item${has ? '' : ' locked'}`;
       item.innerHTML = `
-        <div style="display:flex;width:100%;justify-content:space-between;align-items:center">
-          <strong style="font-size:15px;color:${has ? '#ffd65a' : '#d0c4da'}">${has ? `${DISH_ICONS[i]} ${packageNames[i]}` : '🔒 ？？？未解锁招牌套餐'}</strong>
-          <span style="font-size:11px;color:#c9b8cf">${has ? '已点亮' : `${dishes[i]} Lv.5 + ${spices[i]}`}</span>
+        <div style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px">
+          <strong style="font-size:15px;display:flex;align-items:center;gap:6px;color:${has ? '#ffd65a' : '#d0c4da'}">${has ? `${ico(DISH_ICONS[i], 'ico-md')} ${packageNames[i]}` : `${ico(UI_ICONS.lock, 'ico')} 未解锁招牌套餐`}</strong>
+          <span style="font-size:11px;color:#c9b8cf;white-space:nowrap">${has ? '已点亮' : `${dishes[i]} Lv.5 + ${spices[i]}`}</span>
         </div>
         <div style="font-size:12.5px;color:#d6c7de;line-height:1.5;margin-top:4px">${has ? `${lore[i]} ${packageLore[i]}` : '在局内合成对应招牌套餐后，即可点亮该地方风物图鉴。'}</div>
       `;
@@ -640,7 +646,7 @@ export function mountWebGame() {
   $('btn-close-book').onclick = () => bookOverlay.classList.add('hidden');
   $('btn-mute').onclick = () => {
     sound.muted = !sound.muted;
-    $('btn-mute').textContent = sound.muted ? '🔇' : '🔊';
+    $('btn-mute').innerHTML = ico(sound.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn, 'ico');
   };
   $('btn-pause').onclick = () => {
     if (!game || game.result || game.choices.length) return;
@@ -752,12 +758,12 @@ export function mountWebGame() {
       const lv = game.weapons[i];
       if (!lv) continue;
       const isEvo = lv === 6;
-      slotsHtml += `<div class="slot${isEvo ? ' evo' : ''}">${DISH_ICONS[i]} ${isEvo ? packageNames[i] : `${dishes[i]} Lv.${lv}`}</div>`;
+      slotsHtml += `<div class="slot${isEvo ? ' evo' : ''}">${ico(DISH_ICONS[i], 'ico-sm')} ${isEvo ? packageNames[i] : `${dishes[i]} Lv.${lv}`}</div>`;
     }
     for (let i = 0; i < WEAPON_COUNT; i++) {
       const lv = game.passives[i];
       if (!lv) continue;
-      slotsHtml += `<div class="slot">${SPICE_ICONS[i]} ${spices[i]} Lv.${lv}</div>`;
+      slotsHtml += `<div class="slot">${ico(SPICE_ICONS[i], 'ico-sm')} ${spices[i]} Lv.${lv}</div>`;
     }
     slots.innerHTML = slotsHtml;
 
@@ -784,7 +790,7 @@ export function mountWebGame() {
           card.className = `choice-card tier-${m.tier}`;
           card.innerHTML = `
             <div class="choice-badge">${m.badge}</div>
-            <div class="choice-ico">${m.icon}</div>
+            <div class="choice-ico">${ico(m.icon, 'ico-lg')}</div>
             <div class="choice-name">${m.title}</div>
             <div class="choice-desc">${m.desc}</div>
           `;

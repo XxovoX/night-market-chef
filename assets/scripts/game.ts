@@ -472,7 +472,7 @@ export class Game {
       return
     }
     this.fed++
-    this.popup(e, this.fed % 2 ? '♥ 真香！' : '♥ 绝了！', '#ff99ae', e.kind)
+    this.popup(e, this.fed % 2 ? '真香！' : '绝了！', '#ff99ae', e.kind)
     if (e.kind === 7) {
       this.finish('夜市销冠')
       return

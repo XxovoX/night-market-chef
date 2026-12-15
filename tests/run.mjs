@@ -189,11 +189,13 @@ gTime.time = 359.98;
 gTime.tick(0.05, 0, 0);
 assert.equal(gTime.result, '到点打烊');
 
-// 12. 工程红线守卫：严禁 Box2D，严禁外部 CDN 链接
+// 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标
+const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'web.ts', 'assets/scripts/NightMarket.ts']) {
   const src = readFileSync(file, 'utf8');
   assert.ok(!/box2d/i.test(src), `${file} 不允许引入 Box2D 物理引擎`);
   assert.ok(!/https?:\/\//i.test(src), `${file} 不允许硬编码外部网络链接，需保持纯离线可运行`);
+  assert.ok(!emojiPat.test(src), `${file} 禁止使用系统 Emoji 图标，请改用 assets/resources/sprites/icons/ 下的手绘 PNG 贴图`);
 }
 
 console.log('全部单元测试（含8把地方名菜、4槽位守卫与工程红线）通过！');
