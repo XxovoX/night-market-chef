@@ -1,5 +1,7 @@
 import {
   Game,
+  HEX_DESCS,
+  HEX_NAMES,
   MAX_SLOTS,
   Save,
   TAU,
@@ -9,6 +11,7 @@ import {
   dishes,
   effects,
   lore,
+  modCost,
   mods,
   names,
   packageEffects,
@@ -165,7 +168,18 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id === WEAPON_COUNT * 3 + 1) {
     return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
   }
-  return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
+  if (id === WEAPON_COUNT * 3 + 2) {
+    return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
+  }
+  const h = id - 27;
+  const hexIcons = [UI_ICONS.fire, DISH_ICONS[0], SPICE_ICONS[2], UI_ICONS.coin];
+  return {
+    icon: hexIcons[h] || UI_ICONS.fire,
+    badge: '棱彩',
+    title: HEX_NAMES[h] || '神秘强化',
+    desc: HEX_DESCS[h] || '',
+    tier: 'prism' as const,
+  };
 };
 
 const STYLES = `
@@ -202,7 +216,18 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .slots{display:flex;gap:6px;flex-wrap:wrap}
 .slot{background:rgba(20,14,26,.82);border:1.5px solid rgba(255,255,255,.15);border-radius:10px;padding:3px 8px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:4px}
 .slot.evo{border-color:var(--gold);background:rgba(82,48,10,.88);color:var(--gold)}
-.notice{align-self:center;margin-top:6px;background:linear-gradient(90deg,rgba(255,107,43,.92),rgba(255,176,46,.92));color:#1e0f05;font-weight:900;font-size:14px;padding:7px 16px;border-radius:999px;box-shadow:0 6px 20px rgba(255,120,40,.4)}
+.notice{align-self:center;margin-top:4px;background:linear-gradient(90deg,rgba(255,107,43,.92),rgba(255,176,46,.92));color:#1e0f05;font-weight:900;font-size:13px;padding:6px 14px;border-radius:999px;box-shadow:0 6px 20px rgba(255,120,40,.4)}
+.combo-badge{align-self:flex-end;margin-top:2px;background:linear-gradient(90deg,rgba(255,196,54,.95),rgba(255,106,43,.95));color:#240c04;font-weight:900;font-size:15px;font-style:italic;padding:4px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(255,140,40,.45)}
+.rival-banner{align-self:center;margin-top:4px;max-width:94%;background:rgba(24,12,26,.92);border:1.5px solid #ff5e57;border-radius:14px;padding:7px 12px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rival-banner img{width:32px;height:32px;border-radius:50%;background:#3a1929;border:1.5px solid #ffd65a;object-fit:contain;flex-shrink:0}
+.rival-text{font-size:12px;line-height:1.35;color:#fff2e2;font-weight:700}
+.rival-name{font-size:10.5px;color:#ff8787;font-weight:900}
+.goal-strip{background:rgba(20,11,26,.78);border:1.5px solid rgba(255,196,92,.45);border-radius:12px;padding:6px 12px;font-size:11.5px;font-weight:800;color:#ffe6a8;text-align:center;backdrop-filter:blur(4px);max-width:92%}
+.btn-badge{position:relative}
+.dot-new{position:absolute;top:-5px;right:-4px;background:#ff4d4f;color:#fff;font-size:10px;font-weight:900;padding:1px 6px;border-radius:999px;border:1.5px solid #fff3db}
+.reroll-btn{border:1.5px solid rgba(165,216,255,.55);background:rgba(26,32,48,.92);color:#dbeafe;border-radius:999px;padding:8px 18px;font-size:13px;font-weight:800;cursor:pointer;transition:transform .1s,opacity .15s}
+.reroll-btn:active{transform:scale(.96)}
+.reroll-btn:disabled{opacity:.42;cursor:not-allowed}
 .menu-overlay{padding:0!important;justify-content:space-between!important;background:linear-gradient(180deg,rgba(14,10,24,.58) 0%,rgba(14,10,24,.06) 28%,rgba(14,10,24,.05) 66%,rgba(14,10,24,.88) 100%),url('./sprites/home_bg.jpg') center/cover no-repeat!important;backdrop-filter:none!important}
 .menu-top{width:100%;padding:16px 16px 0;display:flex;flex-direction:column;align-items:center;gap:12px}
 .menu-bar{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -302,7 +327,15 @@ export function mountWebGame() {
             </div>
           </div>
           <div class="slots" id="hud-slots"></div>
+          <div class="combo-badge hidden" id="hud-combo">10 连喂！</div>
           <div class="notice hidden" id="hud-notice"></div>
+          <div class="rival-banner hidden" id="rival-banner">
+            <img src="./sprites/guest_boss.png" alt="" />
+            <div>
+              <div class="rival-name">500万粉毒舌探店博主</div>
+              <div class="rival-text" id="rival-text"></div>
+            </div>
+          </div>
         </div>
         <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动屏幕虚拟摇杆 或 WASD / 方向键移动</div>
       </div>
@@ -317,12 +350,13 @@ export function mountWebGame() {
             <h1 class="brand-title">夜市颠勺王</h1>
             <p class="brand-sub">今晚 19:00 · 满街飘香</p>
           </div>
+          <div class="goal-strip" id="menu-goal">今晚悬念：500万粉毒舌博主放话砸场，喂服他！</div>
         </div>
         <div class="menu-dock">
           <div class="starter-bar" id="starter-bar"></div>
           <button class="btn btn-primary" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
           <div class="btn-row">
-            <button class="btn btn-secondary" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-md')} 小吃车改造</button>
+            <button class="btn btn-secondary btn-badge" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-md')} 小吃车改造<span class="dot-new hidden" id="shop-dot">可升级</span></button>
             <button class="btn btn-secondary" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-md')} 夜市图鉴</button>
           </div>
         </div>
@@ -335,6 +369,7 @@ export function mountWebGame() {
             <span class="pill" id="level-badge">Lv.2</span>
           </div>
           <div class="choice-list" id="choice-list"></div>
+          <button class="reroll-btn" id="btn-reroll" type="button">免费刷新 (剩 2 次)</button>
         </div>
       </div>
 
@@ -356,6 +391,7 @@ export function mountWebGame() {
           <div class="r-row"><span>营业结果</span><span id="rc-result">-</span></div>
           <div class="r-row"><span>营业时长</span><span id="rc-time">00:00</span></div>
           <div class="r-row"><span>喂饱食客</span><span id="rc-fed">0 人</span></div>
+          <div class="r-row"><span>最高连喂</span><span id="rc-combo">0 连</span></div>
           <div class="r-row"><span>爆单时刻</span><span id="rc-fever">0 次</span></div>
           <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
           <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
@@ -455,7 +491,17 @@ export function mountWebGame() {
 
   function refreshMenu() {
     $('menu-coins').innerHTML = `${ico(UI_ICONS.coin)} 金币 ${save.coins}`;
-    $('menu-book-pill').innerHTML = `${ico(UI_ICONS.book)} 图鉴 ${save.book.filter(Boolean).length}/${WEAPON_COUNT}`;
+    const unlocked = save.book.filter(Boolean).length;
+    $('menu-book-pill').innerHTML = `${ico(UI_ICONS.book)} 图鉴 ${unlocked}/${WEAPON_COUNT}`;
+    const canUpgrade = save.mods.some((lv) => lv < 5 && save.coins >= modCost(lv));
+    $('shop-dot').classList.toggle('hidden', !canUpgrade);
+    if (canUpgrade) {
+      $('menu-goal').textContent = '金币够了！点下方「小吃车改造」立刻变强再出摊';
+    } else if (save.wins === 0) {
+      $('menu-goal').textContent = '今晚悬念：500万粉毒舌博主放话砸场，喂服他！';
+    } else {
+      $('menu-goal').textContent = `已喂服毒舌博主 ${save.wins} 次 · 冲刺全 ${WEAPON_COUNT} 道招牌图鉴`;
+    }
     const bar = $('starter-bar');
     const shortNames = ['烤串', '蒸笼', '火锅', '牛肉丸'];
     bar.innerHTML = '';
@@ -479,7 +525,7 @@ export function mountWebGame() {
     list.innerHTML = '';
     for (let i = 0; i < 4; i++) {
       const lv = save.mods[i];
-      const cost = (lv + 1) * 100;
+      const cost = modCost(lv);
       const maxed = lv >= 5;
       const row = document.createElement('div');
       row.className = 'shop-item';
@@ -657,6 +703,12 @@ export function mountWebGame() {
     paused = false;
     pauseOverlay.classList.add('hidden');
   };
+  $('btn-reroll').onclick = () => {
+    if (game && game.reroll()) {
+      lastChoicesKey = '';
+      updateHud();
+    }
+  };
   $('btn-settle-pause').onclick = () => {
     if (!game) return;
     paused = false;
@@ -767,20 +819,46 @@ export function mountWebGame() {
     }
     slots.innerHTML = slotsHtml;
 
+    const comboEl = $('hud-combo');
+    if (game.combo >= 3) {
+      comboEl.textContent = `${game.combo} 连喂！`;
+      comboEl.classList.remove('hidden');
+    } else {
+      comboEl.classList.add('hidden');
+    }
+
     const notice = $('hud-notice');
+    const secToRush = 45 - (game.time % 45);
     if (game.messageTime > 0 && game.notice) {
       notice.textContent = game.notice;
+      notice.classList.remove('hidden');
+    } else if (game.rush > 0) {
+      notice.textContent = `爆单客流潮 · 剩 ${Math.ceil(game.rush)}s`;
+      notice.classList.remove('hidden');
+    } else if (game.time > 10 && game.time < 325 && secToRush <= 3) {
+      notice.textContent = `客流高峰 ${Math.ceil(secToRush)} 秒后涌来！`;
       notice.classList.remove('hidden');
     } else {
       notice.classList.add('hidden');
     }
 
-    const choicesKey = game.choices.join(',');
+    const rival = $('rival-banner');
+    if (game.tauntTime > 0 && game.tauntBanner) {
+      $('rival-text').textContent = game.tauntBanner;
+      rival.classList.remove('hidden');
+    } else {
+      rival.classList.add('hidden');
+    }
+
+    const choicesKey = `${game.choices.join(',')}|${game.rerolls}`;
     if (choicesKey !== lastChoicesKey) {
       lastChoicesKey = choicesKey;
       if (game.choices.length) {
         $('level-title').textContent = game.chest ? '热搜宝箱' : '选择强化';
         $('level-badge').textContent = `Lv.${game.level}`;
+        const rerollBtn = $('btn-reroll') as HTMLButtonElement;
+        rerollBtn.textContent = game.rerolls > 0 ? `免费刷新 (剩 ${game.rerolls} 次)` : '刷新次数已用完';
+        rerollBtn.disabled = game.rerolls <= 0;
         const list = $('choice-list');
         list.innerHTML = '';
         game.choices.forEach((cid) => {
@@ -812,6 +890,7 @@ export function mountWebGame() {
       $('rc-result').textContent = game.result;
       $('rc-time').textContent = formatDuration(game.time);
       $('rc-fed').textContent = `${game.fed} 人`;
+      $('rc-combo').textContent = `${game.maxCombo} 连`;
       $('rc-fever').textContent = `${game.bursts} 次`;
       $('rc-ace').textContent = game.ace;
       $('rc-coins').textContent = `${game.coins} 金币`;
@@ -975,7 +1054,7 @@ export function mountWebGame() {
         ctx.arc(0, 0, 9, 0, TAU);
         ctx.fill();
         ctx.stroke();
-      } else {
+      } else if (q.kind === 2) {
         ctx.fillStyle = '#ff9f1c';
         ctx.strokeStyle = '#fff3b0';
         ctx.lineWidth = 3;
@@ -984,6 +1063,16 @@ export function mountWebGame() {
         ctx.stroke();
         ctx.fillStyle = '#fff3b0';
         ctx.fillRect(-14, -2, 28, 4);
+      } else {
+        // 全屏吸金大磁铁
+        ctx.strokeStyle = '#ff4d4f';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-14, 0, 6, 8);
+        ctx.fillRect(8, 0, 6, 8);
       }
       ctx.restore();
     }
@@ -1083,12 +1172,28 @@ export function mountWebGame() {
         ctx.fillStyle = e.kind === 6 ? '#fb923c' : '#ff6b6b';
         ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, e.hp / maxHps[e.kind])), 6);
       }
-      // 精英/Boss名称小签
+      // 精英/Boss名称小签 或 食客催单反差气泡
       if (e.kind === 5 || e.kind === 6 || e.kind === 7) {
         ctx.fillStyle = '#fff5d6';
         ctx.font = 'bold 12px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(names[e.kind], e.x, e.y - e.r - 19);
+      } else if (e.taunt && e.fire <= 0 && (e.x - game.player.x) ** 2 + (e.y - game.player.y) ** 2 < 290 ** 2) {
+        ctx.save();
+        ctx.font = 'bold 11px "PingFang SC", sans-serif';
+        const tw = ctx.measureText(e.taunt).width + 14;
+        const bx = e.x - tw / 2;
+        const by = e.y - e.r - 36;
+        ctx.fillStyle = 'rgba(255, 250, 240, 0.94)';
+        ctx.strokeStyle = '#2d1814';
+        ctx.lineWidth = 2;
+        drawRoundedRect(bx, by, tw, 20, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#2d1814';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.taunt, e.x, by + 14);
+        ctx.restore();
       }
     }
 

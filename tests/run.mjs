@@ -22,16 +22,16 @@ const badSave = restore('not-json');
 assert.equal(badSave.book.length, 8);
 assert.deepEqual(badSave.mods, [0, 0, 0, 0]);
 
-const save = restore(JSON.stringify({ coins: 600, mods: [1, 0, 0, 0], book: [true] }));
-assert.equal(save.coins, 600);
+const save = restore(JSON.stringify({ coins: 240, mods: [0, 0, 0, 0], book: [true] }));
+assert.equal(save.coins, 240);
 assert.equal(save.book[0], true);
 assert.equal(save.book[7], false);
-assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 200
-assert.equal(save.coins, 400);
-assert.equal(save.mods[0], 2);
-assert.equal(buy(save, 0), true); // Lv.2 -> Lv.3 花 300
-assert.equal(save.coins, 100);
-assert.equal(buy(save, 0), false); // 剩余 100 不够升 Lv.4 (400)
+assert.equal(buy(save, 0), true); // Lv.0 -> Lv.1 低门槛花 30
+assert.equal(save.coins, 210);
+assert.equal(save.mods[0], 1);
+assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 80
+assert.equal(save.coins, 130);
+assert.equal(buy(save, 0), false); // 剩余 130 不够升 Lv.3 (150)
 
 // 3. 基础投喂、掉落、升级三选一与超武进化解锁图鉴
 let persisted = 0;
@@ -188,6 +188,28 @@ const gTime = new Game(restore(null));
 gTime.time = 359.98;
 gTime.tick(0.05, 0, 0);
 assert.equal(gTime.result, '到点打烊');
+
+// 11.5 新爽感机制：开局 8 人热场、连击、免费刷新、棱彩海克斯、博主挑衅与吸金磁铁
+const gFun = new Game(restore(null));
+gFun.tick(0.05, 0, 0);
+assert.ok(gFun.guests.items.length >= 8, '开局第一帧应刷出热场食客群');
+gFun.time = 1.98;
+gFun.tick(0.05, 0, 0);
+assert.ok(gFun.tauntTime > 0 && gFun.tauntBanner.length > 0, '2 秒应触发毒舌博主开局挑衅横幅');
+gFun.xp = gFun.need;
+gFun.offer();
+assert.equal(gFun.rerolls, 2);
+assert.equal(gFun.reroll(), true);
+assert.equal(gFun.rerolls, 1);
+gFun.choices = [27, 28, 29];
+gFun.choose(27);
+assert.equal(gFun.hexes[0], true, '应可选择棱彩大强化');
+const mag = gFun.loot.add(3, 0, 0);
+const distantXp = gFun.loot.add(0, 600, 0);
+distantXp.power = 10;
+gFun.tick(0.05, 0, 0);
+assert.ok(gFun.magnet > 0, '拾取磁铁应触发全屏吸物');
+assert.equal(distantXp.wait, 1, '磁铁期间应吸附远处掉落物');
 
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;

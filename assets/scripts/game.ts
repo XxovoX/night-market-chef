@@ -70,6 +70,18 @@ export const effects = [
 
 export const mods = ['炉灶火力', '防滑车轮', '叫卖大喇叭', '招牌稳固']
 export const benefits = ['投喂量 +5%', '移速 +4%', '拾取范围 +15%', '耐心上限 +15']
+export const MOD_COSTS = [30, 80, 150, 260, 400]
+
+export const HEX_NAMES = ['吃饱二次爆香', '飞签一分二', '全街辣味传染', '爆单永动机']
+export const HEX_DESCS = [
+  '食客吃饱原地炸香投喂周围',
+  '投射物命中额外分裂2根追击签',
+  '所有食客吃辣都有概率喷火乱撞',
+  '锅气翻倍 · 爆单降落全屏金币雨',
+]
+
+const TAUNTS = ['老板快点！', '排这么久？', '就这手艺？', '好饿啊！', '多放点辣！', '先拍个照']
+const PRAISES = ['真香！再来十串！', '绝了！五星好评！', '香迷糊了！', '老板加微信！']
 
 export const lore = [
   '山东淄博的小饼卷上烤肉、葱段和蘸料，趁热一口咬下。',
@@ -142,6 +154,7 @@ class Thing {
   dash = 0
   hits = new Set<Thing>()
   label = ''
+  taunt = ''
   color = ''
   power = 0
   id = 0
@@ -161,6 +174,7 @@ class Pool {
     p.hp = p.r = p.age = p.angle = p.wait = p.fire = p.slow = p.fragile = p.flash = p.next = p.dash = p.power = 0
     p.hits.clear()
     p.label = ''
+    p.taunt = ''
     this.items.push(p)
     return p
   }
@@ -207,16 +221,21 @@ export function restore(raw: string | null) {
   const modsData = Array.isArray(data.mods) ? data.mods : []
   const bookData = Array.isArray(data.book) ? data.book : []
   const coins = typeof data.coins === 'number' && Number.isSafeInteger(data.coins) && data.coins > 0 ? data.coins : 0
+  const wins = typeof data.wins === 'number' && Number.isSafeInteger(data.wins) && data.wins > 0 ? data.wins : 0
   return {
     coins,
+    wins,
     mods: [0, 1, 2, 3].map((i) => Math.min(5, Math.max(0, Number(modsData[i]) | 0))),
     book: Array.from({ length: WEAPON_COUNT }, (_, i) => bookData[i] === true),
   }
 }
 
 export type Save = ReturnType<typeof restore>
+export function modCost(lv: number) {
+  return MOD_COSTS[Math.min(MOD_COSTS.length - 1, Math.max(0, lv))]
+}
 export function buy(s: Save, i: number) {
-  const cost = (s.mods[i] + 1) * 100
+  const cost = modCost(s.mods[i])
   if (s.mods[i] >= 5 || s.coins < cost) return false
   s.coins -= cost
   s.mods[i]++
@@ -246,6 +265,16 @@ export class Game {
   chest = false
   notice = ''
   messageTime = 0
+  tauntBanner = ''
+  tauntTime = 0
+  combo = 0
+  comboTimer = 0
+  maxCombo = 0
+  rerolls = 2
+  magnet = 0
+  rush = 0
+  seeded = false
+  hexes = [false, false, false, false]
   weapons = [1, 0, 0, 0, 0, 0, 0, 0]
   passives = [0, 0, 0, 0, 0, 0, 0, 0]
   output = [0, 0, 0, 0, 0, 0, 0, 0]
@@ -277,7 +306,7 @@ export class Game {
   }
 
   get need() {
-    return 30 + 10 * (this.level - 1)
+    return 22 + 12 * (this.level - 1)
   }
   get range() {
     return 1 + 0.12 * this.passives[1]
@@ -309,10 +338,38 @@ export class Game {
     this.notice = s
     this.messageTime = 2.4
   }
+  rivalSay(s: string) {
+    this.tauntBanner = s
+    this.tauntTime = 4.2
+  }
   popup(p: Point, s: string, color = '#ffdd68', kind = -1) {
     const t = this.texts.add(kind, p.x, p.y, 0.75)
     t.label = s
     t.color = color
+  }
+
+  private rollChoices(exclude: number[] = []) {
+    const wSlots = this.equippedWeapons
+    const pSlots = this.equippedPassives
+    const out: number[] = []
+    const options: number[] = []
+    for (let i = 0; i < WEAPON_COUNT; i++) {
+      if (this.weapons[i] === 5 && this.passives[i]) out.push(i + WEAPON_COUNT * 2)
+      if ((this.weapons[i] > 0 && this.weapons[i] < 5) || (this.weapons[i] === 0 && wSlots < MAX_SLOTS)) options.push(i)
+      if ((this.passives[i] > 0 && this.passives[i] < 3) || (this.passives[i] === 0 && pSlots < MAX_SLOTS))
+        options.push(i + WEAPON_COUNT)
+    }
+    // 野生棱彩海克斯大强化（Lv.3 / 精英宝箱必出 1 张，其余升级 22% 概率出现）
+    const availHex = [0, 1, 2, 3].filter((h) => !this.hexes[h] && !exclude.includes(27 + h))
+    if (availHex.length && out.length < 3 && (this.chest || this.level === 3 || rand(1) < 0.22)) {
+      out.push(27 + availHex[Math.floor(rand(availHex.length))])
+    }
+    const fresh = options.filter((o) => !exclude.includes(o))
+    const pool = fresh.length + out.length >= 3 ? fresh : options
+    for (let i = WEAPON_COUNT * 3; pool.length + out.length < 3; i++) pool.push(i)
+    while (out.length < 3) out.push(...pool.splice(Math.floor(rand(pool.length)), 1))
+    out.length = 3
+    return out
   }
 
   offer() {
@@ -324,19 +381,16 @@ export class Game {
       this.level++
       if (this.passives[7] > 0) this.hp = Math.min(this.max, this.hp + 8 * this.passives[7])
     }
-    const wSlots = this.equippedWeapons
-    const pSlots = this.equippedPassives
-    const options: number[] = []
-    for (let i = 0; i < WEAPON_COUNT; i++) {
-      if (this.weapons[i] === 5 && this.passives[i]) this.choices.push(i + WEAPON_COUNT * 2)
-      if ((this.weapons[i] > 0 && this.weapons[i] < 5) || (this.weapons[i] === 0 && wSlots < MAX_SLOTS)) options.push(i)
-      if ((this.passives[i] > 0 && this.passives[i] < 3) || (this.passives[i] === 0 && pSlots < MAX_SLOTS))
-        options.push(i + WEAPON_COUNT)
-    }
-    for (let i = WEAPON_COUNT * 3; options.length + this.choices.length < 3; i++) options.push(i)
-    while (this.choices.length < 3) this.choices.push(...options.splice(Math.floor(rand(options.length)), 1))
-    this.choices.length = 3
+    this.choices = this.rollChoices()
     this.sound(2)
+  }
+
+  reroll() {
+    if (!this.choices.length || this.rerolls <= 0) return false
+    this.rerolls--
+    this.choices = this.rollChoices(this.choices)
+    this.sound(2)
+    return true
   }
 
   choose(i: number) {
@@ -352,7 +406,13 @@ export class Game {
       this.say('招牌套餐：' + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.hp = Math.min(this.max, this.hp + 35)
     else if (i === WEAPON_COUNT * 3 + 1) this.coins += 50
-    else this.ignite()
+    else if (i === WEAPON_COUNT * 3 + 2) this.ignite()
+    else if (i >= 27 && i <= 30) {
+      const h = i - 27
+      this.hexes[h] = true
+      this.onEffect('evo', this.player.x, this.player.y)
+      this.say('棱彩强化：' + HEX_NAMES[h] + '！')
+    }
     this.choices = []
     this.offer()
   }
@@ -363,6 +423,13 @@ export class Game {
     this.bursts++
     this.sound(3)
     this.onEffect('fever', this.player.x, this.player.y)
+    if (this.hexes[3]) {
+      for (let i = 0; i < 12; i++) {
+        const a = (TAU * i) / 12
+        const c = this.loot.add(1, this.player.x + Math.cos(a) * 140, this.player.y + Math.sin(a) * 140)
+        c.power = 4
+      }
+    }
     this.say('满街飘香！')
   }
 
@@ -370,6 +437,7 @@ export class Game {
     if (this.result) return
     this.result = reason
     this.save.coins += this.coins
+    if (reason === '夜市销冠') this.save.wins++
     this.persist()
     this.sound(2)
   }
@@ -382,6 +450,7 @@ export class Game {
     e.hp = stats[k][0]
     e.r = stats[k][5]
     e.angle = aim(e, p)
+    if (k < 5 && rand(1) < 0.25) e.taunt = TAUNTS[Math.floor(rand(TAUNTS.length))]
     if (k === 4) e.wait = 1
     if (k === 7) {
       this.boss = e
@@ -395,6 +464,7 @@ export class Game {
     const at = (s: number) => t >= s && t - dt < s
     this.wave = t < 60 ? 0 : t < 150 ? 1 : t < 240 ? 2 : t < 330 ? 3 : 4
     const cap = [35, 55, 80, 110, 60][this.wave]
+    if (at(2)) this.rivalSay('听说这条街很难吃？5 分钟后我来直播打假！')
     if (at(90) || at(270)) {
       this.spawn(5)
       if (t > 200) this.spawn(5)
@@ -405,10 +475,14 @@ export class Game {
       this.say('喂饱橘猫，帮你捡金币')
       this.nextCat += 100 + rand(40)
     }
-    if (at(180)) this.say('网红打卡潮 · 20 秒')
+    if (at(180)) {
+      this.say('网红打卡潮 · 20 秒')
+      this.rivalSay('直播间 50 万人在看，今天谁能接住我的流量？')
+    }
     if (at(330)) {
       this.spawn(7)
       this.say('500 万粉探店博主来了！')
+      this.rivalSay('镜头对准了，端出你的招牌菜！')
     }
     if (Math.floor(t / 45) > Math.floor((t - dt) / 45)) {
       const a = rand(TAU)
@@ -417,13 +491,15 @@ export class Game {
         move(v, angle, 135 + rand(145))
         return v
       })
-      this.say('踩井盖加速，辣味更香！')
+      this.rush = 10
+      this.say('爆单客流潮！踩井盖辣味翻倍！')
     }
     if (t % 45 >= 15) this.vents = []
     this.hot = this.vents.some((v) => dist(v, this.player) <= 78 ** 2)
     this.spawnIn -= dt
     if (this.spawnIn <= 0) {
-      this.spawnIn += [1.2, 0.9, 0.7, 0.55, 1.5][this.wave] * (t >= 180 && t < 200 ? 0.5 : 1)
+      const rushMul = this.rush > 0 || (t >= 180 && t < 200) ? 0.55 : 1
+      this.spawnIn += [0.85, 0.78, 0.65, 0.52, 1.4][this.wave] * rushMul
       const n = rand(1)
       const k = t < 60 ? (n < 0.8 ? 0 : 1) : n < 0.32 ? 0 : n < 0.54 ? 1 : n < 0.69 ? 2 : n < 0.84 || t < 150 ? 3 : 4
       const a = rand(TAU)
@@ -455,7 +531,7 @@ export class Game {
     this.onEffect(crit ? 'crit' : 'hit', e.x, e.y)
     if (match) this.popup(e, '对味！')
     if (e.hp > 0) {
-      if (e.kind === 3 && spicy && rand(1) < 0.35) {
+      if ((e.kind === 3 || this.hexes[2]) && spicy && rand(1) < 0.35) {
         e.fire = 1.5
         e.angle = rand(TAU)
         e.hits.clear()
@@ -472,7 +548,19 @@ export class Game {
       return
     }
     this.fed++
-    this.popup(e, this.fed % 2 ? '真香！' : '绝了！', '#ff99ae', e.kind)
+    this.combo++
+    this.comboTimer = 3.2
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo
+    if (this.combo === 10 || this.combo === 25 || this.combo === 50 || this.combo === 100) {
+      this.popup(this.player, `${this.combo} 连喂！`, '#ffd65a')
+    }
+    this.popup(e, PRAISES[this.fed % PRAISES.length], '#ff99ae', e.kind)
+    if (this.hexes[0] && e.kind !== 7) {
+      this.onEffect('boom', e.x, e.y)
+      this.grid.around(e, 110, (b) => {
+        if (b !== e && b.life > 0) this.hit(b, i, 18)
+      })
+    }
     if (e.kind === 7) {
       this.finish('夜市销冠')
       return
@@ -481,8 +569,9 @@ export class Game {
     drop.power = stats[e.kind][3]
     this.loot.add(1, e.x + 10, e.y).power = stats[e.kind][4] * (this.fever > 0 ? 2 : 1)
     if (e.kind === 5) this.loot.add(2, e.x, e.y - 32)
+    else if (this.fed % 24 === 0) this.loot.add(3, e.x, e.y - 24)
     if (this.fever <= 0) {
-      const heatGain = (e.kind === 5 ? 15 : 2) * (1 + 0.2 * this.passives[6])
+      const heatGain = (e.kind === 5 ? 15 : 2) * (1 + 0.2 * this.passives[6]) * (this.hexes[3] ? 2 : 1)
       this.heat += heatGain
       if (this.heat >= 100) this.ignite()
     }
@@ -707,6 +796,16 @@ export class Game {
         if (q.life <= 0 || q.hits.has(e) || q.wait > this.time) return
         q.hits.add(e)
         this.hit(e, i, i === 0 ? 18 : 24 * (up ? 1.15 ** q.power : 1))
+        if (this.hexes[1] && q.power < 100) {
+          for (const da of [-0.42, 0.42]) {
+            const sub = this.shots.add(0, q.x, q.y, 0.55)
+            sub.angle = q.angle + da
+            sub.r = 12
+            sub.hp = 1
+            sub.power = 100
+            sub.hits.add(e)
+          }
+        }
         if (i === 0 && up) move(e, q.angle, 24)
         if (i === 3) {
           q.power++
@@ -730,11 +829,29 @@ export class Game {
 
   tick(dt: number, x = 0, y = 0) {
     if (this.result || this.choices.length) return
+    if (!this.seeded && this.time === 0) {
+      this.seeded = true
+      for (let j = 0; j < 8; j++) {
+        const a = (TAU * j) / 8 + rand(0.25)
+        const e = this.guests.add(j % 4 === 0 ? 1 : 0, this.player.x + Math.cos(a) * 235, this.player.y + Math.sin(a) * 235)
+        e.hp = 16
+        e.r = stats[e.kind][5]
+        e.angle = aim(e, this.player)
+        if (j % 3 === 0) e.taunt = TAUNTS[j % TAUNTS.length]
+      }
+    }
     this.time += dt
     this.fever = Math.max(0, this.fever - dt)
     this.cat -= dt
+    this.magnet -= dt
+    this.rush = Math.max(0, this.rush - dt)
     this.messageTime -= dt
+    this.tauntTime -= dt
     this.hurt -= dt
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt
+      if (this.comboTimer <= 0) this.combo = 0
+    }
     this.schedule(dt)
     const p = this.player
     const s =
@@ -808,12 +925,17 @@ export class Game {
     const pickupR = 145 * (1 + 0.15 * this.save.mods[2] + 0.18 * this.passives[7])
     for (const q of this.loot.items) {
       const d = dist(q, p)
-      if (this.cat > 0 || d < pickupR ** 2) q.wait = 1
+      if (this.cat > 0 || this.magnet > 0 || d < pickupR ** 2) q.wait = 1
       if (!q.wait) continue
       if (d < 30 ** 2) {
         if (!q.kind) this.xp += q.power
         else if (q.kind === 1) this.coins += q.power
-        else this.boxes++
+        else if (q.kind === 2) this.boxes++
+        else {
+          this.magnet = 1.6
+          this.sound(2)
+          this.say('吸金大磁铁！全屏一键收摊！')
+        }
         q.life = 0
       } else move(q, aim(q, p), Math.min(Math.sqrt(d), dt * (700 + Math.sqrt(d) * 3)))
     }
