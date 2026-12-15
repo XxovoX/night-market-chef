@@ -641,7 +641,7 @@ export function mountWebGame() {
           <div class="hud-top">
             <div class="hud-row">
               <div class="pill" id="hud-clock">19:00 · 05:00</div>
-              <div class="pill" id="hud-stats">喂饱 0 · 0</div>
+              <div class="pill" id="hud-stats"><span>喂饱 <span id="hud-fed">0</span></span><span>·</span>${ico(UI_ICONS.coin, 'ico-xs')}<span id="hud-coins">0</span></div>
               <div class="hud-actions">
                 <button class="icon-btn" id="btn-mute" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
                 <button class="icon-btn" id="btn-pause" type="button" aria-label="暂停游戏" title="暂停游戏">暂停</button>
@@ -674,7 +674,7 @@ export function mountWebGame() {
               <div class="rival-text"><span class="rival-name">毒舌博主</span><span id="rival-text"></span></div>
             </div>
           </div>
-          <div class="danmaku-bar hidden" id="boss-danmaku"></div>
+          <div class="danmaku-bar hidden" id="boss-danmaku"><div class="danmaku-item" id="danmaku-item"></div></div>
         </div>
         <div class="touch-guide hidden" id="touch-guide">
           <div class="touch-guide-ring"><div class="touch-guide-dot"></div></div>
@@ -964,8 +964,28 @@ export function mountWebGame() {
   let game: Game | null = null;
   let paused = false;
   let viewH = 1334;
+  // 动态渲染清晰度（1 = 设备物理像素点对点；卡顿时自动降到 0.65，省掉早期实现里 3~4 倍的超采样像素填充）
+  let renderQuality = 1;
+  let vigGrad: CanvasGradient | null = null;
+  let feverGrad: CanvasGradient | null = null;
+  let lanternGlowGrad: CanvasGradient | null = null;
+  let plaqueGrad: CanvasGradient | null = null;
+  const shotGrad: {
+    noodle?: CanvasGradient;
+    noodleEvo?: CanvasGradient;
+    satay?: CanvasGradient;
+    tea?: CanvasGradient;
+    teaEvo?: CanvasGradient;
+  } = {};
   let lastChoicesKey = '';
   let lastSlotKey = '';
+  let lastSynHtml = '';
+  let lastDanmakuIdx = -1;
+  let idleSceneAccum = 0;
+  let perfEma = 16.7;
+  let slowAccum = 0;
+  let fastAccum = 0;
+  let qualityCooldown = 0;
   let choiceUnlockAt = 0;
   let receiptShown = false;
   let victoryPhase: 'idle' | 'playing' | 'done' = 'idle';
@@ -1098,10 +1118,91 @@ export function mountWebGame() {
   ];
   const guestSprites: (HTMLImageElement | null)[] = guestPacks.map((p) => (p ? p.base : null));
 
+  // 预渲染一次性发光贴图：替代后期战斗里每帧成百上千次 createRadialGradient（光晕、红油池、臭豆腐香气波、聚光灯、经验/金币球）
+  function makeRadialTex(size: number, stops: [number, string][]): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d')!;
+    const r = size / 2;
+    const gr = g.createRadialGradient(r, r, 0, r, r, r);
+    for (const [offset, color] of stops) gr.addColorStop(offset, color);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+  const warmGlowTex = makeRadialTex(128, [
+    [0, 'rgba(255,206,120,0.42)'],
+    [0.62, 'rgba(255,164,78,0.13)'],
+    [1, 'rgba(255,160,72,0)'],
+  ]);
+  const tofuGlowTex = makeRadialTex(128, [
+    [0, 'rgba(192,132,252,0.42)'],
+    [1, 'rgba(192,132,252,0)'],
+  ]);
+  const spotlightTex = makeRadialTex(128, [
+    [0, 'rgba(255,250,210,0.55)'],
+    [0.75, 'rgba(255,92,92,0.32)'],
+    [1, 'rgba(255,64,64,0)'],
+  ]);
+  const hotpotPoolTex = makeRadialTex(128, [
+    [0, 'rgba(245,76,28,0.52)'],
+    [0.62, 'rgba(186,28,18,0.42)'],
+    [1, 'rgba(120,14,12,0)'],
+  ]);
+  const hotpotPoolEvoTex = makeRadialTex(128, [
+    [0, 'rgba(255,152,38,0.62)'],
+    [0.62, 'rgba(186,28,18,0.42)'],
+    [1, 'rgba(120,14,12,0)'],
+  ]);
+  const aromaWaveTex = makeRadialTex(128, [
+    [0, 'rgba(0,0,0,0)'],
+    [0.55, 'rgba(0,0,0,0)'],
+    [0.75, 'rgba(74,222,128,0.28)'],
+    [0.93, 'rgba(134,239,172,0.5)'],
+    [1, 'rgba(0,0,0,0)'],
+  ]);
+  const aromaWaveEvoTex = makeRadialTex(128, [
+    [0, 'rgba(0,0,0,0)'],
+    [0.55, 'rgba(0,0,0,0)'],
+    [0.75, 'rgba(217,70,239,0.32)'],
+    [0.93, 'rgba(255,214,90,0.55)'],
+    [1, 'rgba(0,0,0,0)'],
+  ]);
+  function makeOrbTex(coin: boolean): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = c.height = 40;
+    const g = c.getContext('2d')!;
+    const halo = g.createRadialGradient(20, 20, 2, 20, 20, 20);
+    halo.addColorStop(0, coin ? 'rgba(255,214,90,0.52)' : 'rgba(125,211,252,0.5)');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = halo;
+    g.fillRect(0, 0, 40, 40);
+    g.beginPath();
+    g.arc(20, 20, coin ? 9 : 8, 0, TAU);
+    g.fillStyle = coin ? '#ffd45a' : '#38bdf8';
+    g.fill();
+    g.strokeStyle = coin ? '#9a5b00' : '#e0f2fe';
+    g.lineWidth = 2;
+    g.stroke();
+    g.fillStyle = coin ? '#fff3b0' : 'rgba(255,255,255,0.85)';
+    if (coin) g.fillRect(18.5, 16, 3, 8);
+    else {
+      g.beginPath();
+      g.arc(17.5, 17.5, 2.2, 0, TAU);
+      g.fill();
+    }
+    return c;
+  }
+  const xpOrbTex = makeOrbTex(false);
+  const coinOrbTex = makeOrbTex(true);
+
   const keys = new Set<string>();
   const joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0 };
 
   const $ = (id: string) => document.getElementById(id)!;
+  const setText = (el: HTMLElement, text: string) => {
+    if (el.textContent !== text) el.textContent = text;
+  };
   const hud = $('hud');
   const menuOverlay = $('menu-overlay');
   const levelOverlay = $('level-overlay');
@@ -1178,12 +1279,26 @@ export function mountWebGame() {
 
   function resize() {
     const rect = stage.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewH = Math.max(900, Math.round((VIEW_W * rect.height) / Math.max(1, rect.width)));
-    canvas.width = Math.round(VIEW_W * dpr);
-    canvas.height = Math.round(viewH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cssW = Math.max(1, rect.width);
+    const deviceDpr = Math.min(window.devicePixelRatio || 1, 2) * renderQuality;
+    viewH = Math.max(900, Math.round((VIEW_W * rect.height) / cssW));
+    // 画布后备分辨率对齐设备物理像素（不再固定 750×dpr 造成 3~4 倍超采样填充），并随动态清晰度缩放
+    const targetW = Math.max(240, Math.round(cssW * deviceDpr));
+    const scale = targetW / VIEW_W;
+    canvas.width = targetW;
+    canvas.height = Math.max(1, Math.round(viewH * scale));
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     if (game) game.height = viewH;
+    // 视图尺寸变化后失效与屏幕/像素坐标绑定的渐变缓存（下次绘制时懒重建）
+    vigGrad = null;
+    feverGrad = null;
+    lanternGlowGrad = null;
+    plaqueGrad = null;
+    delete shotGrad.noodle;
+    delete shotGrad.noodleEvo;
+    delete shotGrad.satay;
+    delete shotGrad.tea;
+    delete shotGrad.teaEvo;
   }
 
   function openShop() {
@@ -2031,28 +2146,30 @@ export function mountWebGame() {
     const clockEl = $('hud-clock');
     if (game.boss && game.boss.life > 0) {
       clockEl.classList.add('boss-time');
-      clockEl.textContent = `决战 · ${formatDuration(game.overtime)}`;
+      setText(clockEl, `决战 · ${formatDuration(game.overtime)}`);
     } else {
       clockEl.classList.remove('boss-time');
       const remain = Math.max(0, BOSS_SPAWN_TIME - game.time);
-      clockEl.textContent = `${formatNightClock(game.time)} · 距博主 ${formatDuration(remain)}`;
+      setText(clockEl, `${formatNightClock(game.time)} · 距博主 ${formatDuration(remain)}`);
     }
-    $('hud-stats').innerHTML = `喂饱 ${game.fed} · ${ico(UI_ICONS.coin, 'ico-xs')} ${game.coins}`;
-    $('txt-lv').textContent = `Lv.${game.level}`;
+    // 高频更新数值只改文本节点，避免每 60ms 重新解析 innerHTML 并重建金币图标
+    setText($('hud-fed'), `${game.fed}`);
+    setText($('hud-coins'), `${game.coins}`);
+    setText($('txt-lv'), `Lv.${game.level}`);
 
     const xpPct = Math.max(0, Math.min(100, (game.xp / game.need) * 100));
     $('bar-xp').style.width = `${xpPct}%`;
-    $('txt-xp').textContent = `经验 ${Math.floor(game.xp)} / ${game.need}`;
+    setText($('txt-xp'), `经验 ${Math.floor(game.xp)} / ${game.need}`);
     $('xp-strip').classList.toggle('near', xpPct >= 80);
 
     const hpPct = Math.max(0, Math.min(100, (game.hp / game.max) * 100));
     $('bar-hp').style.width = `${hpPct}%`;
     const shieldTxt = game.shield > 0 ? ` +盾${Math.ceil(game.shield)}` : '';
-    $('txt-hp').textContent = `耐心 ${Math.ceil(game.hp)}/${game.max}${shieldTxt}`;
+    setText($('txt-hp'), `耐心 ${Math.ceil(game.hp)}/${game.max}${shieldTxt}`);
 
     const heatPct = game.fever > 0 ? Math.min(100, (game.fever / 8) * 100) : Math.min(100, (game.heat / game.heatThreshold) * 100);
     $('bar-heat').style.width = `${heatPct}%`;
-    $('txt-heat').textContent = game.fever > 0 ? `飘香 ${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatPct)}%`;
+    setText($('txt-heat'), game.fever > 0 ? `飘香 ${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatPct)}%`);
 
     const bossWrap = $('boss-wrap');
     const danmakuEl = $('boss-danmaku');
@@ -2061,18 +2178,25 @@ export function mountWebGame() {
       const bp = Math.max(0, (game.boss.hp / Math.max(1, game.boss.maxHp)) * 100);
       $('bar-boss').style.width = `${bp}%`;
       const phaseTag = game.bossPhase === 2 ? '二阶段狂暴' : '一阶段挑刺';
-      $('txt-boss').textContent = `500万粉博主 (${phaseTag}) · ${Math.ceil(game.boss.hp)}`;
+      setText($('txt-boss'), `500万粉博主 (${phaseTag}) · ${Math.ceil(game.boss.hp)}`);
       if (game.bossPhase === 2) {
         danmakuEl.classList.remove('hidden');
         const idx = Math.floor(game.overtime * 0.45) % BOSS_DANMAKU.length;
+        const danmakuItem = $('danmaku-item');
+        if (idx !== lastDanmakuIdx) {
+          lastDanmakuIdx = idx;
+          danmakuItem.textContent = BOSS_DANMAKU[idx];
+        }
         const pct = ((game.overtime * 42) % 130) - 20;
-        danmakuEl.innerHTML = `<div class="danmaku-item" style="right:${pct.toFixed(1)}%">${BOSS_DANMAKU[idx]}</div>`;
+        danmakuItem.style.right = `${pct.toFixed(1)}%`;
       } else {
         danmakuEl.classList.add('hidden');
+        lastDanmakuIdx = -1;
       }
     } else {
       bossWrap.classList.add('hidden');
       danmakuEl.classList.add('hidden');
+      lastDanmakuIdx = -1;
     }
 
     // 仅渲染已装备槽位，且变化时才更新 DOM
@@ -2092,7 +2216,10 @@ export function mountWebGame() {
         synHtml += `<span class="syn-pill">${info.name} ${lv}</span>`;
       }
     }
-    synEl.innerHTML = synHtml;
+    if (synHtml !== lastSynHtml) {
+      lastSynHtml = synHtml;
+      synEl.innerHTML = synHtml;
+    }
 
     // 颠勺滑步按钮与环形冷却进度环
     const dashBtn = $('btn-dash');
@@ -2102,18 +2229,18 @@ export function mountWebGame() {
     if (game.dashCd > 0) {
       dashBtn.classList.add('cooling');
       dashBtn.classList.remove('perfect-ready');
-      dashSub.textContent = `${game.dashCd.toFixed(1)}s`;
+      setText(dashSub, `${game.dashCd.toFixed(1)}s`);
       const ratio = Math.max(0, Math.min(1, game.dashCd / Math.max(0.1, game.dashMaxCd)));
       ringFg.setAttribute('stroke-dashoffset', (ringLen * ratio).toFixed(1));
     } else if (game.canPerfectDash) {
       dashBtn.classList.remove('cooling');
       dashBtn.classList.add('perfect-ready');
-      dashSub.textContent = '完美!';
+      setText(dashSub, '完美!');
       ringFg.setAttribute('stroke-dashoffset', '0');
     } else {
       dashBtn.classList.remove('cooling');
       dashBtn.classList.remove('perfect-ready');
-      dashSub.textContent = inputMode === 'keyboard' ? '空格' : '就绪';
+      setText(dashSub, inputMode === 'keyboard' ? '空格' : '就绪');
       ringFg.setAttribute('stroke-dashoffset', '0');
     }
 
@@ -2146,16 +2273,16 @@ export function mountWebGame() {
     const notice = $('hud-notice');
     const secToRush = 45 - (game.time % 45);
     if (game.messageTime > 0 && game.notice) {
-      notice.textContent = game.notice;
+      setText(notice, game.notice);
       notice.classList.remove('hidden');
     } else if (game.banquet) {
-      notice.textContent = `团建大圆桌 · 坚持 ${game.banquet.progress.toFixed(1)}/${game.banquet.need}s (剩 ${Math.ceil(game.banquet.timeLeft)}s)`;
+      setText(notice, `团建大圆桌 · 坚持 ${game.banquet.progress.toFixed(1)}/${game.banquet.need}s (剩 ${Math.ceil(game.banquet.timeLeft)}s)`);
       notice.classList.remove('hidden');
     } else if (game.rush > 0) {
-      notice.textContent = `爆单客流潮 · 剩 ${Math.ceil(game.rush)}s`;
+      setText(notice, `爆单客流潮 · 剩 ${Math.ceil(game.rush)}s`);
       notice.classList.remove('hidden');
     } else if (game.time > 10 && game.time < BOSS_SPAWN_TIME - 5 && secToRush <= 3) {
-      notice.textContent = `客流高峰 ${Math.ceil(secToRush)} 秒后涌来！`;
+      setText(notice, `客流高峰 ${Math.ceil(secToRush)} 秒后涌来！`);
       notice.classList.remove('hidden');
     } else {
       notice.classList.add('hidden');
@@ -2163,7 +2290,7 @@ export function mountWebGame() {
 
     const rival = $('rival-banner');
     if (game.tauntTime > 0 && game.tauntBanner) {
-      $('rival-text').textContent = game.tauntBanner;
+      setText($('rival-text'), game.tauntBanner);
       rival.classList.remove('hidden');
     } else {
       rival.classList.add('hidden');
@@ -2245,7 +2372,7 @@ export function mountWebGame() {
       fx.emitFirework(bx, by);
       fx.emitFirework(game.player.x - 110, game.player.y - 90);
       fx.emitFirework(game.player.x + 110, game.player.y - 90);
-      game.popup({ x: bx, y: by - 20 }, CURRENT_CITY.bossFeedPopup, '#ffe066', -3);
+      game.popup({ x: bx, y: by - 20 }, CURRENT_CITY.bossFeedPopup, '#ffe066', -3, true);
       victoryOverlay.classList.remove('hidden');
     }
 
@@ -2374,7 +2501,6 @@ export function mountWebGame() {
   }
 
   function drawScene(now: number) {
-    ctx.clearRect(0, 0, VIEW_W, viewH);
     const cx = VIEW_W / 2;
     const cy = viewH / 2;
     const mapHalfW = 1280;
@@ -2386,7 +2512,7 @@ export function mountWebGame() {
     const camX = game ? Math.max(-maxCamX, Math.min(maxCamX, rawCamX)) : rawCamX;
     const camY = game ? Math.max(-maxCamY, Math.min(maxCamY, rawCamY)) : rawCamY;
 
-    // 深色古建外框底色
+    // 不透明底色直接铺满整屏，省去每帧 clearRect + 再次 fillRect 的双重全屏写入
     ctx.fillStyle = '#18121a';
     ctx.fillRect(0, 0, VIEW_W, viewH);
 
@@ -2403,52 +2529,73 @@ export function mountWebGame() {
     if (zoom > 1.001) ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    // 0. 真正的中国文旅古街四合院广场大地图（2560x1620，镜头夹紧绝不露黑边）
+    // 当前视口世界坐标边界：所有场景实体先剔除屏外对象，后期高密度战斗可省下大量不可见绘制
+    const visL = camX - VIEW_W / 2;
+    const visR = camX + VIEW_W / 2;
+    const visT = camY - viewH / 2;
+    const visB = camY + viewH / 2;
+
+    // 0. 真正的中国文旅古街四合院广场大地图（2560x1620，只采样当前镜头可见源区域）
     if (plazaMap.complete && plazaMap.naturalWidth > 0) {
-      ctx.drawImage(plazaMap, -mapHalfW, -mapHalfH, mapHalfW * 2, mapHalfH * 2);
-      // 《黎明前20分钟》光影聚焦法则：背景微压暗 + 以摊车为中心的暖黄摊灯光晕，让前景人物与特效瞬间跳出
+      const bx0 = Math.max(-mapHalfW, visL - 80);
+      const bx1 = Math.min(mapHalfW, visR + 80);
+      const by0 = Math.max(-mapHalfH, visT - 80);
+      const by1 = Math.min(mapHalfH, visB + 80);
+      const iw = plazaMap.naturalWidth;
+      const ih = plazaMap.naturalHeight;
+      const sw = ((bx1 - bx0) / (mapHalfW * 2)) * iw;
+      const sh = ((by1 - by0) / (mapHalfH * 2)) * ih;
+      ctx.drawImage(
+        plazaMap,
+        ((bx0 + mapHalfW) / (mapHalfW * 2)) * iw,
+        ((by0 + mapHalfH) / (mapHalfH * 2)) * ih,
+        sw,
+        sh,
+        bx0,
+        by0,
+        bx1 - bx0,
+        by1 - by0
+      );
+      // 《黎明前20分钟》光影聚焦法则：背景微压暗 + 以摊车为中心的暖黄摊灯光晕（预渲染贴图，零每帧渐变）
       ctx.fillStyle = 'rgba(14, 10, 22, 0.24)';
-      ctx.fillRect(-mapHalfW, -mapHalfH, mapHalfW * 2, mapHalfH * 2);
-      const lamp = ctx.createRadialGradient(game.player.x, game.player.y, 40, game.player.x, game.player.y, 380);
-      lamp.addColorStop(0, 'rgba(255, 198, 108, 0.16)');
-      lamp.addColorStop(0.65, 'rgba(255, 160, 72, 0.05)');
-      lamp.addColorStop(1, 'rgba(255, 160, 72, 0)');
-      ctx.fillStyle = lamp;
-      ctx.beginPath();
-      ctx.arc(game.player.x, game.player.y, 380, 0, TAU);
-      ctx.fill();
+      ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+      ctx.drawImage(warmGlowTex, game.player.x - 190, game.player.y - 190, 380, 380);
     }
 
-    // 0.2 首站城市文旅打卡匾额：杭州 · 南宋御街（置于 HUD 下方的街面地标，不遮挡顶部信息）
-    ctx.save();
-    ctx.translate(-252, -420);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, 38, 92, 14, 0, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#4a2c1b';
-    ctx.fillRect(-76, -6, 9, 44);
-    ctx.fillRect(67, -6, 9, 44);
-    const plaqueGrad = ctx.createLinearGradient(0, -40, 0, 10);
-    plaqueGrad.addColorStop(0, '#7a3320');
-    plaqueGrad.addColorStop(1, '#4a1c12');
-    ctx.fillStyle = plaqueGrad;
-    ctx.strokeStyle = '#ffcf6a';
-    ctx.lineWidth = 2.5;
-    drawRoundedRect(-92, -40, 184, 48, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 207, 106, 0.45)';
-    ctx.lineWidth = 1.5;
-    drawRoundedRect(-86, -34, 172, 36, 5);
-    ctx.stroke();
-    ctx.fillStyle = '#ffe7ad';
-    ctx.textAlign = 'center';
-    ctx.font = '900 21px "Songti SC", "STSong", "KaiTi", "PingFang SC", serif';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    ctx.shadowBlur = 4;
-    ctx.fillText('南宋御街', 0, -7);
-    ctx.restore();
+    // 0.2 首站城市文旅打卡匾额：杭州 · 南宋御街（仅当镜头看得到时绘制；渐变缓存复用，去掉昂贵的实时 shadowBlur）
+    if (-252 + 110 > visL && -252 - 110 < visR && -420 + 60 > visT && -420 - 60 < visB) {
+      ctx.save();
+      ctx.translate(-252, -420);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(0, 38, 92, 14, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#4a2c1b';
+      ctx.fillRect(-76, -6, 9, 44);
+      ctx.fillRect(67, -6, 9, 44);
+      if (!plaqueGrad) {
+        plaqueGrad = ctx.createLinearGradient(0, -40, 0, 10);
+        plaqueGrad.addColorStop(0, '#7a3320');
+        plaqueGrad.addColorStop(1, '#4a1c12');
+      }
+      ctx.fillStyle = plaqueGrad;
+      ctx.strokeStyle = '#ffcf6a';
+      ctx.lineWidth = 2.5;
+      drawRoundedRect(-92, -40, 184, 48, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 207, 106, 0.45)';
+      ctx.lineWidth = 1.5;
+      drawRoundedRect(-86, -34, 172, 36, 5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(42, 16, 8, 0.7)';
+      ctx.textAlign = 'center';
+      ctx.font = '900 21px "Songti SC", "STSong", "KaiTi", "PingFang SC", serif';
+      ctx.fillText('南宋御街', 0, -5);
+      ctx.fillStyle = '#ffe7ad';
+      ctx.fillText('南宋御街', 0, -7);
+      ctx.restore();
+    }
 
     // 0.5 文旅广场地标装饰物（四角灯笼柱、石狮、竹茶桌、牌坊石柱，不影响中心走位）
     const landmarks: [number, number, number, number][] = [
@@ -2460,6 +2607,7 @@ export function mountWebGame() {
       [0, 540, 0, 118],
     ];
     for (const [lx, ly, idx, sz] of landmarks) {
+      if (lx + sz > visR + 40 || lx - sz < visL - 40 || ly + sz > visB + 40 || ly - sz < visT - 40) continue;
       const im = propSprites[idx];
       if (!im || !im.complete || !im.naturalWidth) continue;
       ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -2471,6 +2619,7 @@ export function mountWebGame() {
 
     // 1. 热辣蒸汽井盖
     for (const v of game.vents) {
+      if (v.x < visL - 110 || v.x > visR + 110 || v.y < visT - 110 || v.y > visB + 110) continue;
       const pulse = 1 + Math.sin(now * 0.01) * 0.08;
       ctx.save();
       ctx.translate(v.x, v.y);
@@ -2533,17 +2682,12 @@ export function mountWebGame() {
 
     // 1.5 地面残留（臭豆腐毒雾 / 糖画金丝减速带）
     for (const hz of game.hazards) {
+      if (hz.x < visL - 140 || hz.x > visR + 140 || hz.y < visT - 140 || hz.y > visB + 140) continue;
       ctx.save();
       ctx.translate(hz.x, hz.y);
       ctx.globalAlpha = Math.min(0.85, hz.life * 0.5);
       if (hz.kind === 'tofu') {
-        const g = ctx.createRadialGradient(0, 0, 10, 0, 0, hz.r);
-        g.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
-        g.addColorStop(1, 'rgba(192, 132, 252, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, 0, hz.r, 0, TAU);
-        ctx.fill();
+        ctx.drawImage(tofuGlowTex, -hz.r, -hz.r, hz.r * 2, hz.r * 2);
       } else {
         ctx.fillStyle = 'rgba(255, 214, 90, 0.25)';
         ctx.strokeStyle = 'rgba(255, 214, 90, 0.55)';
@@ -2556,28 +2700,20 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 1.8 Boss 二阶段追踪强光聚光灯
+    // 1.8 Boss 二阶段追踪强光聚光灯（预渲染聚光贴图 + 单次描边）
     for (const sp of game.spotlights) {
-      ctx.save();
-      ctx.translate(sp.x, sp.y);
-      const g = ctx.createRadialGradient(0, 0, 8, 0, 0, sp.r);
-      g.addColorStop(0, 'rgba(255, 250, 210, 0.55)');
-      g.addColorStop(0.75, 'rgba(255, 92, 92, 0.32)');
-      g.addColorStop(1, 'rgba(255, 64, 64, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, 0, sp.r, 0, TAU);
-      ctx.fill();
+      if (sp.x < visL - 100 || sp.x > visR + 100 || sp.y < visT - 100 || sp.y > visB + 100) continue;
+      ctx.drawImage(spotlightTex, sp.x - sp.r, sp.y - sp.r, sp.r * 2, sp.r * 2);
       ctx.strokeStyle = '#ff6b6b';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, sp.r, 0, TAU);
+      ctx.arc(sp.x, sp.y, sp.r, 0, TAU);
       ctx.stroke();
-      ctx.restore();
     }
 
     // 2. 牛油火锅（抛物线飞锅 + 落点预警 + 多层沸腾红油池）与臭豆腐香气波（kind === 6）与颠勺气浪（kind === 8）
     for (const q of game.shots.items) {
+      if (q.x < visL - 200 || q.x > visR + 200 || q.y < visT - 200 || q.y > visB + 200) continue;
       if (q.kind === 2) {
         const isEvo = game.weapons[2] === 6;
         const flyDur = 0.36;
@@ -2616,14 +2752,7 @@ export function mountWebGame() {
         ctx.save();
         ctx.globalAlpha = fade;
         ctx.translate(q.x, q.y);
-        const grad = ctx.createRadialGradient(0, 0, q.r * 0.12, 0, 0, q.r);
-        grad.addColorStop(0, isEvo ? 'rgba(255, 152, 38, 0.62)' : 'rgba(245, 76, 28, 0.52)');
-        grad.addColorStop(0.62, 'rgba(186, 28, 18, 0.42)');
-        grad.addColorStop(1, 'rgba(120, 14, 12, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(0, 0, q.r, 0, TAU);
-        ctx.fill();
+        ctx.drawImage(isEvo ? hotpotPoolEvoTex : hotpotPoolTex, -q.r, -q.r, q.r * 2, q.r * 2);
 
         // 旋转翻滚热浪边缘
         ctx.save();
@@ -2663,14 +2792,7 @@ export function mountWebGame() {
         ctx.save();
         ctx.translate(q.x, q.y);
         ctx.globalAlpha = Math.max(0, 1 - progress * 0.88);
-        const g = ctx.createRadialGradient(0, 0, curR * 0.55, 0, 0, curR);
-        g.addColorStop(0, 'rgba(0,0,0,0)');
-        g.addColorStop(0.75, isEvo ? 'rgba(217, 70, 239, 0.32)' : 'rgba(74, 222, 128, 0.28)');
-        g.addColorStop(1, isEvo ? 'rgba(255, 214, 90, 0.55)' : 'rgba(134, 239, 172, 0.5)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, 0, curR, 0, TAU);
-        ctx.fill();
+        ctx.drawImage(isEvo ? aromaWaveEvoTex : aromaWaveTex, -curR, -curR, curR * 2, curR * 2);
         ctx.rotate(q.age * 4);
         ctx.strokeStyle = isEvo ? '#ffd65a' : '#86efac';
         ctx.lineWidth = isEvo ? 5 : 3.5;
@@ -2695,8 +2817,10 @@ export function mountWebGame() {
       }
     }
 
-    // 3. 掉落物（经验球、金币、热搜宝箱；回吸时附带流星流光尾迹，拉满收割解压感）
+    // 3. 掉落物（经验球/金币使用预渲染贴图 + 纯色双层拖尾；全程零渐变对象、零 save/restore，支持视口剔除）
+    ctx.lineCap = 'round';
     for (const q of game.loot.items) {
+      if (q.x < visL - 70 || q.x > visR + 70 || q.y < visT - 70 || q.y > visB + 70) continue;
       const pulling = q.wait === 1 && q.pullDelay <= 0 && (q.kind === 0 || q.kind === 1);
       if (pulling) {
         const dx = q.x - game.player.x;
@@ -2705,44 +2829,37 @@ export function mountWebGame() {
         const tail = Math.min(34, 14 + len * 0.08);
         const tx = q.x + (dx / len) * tail;
         const ty = q.y + (dy / len) * tail;
-        ctx.save();
-        const grad = ctx.createLinearGradient(q.x, q.y, tx, ty);
-        if (q.kind === 0) {
-          grad.addColorStop(0, 'rgba(125, 211, 252, 0.85)');
-          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        } else {
-          grad.addColorStop(0, 'rgba(255, 224, 102, 0.92)');
-          grad.addColorStop(1, 'rgba(255, 180, 48, 0)');
-        }
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = q.kind === 0 ? 6 : 7;
-        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(q.x, q.y);
         ctx.lineTo(tx, ty);
-        ctx.stroke();
-        ctx.restore();
+        if (q.kind === 0) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)';
+          ctx.lineWidth = 8;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.88)';
+          ctx.lineWidth = 3.2;
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = 'rgba(255, 180, 48, 0.28)';
+          ctx.lineWidth = 9;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 224, 102, 0.9)';
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        }
       }
       const bob = pulling ? 0 : Math.sin(now * 0.008 + q.id) * 3;
+      if (q.kind === 0) {
+        ctx.drawImage(xpOrbTex, q.x - 20, q.y + bob - 20, 40, 40);
+        continue;
+      }
+      if (q.kind === 1) {
+        ctx.drawImage(coinOrbTex, q.x - 20, q.y + bob - 20, 40, 40);
+        continue;
+      }
       ctx.save();
       ctx.translate(q.x, q.y + bob);
-      if (q.kind === 0) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.strokeStyle = '#e0f2fe';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 8, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-      } else if (q.kind === 1) {
-        ctx.fillStyle = '#ffd45a';
-        ctx.strokeStyle = '#9a5b00';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-      } else if (q.kind === 2) {
+      if (q.kind === 2) {
         ctx.fillStyle = '#ff9f1c';
         ctx.strokeStyle = '#fff3b0';
         ctx.lineWidth = 3;
@@ -2774,9 +2891,11 @@ export function mountWebGame() {
       }
       ctx.restore();
     }
+    ctx.lineCap = 'butt';
 
-    // 4. 食客渲染（含预警线、拍客闪光扇区、Q弹动画、血条、吃饱开心离场）
+    // 4. 食客渲染（含预警线、拍客闪光扇区、Q弹动画、血条、吃饱开心离场；屏外食客直接剔除）
     for (const e of game.guests.items) {
+      if (e.x < visL - 140 || e.x > visR + 140 || e.y < visT - 170 || e.y > visB + 120) continue;
       // 4.0 已喂饱食客：不倒地、不凭空消失，而是暖光爱心环绕、蹦蹦跳跳走向场外并淡出
       if (e.leave > 0) {
         const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
@@ -2786,15 +2905,11 @@ export function mountWebGame() {
         ctx.save();
         ctx.translate(e.x, e.y);
         ctx.globalAlpha = alpha;
-        // 暖金满足光晕
+        // 暖金满足光晕（复用预渲染暖光贴图，避免每位离场食客每帧创建径向渐变）
         if (e.kind >= 5 || e.id % 3 === 0) {
-          const glow = ctx.createRadialGradient(0, -hop, e.r * 0.3, 0, -hop, e.r * 2.05);
-          glow.addColorStop(0, e.kind === 7 ? 'rgba(255, 224, 102, 0.46)' : 'rgba(255, 214, 102, 0.3)');
-          glow.addColorStop(1, 'rgba(255, 214, 102, 0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(0, -hop, e.r * 2.05, 0, TAU);
-          ctx.fill();
+          ctx.globalAlpha = alpha * (e.kind === 7 ? 1 : 0.85);
+          ctx.drawImage(warmGlowTex, -e.r * 2.05, -hop - e.r * 2.05, e.r * 4.1, e.r * 4.1);
+          ctx.globalAlpha = alpha;
         }
         // 地面影子
         ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
@@ -3029,8 +3144,9 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 5.5 远程敌方弹幕（拍客金白闪光弹 & Boss/精英红色差评弹）
+    // 5.5 远程敌方弹幕（拍客金白闪光弹 & Boss/精英红色差评弹；屏外剔除）
     for (const b of game.enemyBullets) {
+      if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;
       ctx.save();
       ctx.translate(b.x, b.y);
       const isFlash = b.kind === 'flash';
@@ -3145,20 +3261,31 @@ export function mountWebGame() {
       ctx.restore();
     });
 
-    // 8. 飞行投射物、高压茶柱与召唤糖画（手绘贴图 + 火焰/流光拖尾）
+    // 8. 飞行投射物、高压茶柱与召唤糖画（手绘贴图 + 火焰/流光拖尾；视口外剔除 + 本地渐变缓存）
     for (const q of game.shots.items) {
       if (q.kind === 2 || q.kind === 6 || q.kind === 8) continue;
+      if (q.x < visL - 130 || q.x > visR + 130 || q.y < visT - 130 || q.y > visB + 130) continue;
       ctx.save();
       ctx.translate(q.x, q.y);
       ctx.rotate(q.angle);
       if (q.kind === 0) {
         // 炭火烤串签：火焰流光尾焰 + 焦香肉串
         const isEvo = game.weapons[0] === 6;
-        const tail = ctx.createLinearGradient(-34, 0, 14, 0);
-        tail.addColorStop(0, 'rgba(255, 120, 32, 0)');
-        tail.addColorStop(0.6, isEvo ? 'rgba(255, 214, 90, 0.65)' : 'rgba(255, 112, 42, 0.55)');
-        tail.addColorStop(1, 'rgba(255, 244, 200, 0.9)');
-        ctx.fillStyle = tail;
+        if (!shotGrad.noodle) {
+          const g = ctx.createLinearGradient(-34, 0, 14, 0);
+          g.addColorStop(0, 'rgba(255, 120, 32, 0)');
+          g.addColorStop(0.6, 'rgba(255, 112, 42, 0.55)');
+          g.addColorStop(1, 'rgba(255, 244, 200, 0.9)');
+          shotGrad.noodle = g;
+        }
+        if (!shotGrad.noodleEvo) {
+          const g = ctx.createLinearGradient(-34, 0, 14, 0);
+          g.addColorStop(0, 'rgba(255, 120, 32, 0)');
+          g.addColorStop(0.6, 'rgba(255, 214, 90, 0.65)');
+          g.addColorStop(1, 'rgba(255, 244, 200, 0.9)');
+          shotGrad.noodleEvo = g;
+        }
+        ctx.fillStyle = isEvo ? shotGrad.noodleEvo : shotGrad.noodle;
         ctx.beginPath();
         ctx.moveTo(-34, 0);
         ctx.lineTo(12, -7);
@@ -3183,10 +3310,13 @@ export function mountWebGame() {
         }
       } else if (q.kind === 3) {
         // 手打牛肉丸：手绘贴图 + 弹性金光拖尾
-        const tail = ctx.createLinearGradient(-32, 0, 0, 0);
-        tail.addColorStop(0, 'rgba(255, 204, 86, 0)');
-        tail.addColorStop(1, 'rgba(255, 204, 86, 0.55)');
-        ctx.fillStyle = tail;
+        if (!shotGrad.satay) {
+          const g = ctx.createLinearGradient(-32, 0, 0, 0);
+          g.addColorStop(0, 'rgba(255, 204, 86, 0)');
+          g.addColorStop(1, 'rgba(255, 204, 86, 0.55)');
+          shotGrad.satay = g;
+        }
+        ctx.fillStyle = shotGrad.satay;
         ctx.beginPath();
         ctx.moveTo(-32, 0);
         ctx.lineTo(0, -10);
@@ -3223,13 +3353,25 @@ export function mountWebGame() {
         // 长嘴壶工夫茶高压茶瀑：三层流光水柱 + 末端水花
         const isEvo = game.weapons[5] === 6;
         const w = isEvo ? 26 : 16;
-        const g = ctx.createLinearGradient(0, -w, 0, w);
-        g.addColorStop(0, 'rgba(255, 196, 62, 0)');
-        g.addColorStop(0.3, isEvo ? 'rgba(255, 196, 62, 0.78)' : 'rgba(245, 158, 11, 0.68)');
-        g.addColorStop(0.5, 'rgba(255, 253, 232, 0.96)');
-        g.addColorStop(0.7, isEvo ? 'rgba(255, 196, 62, 0.78)' : 'rgba(245, 158, 11, 0.68)');
-        g.addColorStop(1, 'rgba(255, 196, 62, 0)');
-        ctx.fillStyle = g;
+        if (!shotGrad.tea) {
+          const g = ctx.createLinearGradient(0, -16, 0, 16);
+          g.addColorStop(0, 'rgba(255, 196, 62, 0)');
+          g.addColorStop(0.3, 'rgba(245, 158, 11, 0.68)');
+          g.addColorStop(0.5, 'rgba(255, 253, 232, 0.96)');
+          g.addColorStop(0.7, 'rgba(245, 158, 11, 0.68)');
+          g.addColorStop(1, 'rgba(255, 196, 62, 0)');
+          shotGrad.tea = g;
+        }
+        if (!shotGrad.teaEvo) {
+          const g = ctx.createLinearGradient(0, -26, 0, 26);
+          g.addColorStop(0, 'rgba(255, 196, 62, 0)');
+          g.addColorStop(0.3, 'rgba(255, 196, 62, 0.78)');
+          g.addColorStop(0.5, 'rgba(255, 253, 232, 0.96)');
+          g.addColorStop(0.7, 'rgba(255, 196, 62, 0.78)');
+          g.addColorStop(1, 'rgba(255, 196, 62, 0)');
+          shotGrad.teaEvo = g;
+        }
+        ctx.fillStyle = isEvo ? shotGrad.teaEvo : shotGrad.tea;
         drawRoundedRect(0, -w, q.r, w * 2, w);
         ctx.fill();
         ctx.fillStyle = 'rgba(255, 250, 224, 0.85)';
@@ -3258,12 +3400,13 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 8.5 打击火花、满足爱心与锅气烟雾粒子
-    fx.draw(ctx);
+    // 8.5 打击火花、满足爱心与锅气烟雾粒子（带视口剔除，零 save/restore 绘制）
+    fx.draw(ctx, visL - 140, visT - 140, visR + 140, visB + 140);
 
-    // 9. 弹跳伤害数字与满足飘字
+    // 9. 弹跳伤害数字与满足飘字（视口外剔除）
     ctx.textAlign = 'center';
     for (const t of game.texts.items) {
+      if (t.x < visL - 100 || t.x > visR + 100 || t.y < visT - 90 || t.y > visB + 90) continue;
       const ratio = Math.max(0, Math.min(1, t.life / 0.75));
       const pop = ratio > 0.75 ? 1 + (1 - ratio) * 2.2 : 1;
       ctx.save();
@@ -3284,24 +3427,30 @@ export function mountWebGame() {
 
     ctx.restore();
 
-    // 10. 夜市头顶灯笼串、边缘柔暗角聚焦与 Fever/进化光幕
+    // 10. 夜市头顶灯笼串、边缘柔暗角聚焦与 Fever/进化光幕（渐变对象按视口尺寸缓存复用）
     drawLanterns(now);
-    const vig = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.62, cx, cy, Math.max(cx, cy) * 1.15);
-    vig.addColorStop(0, 'rgba(10, 6, 16, 0)');
-    vig.addColorStop(1, 'rgba(10, 6, 16, 0.34)');
-    ctx.fillStyle = vig;
+    if (!vigGrad) {
+      vigGrad = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.62, cx, cy, Math.max(cx, cy) * 1.15);
+      vigGrad.addColorStop(0, 'rgba(10, 6, 16, 0)');
+      vigGrad.addColorStop(1, 'rgba(10, 6, 16, 0.34)');
+    }
+    ctx.fillStyle = vigGrad;
     ctx.fillRect(0, 0, VIEW_W, viewH);
     if (game.evoFlash > 0) {
       ctx.fillStyle = `rgba(255, 224, 110, ${(game.evoFlash * 0.7).toFixed(2)})`;
       ctx.fillRect(0, 0, VIEW_W, viewH);
     }
     if (game.fever > 0) {
-      const pulse = 0.28 + Math.sin(now * 0.012) * 0.08;
-      const edge = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.55, cx, cy, Math.max(cx, cy) * 1.1);
-      edge.addColorStop(0, 'rgba(255, 136, 40, 0)');
-      edge.addColorStop(1, `rgba(255, 118, 36, ${pulse.toFixed(2)})`);
-      ctx.fillStyle = edge;
+      const pulse = Math.max(0, Math.min(1, 0.28 + Math.sin(now * 0.012) * 0.08));
+      if (!feverGrad) {
+        feverGrad = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.55, cx, cy, Math.max(cx, cy) * 1.1);
+        feverGrad.addColorStop(0, 'rgba(255, 136, 40, 0)');
+        feverGrad.addColorStop(1, 'rgba(255, 118, 36, 1)');
+      }
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = feverGrad;
       ctx.fillRect(0, 0, VIEW_W, viewH);
+      ctx.globalAlpha = 1;
     }
 
     // 11. 浮动虚拟摇杆
@@ -3335,20 +3484,25 @@ export function mountWebGame() {
       const lx = VIEW_W * t;
       const ly = 26 + 4 * t * (1 - t) * 36;
       const sway = Math.sin(now * 0.0025 + i * 1.1) * 4;
-      const g = ctx.createRadialGradient(lx + sway, ly + 16, 2, lx + sway, ly + 16, 36);
-      g.addColorStop(0, 'rgba(255, 140, 66, 0.32)');
-      g.addColorStop(1, 'rgba(255, 140, 66, 0)');
-      ctx.fillStyle = g;
+      ctx.save();
+      ctx.translate(lx + sway, ly + 16);
+      if (!lanternGlowGrad) {
+        lanternGlowGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 36);
+        lanternGlowGrad.addColorStop(0, 'rgba(255, 140, 66, 0.32)');
+        lanternGlowGrad.addColorStop(1, 'rgba(255, 140, 66, 0)');
+      }
+      ctx.fillStyle = lanternGlowGrad;
       ctx.beginPath();
-      ctx.arc(lx + sway, ly + 16, 36, 0, TAU);
+      ctx.arc(0, 0, 36, 0, TAU);
       ctx.fill();
       ctx.fillStyle = '#e63946';
       ctx.strokeStyle = '#ffd65a';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(lx + sway, ly + 14, 11, 14, 0, 0, TAU);
+      ctx.ellipse(0, -2, 11, 14, 0, 0, TAU);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -3357,8 +3511,9 @@ export function mountWebGame() {
   let hudAccum = 0;
 
   function loop(now: number) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const rawDt = (now - last) / 1000;
     last = now;
+    const dt = Math.min(0.05, rawDt);
 
     const playing = !!(game && !paused && !game.result && !game.choices.length);
     if (playing && game) {
@@ -3395,7 +3550,8 @@ export function mountWebGame() {
           { x: game.player.x + ox * 0.8, y: game.player.y + oy * 0.6 },
           cheers[victoryPopIdx++ % cheers.length],
           victoryPopIdx % 2 === 0 ? '#ffe066' : '#ff8ab4',
-          -3
+          -3,
+          true
         );
       }
       for (const t of game.texts.items) {
@@ -3409,12 +3565,63 @@ export function mountWebGame() {
         victoryOverlay.classList.add('hidden');
         updateHud();
       }
-    } else {
+    } else if (playing) {
+      // 暂停 / 三选一 / 结算时不推进粒子，省掉被遮罩盖住时的无效更新
       fx.update(dt);
+    }
+    // 自适应清晰度：战斗中出现持续慢帧时将渲染分辨率降到 65%，恢复流畅后再缓慢升回，防止个别高密度局掉到 PPT
+    if (playing) {
+      const frameMs = Math.min(rawDt * 1000, 120);
+      perfEma = perfEma * 0.9 + frameMs * 0.1;
+      qualityCooldown = Math.max(0, qualityCooldown - dt);
+      if (perfEma > 23) {
+        slowAccum += dt;
+        fastAccum = 0;
+      } else if (perfEma < 16) {
+        fastAccum += dt;
+        slowAccum = 0;
+      } else {
+        slowAccum = 0;
+        fastAccum = 0;
+      }
+      if (qualityCooldown <= 0) {
+        if (slowAccum >= 1.2 && renderQuality > 0.65) {
+          renderQuality = Math.max(0.65, Math.round((renderQuality - 0.15) * 100) / 100);
+          slowAccum = 0;
+          fastAccum = 0;
+          qualityCooldown = 3;
+          perfEma = 16.7;
+          resize();
+        } else if (fastAccum >= 6 && renderQuality < 1) {
+          renderQuality = Math.min(1, Math.round((renderQuality + 0.1) * 100) / 100);
+          slowAccum = 0;
+          fastAccum = 0;
+          qualityCooldown = 5;
+          resize();
+        }
+      }
+    } else {
+      perfEma = 16.7;
+      slowAccum = 0;
+      fastAccum = 0;
     }
     bgm.tick(dt, sound.ctx, playing, sound.muted, !!(game && game.fever > 0));
 
-    drawScene(now);
+    // 仅战斗与关底烟花演出逐帧重绘；暂停、三选一、弹窗、结算与首页时把画布刷新降到 10fps / 跳过
+    const menuCover = !menuOverlay.classList.contains('hidden');
+    const activeScene = playing || victoryPhase === 'playing';
+    if (!menuCover) {
+      if (activeScene) {
+        idleSceneAccum = 0;
+        drawScene(now);
+      } else {
+        idleSceneAccum += dt;
+        if (idleSceneAccum >= 0.1) {
+          idleSceneAccum = 0;
+          drawScene(now);
+        }
+      }
+    }
     hudAccum += dt;
     if (game && hudAccum >= 0.06) {
       hudAccum = 0;

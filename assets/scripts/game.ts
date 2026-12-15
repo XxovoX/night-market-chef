@@ -862,7 +862,9 @@ export class Game {
     this.tauntBanner = s
     this.tauntTime = 4.2
   }
-  popup(p: Point, s: string, color = '#ffdd68', kind = -1) {
+  popup(p: Point, s: string, color = '#ffdd68', kind = -1, force = false) {
+    // 后期高密度战斗飘字硬上限：避免上百条文字同屏造成 Canvas 文本描边瓶颈
+    if (!force && this.texts.items.length >= 40) return
     const t = this.texts.add(kind, p.x, p.y, 0.78)
     t.label = s
     t.color = color
@@ -1194,6 +1196,7 @@ export class Game {
   finish(reason: string) {
     if (this.result) return
     this.result = reason
+    this.texts.items.length = 0
     this.save.coins += this.coins
     this.save.totalFed += this.fed
     this.save.totalBursts += this.bursts
@@ -1561,7 +1564,7 @@ export class Game {
     }
 
     this.onEffect(crit ? 'crit' : 'hit', e.x, e.y, i)
-    if (this.texts.items.length < 48) {
+    if (this.texts.items.length < 32) {
       this.popup(
         { x: e.x + (rand(20) - 10), y: e.y - e.r * 0.5 },
         crit ? `${Math.round(dmg)}!` : `${Math.round(dmg)}`,
@@ -1569,7 +1572,7 @@ export class Game {
         crit ? -3 : -2
       )
     }
-    if (match) this.popup(e, '对味！')
+    if (match && this.texts.items.length < 22) this.popup(e, '对味！')
 
     // 重辣川渝 2 件套：叠满 5 层冒汗触发 15% 最大生命麻辣爆香（Boss 封顶 200）
     if (!isSecondary && spicy && this.synergyLevel('spicy') >= 2 && e.hp > 0 && e.kind !== 8) {

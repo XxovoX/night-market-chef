@@ -258,54 +258,58 @@ export class FxPool {
     this.list.length = n;
   }
 
-  draw(ctx: CanvasRenderingContext2D) {
+  /** 零 save/restore 粒子绘制：后期满池 240 颗时每帧省去近五百次画布状态栈操作，并支持视口外的粒子剔除 */
+  draw(ctx: CanvasRenderingContext2D, left = -Infinity, top = -Infinity, right = Infinity, bottom = Infinity) {
     for (const p of this.list) {
+      if (p.x < left || p.x > right || p.y < top || p.y > bottom) continue;
       const t = Math.max(0, p.life / p.max);
-      ctx.save();
       ctx.globalAlpha = t;
-      ctx.translate(p.x, p.y);
       if (p.shape === 'ring') {
         const curR = p.size * (1.15 - t * 0.8);
         ctx.strokeStyle = p.color;
         ctx.lineWidth = Math.max(2, 7 * t);
         ctx.beginPath();
-        ctx.arc(0, 0, curR, 0, TAU);
+        ctx.arc(p.x, p.y, curR, 0, TAU);
         ctx.stroke();
       } else if (p.shape === 'smoke') {
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(0, 0, p.size * (1.55 - t * 0.55), 0, TAU);
+        ctx.arc(p.x, p.y, p.size * (1.55 - t * 0.55), 0, TAU);
         ctx.fill();
       } else if (p.shape === 'heart') {
         const s = p.size * (0.85 + (1 - t) * 0.35);
+        const x = p.x;
+        const y = p.y;
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.moveTo(0, s * 0.55);
-        ctx.bezierCurveTo(-s, -s * 0.15, -s * 0.65, -s, 0, -s * 0.35);
-        ctx.bezierCurveTo(s * 0.65, -s, s, -s * 0.15, 0, s * 0.55);
+        ctx.moveTo(x, y + s * 0.55);
+        ctx.bezierCurveTo(x - s, y - s * 0.15, x - s * 0.65, y - s, x, y - s * 0.35);
+        ctx.bezierCurveTo(x + s * 0.65, y - s, x + s, y - s * 0.15, x, y + s * 0.55);
         ctx.fill();
       } else if (p.shape === 'spark') {
         const s = p.size * t;
+        const x = p.x;
+        const y = p.y;
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.moveTo(0, -s);
-        ctx.lineTo(s * 0.4, -s * 0.4);
-        ctx.lineTo(s, 0);
-        ctx.lineTo(s * 0.4, s * 0.4);
-        ctx.lineTo(0, s);
-        ctx.lineTo(-s * 0.4, s * 0.4);
-        ctx.lineTo(-s, 0);
-        ctx.lineTo(-s * 0.4, -s * 0.4);
+        ctx.moveTo(x, y - s);
+        ctx.lineTo(x + s * 0.4, y - s * 0.4);
+        ctx.lineTo(x + s, y);
+        ctx.lineTo(x + s * 0.4, y + s * 0.4);
+        ctx.lineTo(x, y + s);
+        ctx.lineTo(x - s * 0.4, y + s * 0.4);
+        ctx.lineTo(x - s, y);
+        ctx.lineTo(x - s * 0.4, y - s * 0.4);
         ctx.closePath();
         ctx.fill();
       } else {
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(0, 0, p.size * t, 0, TAU);
+        ctx.arc(p.x, p.y, p.size * t, 0, TAU);
         ctx.fill();
       }
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -328,6 +332,7 @@ export class SoundEngine {
   private lastCoinMs = 0;
   private fedStreak = 0;
   private lastFedMs = 0;
+  private lastHitAnyMs = 0;
   private rerollStreak = 0;
   private lastRerollMs = 0;
   private readonly xpScale = [
@@ -559,6 +564,11 @@ export class SoundEngine {
               ? 45
               : 60;
     if (nowMs - (this.lastPlayed.get(key) || 0) < throttle) return;
+    // 全武器命中音全局节流：后期 8 把武器同时高频命中时避免每秒上百个 WebAudio 节点拖累手机主线程
+    if (key.startsWith('hit_')) {
+      if (nowMs - this.lastHitAnyMs < 34) return;
+      this.lastHitAnyMs = nowMs;
+    }
     this.lastPlayed.set(key, nowMs);
 
     if (!this.ctx) this.unlock();

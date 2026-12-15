@@ -544,4 +544,25 @@ assert.ok(webSrc.includes('id="menu-city"') && webSrc.includes('id="book-city-ca
 assert.ok(webSrc.includes('南宋御街') && webSrc.includes('CURRENT_CITY.victoryTitle'), '战斗场景与胜利横幅必须体现首站杭州城市身份');
 assert.ok(!/^export const CITY_CHAPTERS[\s\S]*id: 'hangzhou'/.test(webSrc), '城市章节数据源应维护在 game.ts 而非 web.ts');
 
+// 17. 后期性能与渲染管线守卫：设备像素点对点画布、动态清晰度、预渲染光晕贴图、视口剔除、遮罩降帧与飘字硬上限
+assert.ok(
+  webSrc.includes('let renderQuality = 1') && webSrc.includes('const deviceDpr = Math.min(window.devicePixelRatio || 1, 2) * renderQuality'),
+  '画布必须按设备物理像素点对点渲染并支持动态清晰度降档'
+);
+assert.ok(!webSrc.includes('canvas.width = Math.round(VIEW_W * dpr)'), '不得回退到固定 750×dpr 超采样画布造成 3~4 倍像素填充');
+assert.ok(
+  webSrc.includes('makeRadialTex') && webSrc.includes('warmGlowTex') && webSrc.includes('hotpotPoolTex') && webSrc.includes('xpOrbTex') && webSrc.includes('coinOrbTex'),
+  '光晕/油池/香气波/经验金币球必须走预渲染贴图，禁止每帧重建径向渐变'
+);
+assert.ok(webSrc.includes('visL') && webSrc.includes('idleSceneAccum') && !webSrc.includes('ctx.clearRect(0, 0, VIEW_W, viewH)'), 'drawScene 必须保留视口剔除、遮罩降帧并去掉冗余全屏 clearRect');
+assert.ok(webSrc.includes('id="hud-fed"') && webSrc.includes('id="hud-coins"') && webSrc.includes('setText(') && webSrc.includes('id="danmaku-item"'), 'HUD 高频数值必须走文本节点增量更新，弹幕不得每帧重建 innerHTML');
+const fxDrawSrc = polishSrc.slice(polishSrc.indexOf('draw(ctx: CanvasRenderingContext2D, left'), polishSrc.indexOf('class SoundEngine'));
+assert.ok(fxDrawSrc.length > 100 && !fxDrawSrc.includes('ctx.save()') && !fxDrawSrc.includes('ctx.translate('), 'FxPool.draw 必须保持零 save/restore/translate 的轻量绘制');
+assert.ok(polishSrc.includes('lastHitAnyMs') && polishSrc.includes('lastHitAnyMs < 34'), '全武器命中音必须保留全局节流，避免后期音频节点风暴');
+const gPop = new Game(restore(null));
+for (let i = 0; i < 100; i++) gPop.popup(gPop.player, `x${i}`, '#fff', -2);
+assert.ok(gPop.texts.items.length <= 40, '普通飘字必须有硬上限，避免后期出现数百条同屏文字拖垮 Canvas 文本描边');
+gPop.popup(gPop.player, '关键播报', '#fff', -3, true);
+assert.ok(gPop.texts.items.length <= 41, '关键播报允许在满上限时强制插入');
+
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯）通过！`);
