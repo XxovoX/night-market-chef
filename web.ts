@@ -232,21 +232,20 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .hex-head{display:flex;align-items:center;gap:8px}
 .hex-title{margin:0;font-size:21px;font-weight:900;letter-spacing:.08em;color:#fff4d8;text-shadow:0 2px 12px rgba(255,186,73,.45)}
 .choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.choice-card{position:relative;overflow:hidden;min-height:212px;padding:13px 8px 14px;border-radius:16px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .14s,box-shadow .18s;animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both}
+.choice-card{position:relative;overflow:hidden;min-height:212px;padding:18px 11px 16px;border:none;border-radius:14px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .14s,filter .18s;animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both;background-color:transparent;background-position:center;background-size:100% 100%;background-repeat:no-repeat}
 .choice-card:nth-child(2){animation-delay:.06s}
 .choice-card:nth-child(3){animation-delay:.12s}
-.choice-card::before{content:"";position:absolute;inset:4px;border-radius:11px;border:1px solid rgba(255,255,255,.14);pointer-events:none}
-.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);pointer-events:none;opacity:0}
-.choice-card:hover{transform:translateY(-5px)}
+.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);pointer-events:none;opacity:0}
+.choice-card:hover{transform:translateY(-5px);filter:brightness(1.08)}
 .choice-card:active{transform:scale(.96)}
-.choice-card.tier-silver{background:linear-gradient(180deg,#2c3447 0%,#1a1f2e 55%,#121520 100%);border:2px solid #9eb8d9;box-shadow:0 10px 24px rgba(0,0,0,.52),inset 0 1px 0 rgba(226,238,255,.45)}
-.choice-card.tier-silver::before{border-color:rgba(191,219,254,.24)}
-.choice-card.tier-gold{background:linear-gradient(180deg,#492d19 0%,#281716 55%,#190e12 100%);border:2.5px solid #f7b948;box-shadow:0 10px 26px rgba(255,156,48,.3),inset 0 1px 0 rgba(255,238,176,.6)}
-.choice-card.tier-gold::before{border-color:rgba(255,214,112,.34)}
+.choice-card.tier-silver{background-image:url('./sprites/ui/card_silver.png')}
+.choice-card.tier-gold{background-image:url('./sprites/ui/card_gold.png')}
 .choice-card.tier-gold::after{opacity:1;animation:sheenSweep 3.8s ease-in-out infinite}
-.choice-card.tier-prism{background:linear-gradient(155deg,#5a2264 0%,#27235c 48%,#5a3014 100%);border:2.5px solid #ffd65a;box-shadow:0 0 24px rgba(255,214,90,.45),inset 0 1px 0 rgba(255,255,255,.7);animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both,prismBreath 2.4s ease-in-out infinite}
-.choice-card.tier-prism::before{border-color:rgba(255,230,150,.55)}
+.choice-card.tier-prism{background-image:url('./sprites/ui/card_prism.png');animation:hexCardIn .28s cubic-bezier(.22,1,.36,1) both,prismBreath 2.4s ease-in-out infinite}
 .choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(255,236,170,.35),rgba(232,121,249,.28),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
+.dash-btn{pointer-events:auto;position:absolute;right:16px;bottom:42px;width:64px;height:64px;border-radius:50%;border:2.5px solid #ffd65a;background:radial-gradient(circle at 35% 30%,#ff9f43,#d9480f);color:#fff9eb;font-size:13px;font-weight:900;box-shadow:0 8px 20px rgba(255,102,38,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform .1s,opacity .15s}
+.dash-btn:active{transform:scale(.92)}
+.dash-btn:disabled{opacity:.52;filter:grayscale(.75);cursor:not-allowed}
 .choice-badge{position:relative;z-index:1;font-size:10px;font-weight:900;padding:2px 9px;border-radius:999px;letter-spacing:.05em;background:rgba(255,255,255,.12);color:#e2eeff;border:1px solid rgba(255,255,255,.18)}
 .tier-gold .choice-badge{background:rgba(255,190,72,.22);color:#ffe49c;border-color:rgba(255,214,112,.45)}
 .tier-prism .choice-badge{background:linear-gradient(90deg,#ffe066,#f472b6,#7dd3fc);color:#220a18;border-color:rgba(255,255,255,.7)}
@@ -329,7 +328,8 @@ export function mountWebGame() {
             </div>
           </div>
         </div>
-        <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动屏幕虚拟摇杆 或 WASD / 方向键移动</div>
+        <button class="dash-btn" id="btn-dash" type="button">${ico(UI_ICONS.fire, 'ico')}<span>冲刺</span></button>
+        <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动摇杆 或 WASD 移动 · 空格冲刺</div>
       </div>
 
       <div id="menu-overlay" class="overlay menu-overlay">
@@ -448,6 +448,12 @@ export function mountWebGame() {
     return img;
   };
   const cartSprite = loadImg('./sprites/cart.png');
+  const streetTile = loadImg('./sprites/street_tile.jpg');
+  const drinkSprite = loadImg('./sprites/icons/ui_drink.png');
+  let streetPattern: CanvasPattern | null = null;
+  streetTile.onload = () => {
+    streetPattern = ctx.createPattern(streetTile, 'repeat');
+  };
   const guestSprites: (HTMLImageElement | null)[] = [
     loadImg('./sprites/guest_worker.png'),
     loadImg('./sprites/guest_student.png'),
@@ -457,6 +463,7 @@ export function mountWebGame() {
     loadImg('./sprites/guest_elite.png'),
     null, // 流浪橘猫保留可爱手绘风绘制
     loadImg('./sprites/guest_boss.png'),
+    loadImg('./sprites/prop_barrel.png'),
   ];
 
   const keys = new Set<string>();
@@ -720,6 +727,11 @@ export function mountWebGame() {
       updateHud();
     }
   };
+  $('btn-dash').onclick = () => {
+    if (!game || paused) return;
+    game.dash(joy.active ? joy.dx : 0, joy.active ? joy.dy : 0);
+    updateHud();
+  };
   $('btn-settle-pause').onclick = () => {
     if (!game) return;
     paused = false;
@@ -731,6 +743,12 @@ export function mountWebGame() {
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     keys.add(k);
+    if ((k === ' ' || k === 'shift') && game && !paused && !game.result && !game.choices.length) {
+      e.preventDefault();
+      const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+      const iy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+      game.dash(ix, iy);
+    }
     if (game && game.choices.length && (k === '1' || k === '2' || k === '3')) {
       const choice = game.choices[Number(k) - 1];
       if (choice !== undefined) {
@@ -830,6 +848,15 @@ export function mountWebGame() {
     }
     slots.innerHTML = slotsHtml;
 
+    const dashBtn = $('btn-dash') as HTMLButtonElement;
+    if (game.dashCd > 0) {
+      dashBtn.disabled = true;
+      dashBtn.innerHTML = `<span>${Math.ceil(game.dashCd)}s</span>`;
+    } else {
+      dashBtn.disabled = false;
+      dashBtn.innerHTML = `${ico(UI_ICONS.fire, 'ico')}<span>冲刺</span>`;
+    }
+
     const comboEl = $('hud-combo');
     if (game.combo >= 3) {
       comboEl.textContent = `${game.combo} 连喂！`;
@@ -924,27 +951,20 @@ export function mountWebGame() {
     const cx = VIEW_W / 2;
     const cy = viewH / 2;
 
-    // 无限平铺夜市街道地砖
-    ctx.fillStyle = '#231b2b';
-    ctx.fillRect(0, 0, VIEW_W, viewH);
-    const tile = 96;
-    const startX = -((camX % tile) + tile) % tile;
-    const startY = -((camY % tile) + tile) % tile;
-    ctx.strokeStyle = 'rgba(255, 206, 140, 0.07)';
-    ctx.lineWidth = 2;
-    for (let x = startX - tile; x < VIEW_W + tile; x += tile) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, viewH);
-      ctx.stroke();
+    // 无缝手绘夜市石板街地面贴图（替代测试网格线）
+    if (streetPattern) {
+      ctx.save();
+      const ox = -((camX % 384) + 384) % 384;
+      const oy = -((camY % 384) + 384) % 384;
+      ctx.translate(ox, oy);
+      ctx.fillStyle = streetPattern;
+      ctx.fillRect(-384, -384, VIEW_W + 768, viewH + 768);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#231b2b';
+      ctx.fillRect(0, 0, VIEW_W, viewH);
     }
-    for (let y = startY - tile; y < viewH + tile; y += tile) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(VIEW_W, y);
-      ctx.stroke();
-    }
-    // 夜市地砖点缀光斑
+    // 夜市路灯暖光斑
     for (let gx = Math.floor((camX - cx) / 288) - 1; gx <= Math.floor((camX + cx) / 288) + 1; gx++) {
       for (let gy = Math.floor((camY - cy) / 288) - 1; gy <= Math.floor((camY + cy) / 288) + 1; gy++) {
         const sx = gx * 288 - camX + cx;
@@ -1076,7 +1096,7 @@ export function mountWebGame() {
         ctx.stroke();
         ctx.fillStyle = '#fff3b0';
         ctx.fillRect(-14, -2, 28, 4);
-      } else {
+      } else if (q.kind === 3) {
         // 全屏吸金大磁铁
         ctx.strokeStyle = '#ff4d4f';
         ctx.lineWidth = 6;
@@ -1086,13 +1106,23 @@ export function mountWebGame() {
         ctx.fillStyle = '#e2e8f0';
         ctx.fillRect(-14, 0, 6, 8);
         ctx.fillRect(8, 0, 6, 8);
+      } else {
+        // 回血冰镇酸梅汤
+        if (drinkSprite.complete && drinkSprite.naturalWidth > 0) {
+          ctx.drawImage(drinkSprite, -14, -14, 28, 28);
+        } else {
+          ctx.fillStyle = '#4ade80';
+          ctx.beginPath();
+          ctx.arc(0, 0, 10, 0, TAU);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
 
     // 4. 食客渲染（含预警线、Q弹动画、血条）
     const palette = ['#64748b', '#facc15', '#ec4899', '#4ade80', '#fb923c', '#a855f7', '#fb923c', '#ef4444'];
-    const maxHps = [30, 22, 65, 45, 50, 460, 40, BOSS_MAX_HP];
+    const maxHps = [24, 18, 55, 38, 44, 460, 40, BOSS_MAX_HP, 32];
     for (const e of game.guests.items) {
       // 骑手/Boss 冲锋预警红线
       if ((e.kind === 4 || e.kind === 7) && e.wait > 0) {
@@ -1370,17 +1400,24 @@ export function mountWebGame() {
     // 8.5 打击火花、满足爱心与锅气烟雾粒子
     fx.draw(ctx);
 
-    // 9. 飘字
+    // 9. 弹跳伤害数字与满足飘字
     ctx.textAlign = 'center';
     for (const t of game.texts.items) {
+      const ratio = Math.max(0, Math.min(1, t.life / 0.75));
+      const pop = ratio > 0.75 ? 1 + (1 - ratio) * 2.2 : 1;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, t.life / 0.75));
-      ctx.font = '900 18px "PingFang SC", sans-serif';
+      ctx.globalAlpha = Math.min(1, ratio * 1.4);
+      ctx.translate(t.x, t.y);
+      const isCritNum = t.kind === -3;
+      const isDmgNum = t.kind === -2;
+      const sc = isCritNum ? pop * 1.28 : isDmgNum ? pop * 0.92 : 1;
+      ctx.scale(sc, sc);
+      ctx.font = isCritNum ? '900 22px "PingFang SC", sans-serif' : isDmgNum ? '900 16px "PingFang SC", sans-serif' : '900 18px "PingFang SC", sans-serif';
       ctx.strokeStyle = '#1b0f16';
-      ctx.lineWidth = 4;
-      ctx.strokeText(t.label, t.x, t.y);
+      ctx.lineWidth = isCritNum ? 5 : 4;
+      ctx.strokeText(t.label, 0, 0);
       ctx.fillStyle = t.color;
-      ctx.fillText(t.label, t.x, t.y);
+      ctx.fillText(t.label, 0, 0);
       ctx.restore();
     }
 

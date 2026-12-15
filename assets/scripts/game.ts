@@ -125,6 +125,7 @@ export const names = [
   '深夜大胃王',
   '流浪橘猫',
   '毒舌探店博主',
+  '爆香辣油桶',
 ]
 
 export const BOSS_MAX_HP = 6500
@@ -145,14 +146,15 @@ export const MILESTONES: IMilestone[] = [
 ]
 
 const stats = [
-  [30, 75, 6, 10, 2, 24],
-  [22, 115, 5, 12, 3, 22],
-  [65, 60, 8, 20, 5, 26],
-  [45, 85, 6, 18, 4, 24],
-  [50, 175, 12, 25, 6, 25],
-  [460, 70, 15, 100, 30, 39],
+  [24, 80, 6, 10, 2, 24],
+  [18, 120, 5, 12, 3, 22],
+  [55, 62, 8, 20, 5, 26],
+  [38, 88, 6, 18, 4, 24],
+  [44, 178, 12, 25, 6, 25],
+  [460, 72, 15, 100, 30, 39],
   [40, 90, 0, 0, 0, 21],
   [BOSS_MAX_HP, 95, 20, 0, 0, 54],
+  [32, 0, 0, 0, 0, 26],
 ]
 
 export const TAU = Math.PI * 2
@@ -351,6 +353,10 @@ export class Game {
   seeded = false
   autoMag = 12
   hitstop = 0
+  dashCd = 0
+  dashTime = 0
+  dashAngle = 0
+  nextBarrel = 14
   hexes = Array.from({ length: 12 }, () => false)
   weapons = [1, 0, 0, 0, 0, 0, 0, 0]
   passives = [0, 0, 0, 0, 0, 0, 0, 0]
@@ -570,6 +576,23 @@ export class Game {
     this.say('满街飘香！')
   }
 
+  dash(ix = 0, iy = 0) {
+    if (this.result || this.choices.length || this.dashCd > 0) return false
+    this.dashCd = 5
+    this.dashTime = 0.28
+    this.hurt = Math.max(this.hurt, 0.36)
+    if (ix !== 0 || iy !== 0) this.dashAngle = Math.atan2(iy, ix)
+    this.sound('fever')
+    this.onEffect('boom', this.player.x, this.player.y, 0)
+    // 沿冲刺起点留下一滩猛火红油灼烧周围
+    const fire = this.shots.add(2, this.player.x, this.player.y, 2.2)
+    fire.r = 78 * this.range
+    this.grid.around(this.player, 115, (e) => {
+      if (e.life > 0) this.hit(e, 0, 32)
+    })
+    return true
+  }
+
   finish(reason: string) {
     if (this.result) return
     this.result = reason
@@ -624,6 +647,13 @@ export class Game {
       this.say('500 万粉探店博主来了！')
       this.rivalSay('镜头对准了，端出你的招牌菜！')
     }
+    if (at(this.nextBarrel)) {
+      this.nextBarrel += 18
+      const ba = rand(TAU)
+      const b = this.guests.add(8, this.player.x + Math.cos(ba) * 260, this.player.y + Math.sin(ba) * 260)
+      b.hp = stats[8][0]
+      b.r = stats[8][5]
+    }
     if (Math.floor(t / 45) > Math.floor((t - dt) / 45)) {
       const a = rand(TAU)
       this.vents = [a, a + Math.PI].map((angle) => {
@@ -639,12 +669,12 @@ export class Game {
     this.spawnIn -= dt
     if (this.spawnIn <= 0) {
       const rushMul = this.rush > 0 || (t >= 180 && t < 200) ? 0.55 : 1
-      this.spawnIn += [0.85, 0.78, 0.65, 0.52, 1.4][this.wave] * rushMul
+      this.spawnIn += [0.56, 0.48, 0.42, 0.34, 1.15][this.wave] * rushMul
       const n = rand(1)
-      const k = t < 60 ? (n < 0.8 ? 0 : 1) : n < 0.32 ? 0 : n < 0.54 ? 1 : n < 0.69 ? 2 : n < 0.84 || t < 150 ? 3 : 4
+      const k = t < 60 ? (n < 0.72 ? 0 : 1) : n < 0.32 ? 0 : n < 0.54 ? 1 : n < 0.69 ? 2 : n < 0.84 || t < 150 ? 3 : 4
       const a = rand(TAU)
-      const count = k === 1 && t >= 60 ? 3 : 1
-      for (let j = 0; j < count && this.guests.items.length < cap; j++) this.spawn(k, a, j * 53)
+      const count = k === 1 ? 3 : k === 0 ? 2 : 1
+      for (let j = 0; j < count && this.guests.items.length < cap; j++) this.spawn(k, a, (j - (count - 1) / 2) * 48)
     }
   }
 
@@ -678,6 +708,15 @@ export class Game {
       if (this.hexes[4] && e.kind !== 7) move(e, aim(this.player, e), 24)
     }
     this.onEffect(crit ? 'crit' : 'hit', e.x, e.y, i)
+    // 弹跳伤害数字（暴击金字放大，普通白字利落）
+    if (this.texts.items.length < 48) {
+      this.popup(
+        { x: e.x + (rand(20) - 10), y: e.y - e.r * 0.5 },
+        crit ? `${Math.round(dmg)}!` : `${Math.round(dmg)}`,
+        crit ? '#ffe066' : '#ffffff',
+        crit ? -3 : -2
+      )
+    }
     if (match) this.popup(e, '对味！')
     if (e.hp > 0) {
       if ((e.kind === 3 || this.hexes[10]) && spicy && rand(1) < 0.35) {
@@ -688,6 +727,21 @@ export class Game {
       return
     }
     e.life = 0
+    if (e.kind === 8) {
+      // 爆香辣油桶爆炸清屏 + 必掉补给（磁铁 / 回血酸梅汤 / 金币大奖）
+      this.sound('boom')
+      this.hitstop = Math.max(this.hitstop, 0.045)
+      this.onEffect('boom', e.x, e.y, 2)
+      this.popup(e, '辣油爆燃！', '#ff8a3d')
+      this.grid.around(e, 195, (b) => {
+        if (b !== e && b.life > 0) this.hit(b, 2, 120)
+      })
+      const roll = rand(1)
+      if (roll < 0.4) this.loot.add(3, e.x, e.y)
+      else if (roll < 0.72) this.loot.add(4, e.x, e.y).power = 28
+      else this.loot.add(1, e.x, e.y).power = 18
+      return
+    }
     this.sound('fed')
     this.onEffect('fed', e.x, e.y, i)
     if (e.kind === 6) {
@@ -1014,20 +1068,27 @@ export class Game {
     }
     if (!this.seeded && this.time === 0) {
       this.seeded = true
-      for (let j = 0; j < 8; j++) {
-        const a = (TAU * j) / 8 + rand(0.25)
-        const e = this.guests.add(j % 4 === 0 ? 1 : 0, this.player.x + Math.cos(a) * 235, this.player.y + Math.sin(a) * 235)
-        e.hp = 16
+      for (let j = 0; j < 12; j++) {
+        const a = (TAU * j) / 12 + rand(0.2)
+        const r = 210 + (j % 2) * 55
+        const e = this.guests.add(j % 3 === 0 ? 1 : 0, this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r)
+        e.hp = 15
         e.r = stats[e.kind][5]
         e.angle = aim(e, this.player)
-        if (j % 3 === 0) e.taunt = TAUNTS[j % TAUNTS.length]
+        if (j % 4 === 0) e.taunt = TAUNTS[j % TAUNTS.length]
       }
+      // 开局附近放 1 只爆香辣油桶，引导玩家打爆体验爆炸爽感
+      const b = this.guests.add(8, this.player.x + 175, this.player.y - 95)
+      b.hp = 26
+      b.r = stats[8][5]
     }
     this.time += dt
     this.fever = Math.max(0, this.fever - dt)
     this.cat -= dt
     this.magnet -= dt
     this.rush = Math.max(0, this.rush - dt)
+    this.dashCd = Math.max(0, this.dashCd - dt)
+    this.dashTime = Math.max(0, this.dashTime - dt)
     this.messageTime -= dt
     this.tauntTime -= dt
     this.hurt -= dt
@@ -1045,15 +1106,20 @@ export class Game {
       }
     }
     const p = this.player
-    const s =
-      (215 *
-        dt *
-        (1 + 0.04 * this.save.mods[1] + 0.05 * this.passives[4] + (this.hexes[0] ? 0.15 : 0)) *
-        (this.hot ? 1.3 : 1) *
-        (this.fever ? 1.2 : 1)) /
-      Math.max(1, Math.hypot(x, y))
-    p.x += x * s
-    p.y += y * s
+    if (x !== 0 || y !== 0) this.dashAngle = Math.atan2(y, x)
+    if (this.dashTime > 0) {
+      move(p, this.dashAngle, 760 * dt)
+    } else {
+      const s =
+        (215 *
+          dt *
+          (1 + 0.04 * this.save.mods[1] + 0.05 * this.passives[4] + (this.hexes[0] ? 0.15 : 0)) *
+          (this.hot ? 1.3 : 1) *
+          (this.fever ? 1.2 : 1)) /
+        Math.max(1, Math.hypot(x, y))
+      p.x += x * s
+      p.y += y * s
+    }
     this.grid.rebuild(this.guests.items)
     let damage = 0
     for (const e of this.guests.items) {
@@ -1066,6 +1132,7 @@ export class Game {
       e.fragile -= dt
       e.flash -= dt
       e.wait -= dt
+      if (k === 8) continue
       if (k === 7 && e.age >= e.next) {
         e.next += 8
         e.wait = 0.9
@@ -1129,10 +1196,14 @@ export class Game {
         } else if (q.kind === 2) {
           this.boxes++
           this.sound('pickup_chest')
-        } else {
+        } else if (q.kind === 3) {
           this.magnet = 1.6
           this.sound('pickup_magnet')
           this.say('吸金大磁铁！全屏一键收摊！')
+        } else {
+          this.hp = Math.min(this.max, this.hp + q.power)
+          this.sound('pickup_chest')
+          this.popup(p, `+${q.power} 耐心`, '#4ade80')
         }
         q.life = 0
       } else move(q, aim(q, p), Math.min(Math.sqrt(d), dt * (700 + Math.sqrt(d) * 3)))
