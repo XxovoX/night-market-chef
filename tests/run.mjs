@@ -12,14 +12,20 @@ const built = await build({
 });
 const code = built.outputFiles[0].text;
 const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-const { Game, restore, buy, packageNames } = mod;
+const { Game, restore, buy, packageNames, WEAPON_COUNT, MAX_SLOTS } = mod;
 
-// 2. 存档读写与局外改造测试
+assert.equal(WEAPON_COUNT, 8);
+assert.equal(MAX_SLOTS, 4);
+
+// 2. 存档读写与局外改造测试（兼容旧版 4 格图鉴并扩展为 8 格）
 const badSave = restore('not-json');
-assert.deepEqual(badSave, { coins: 0, mods: [0, 0, 0, 0], book: [false, false, false, false] });
+assert.equal(badSave.book.length, 8);
+assert.deepEqual(badSave.mods, [0, 0, 0, 0]);
 
 const save = restore(JSON.stringify({ coins: 600, mods: [1, 0, 0, 0], book: [true] }));
 assert.equal(save.coins, 600);
+assert.equal(save.book[0], true);
+assert.equal(save.book[7], false);
 assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 200
 assert.equal(save.coins, 400);
 assert.equal(save.mods[0], 2);
@@ -41,20 +47,81 @@ assert.equal(g.fed, 1);
 assert.equal(g.loot.items.length, 2); // 经验球 + 金币
 assert.equal(g.heat, 2);
 
-// 升级与超武进化
+// 升级与超武进化（8 武器体系下，进化 ID 为 16..23）
 g.weapons[0] = 5;
 g.passives[0] = 1;
 g.xp = g.need;
 g.offer();
 assert.equal(g.choices.length, 3);
-assert.ok(g.choices.includes(8), '满级主菜配对应调料必出招牌套餐进化');
-g.choose(8);
+assert.ok(g.choices.includes(16), '满级主菜配对应调料必出招牌套餐进化');
+g.choose(16);
 assert.equal(g.weapons[0], 6);
 assert.equal(s2.book[0], true);
 assert.ok(persisted >= 1);
 assert.equal(g.ace, packageNames[0]);
 
-// 4. 锅气 Fever 爆单与金币双倍
+// 4. 4 主菜 + 4 调料槽位上限守卫
+const gSlot = new Game(restore(null));
+gSlot.weapons = [1, 1, 1, 1, 0, 0, 0, 0];
+gSlot.passives = [1, 1, 1, 1, 0, 0, 0, 0];
+for (let round = 0; round < 10; round++) {
+  gSlot.choices = [];
+  gSlot.xp = gSlot.need;
+  gSlot.offer();
+  for (const cid of gSlot.choices) {
+    if (cid < 8) assert.ok(cid < 4, '已满 4 把主菜时不应再推未装备的第 5 把新主菜');
+    else if (cid < 16) assert.ok(cid - 8 < 4, '已满 4 种调料时不应再推未装备的第 5 种新调料');
+  }
+}
+
+// 5. 新增 4 把地方名菜机制测试：烤冷面回旋镖 / 工夫茶高压水柱 / 臭豆腐冲击波与易伤 / 糖画甜党暴击
+// 5a. 铁板烤冷面铲（回旋镖）
+const gNoodle = new Game(restore(null));
+gNoodle.weapons = [0, 0, 0, 0, 6, 0, 0, 0];
+const nTarget = gNoodle.spawn(0, 0, 0);
+nTarget.x = 180;
+nTarget.y = 0;
+nTarget.hp = 500;
+for (let s = 0; s < 30; s++) gNoodle.tick(0.05, 0, 0);
+assert.ok(gNoodle.output[4] > 0, '铁板烤冷面回旋镖应对路径上的食客造成投喂');
+
+// 5b. 长嘴壶工夫茶（穿透茶柱 + 超武对精英/Boss 额外 +40%）
+const gTea = new Game(restore(null));
+gTea.weapons = [0, 0, 0, 0, 0, 6, 0, 0];
+const bossTarget = gTea.spawn(7, 0, 0);
+bossTarget.x = 220;
+bossTarget.y = 0;
+gTea.tick(0.05, 0, 0);
+gTea.tick(0.05, 0, 0);
+assert.ok(gTea.output[5] > 0, '长嘴壶工夫茶应对直线上的 Boss 造成投喂');
+
+// 5c. 臭豆腐螺蛳粉（贴身香气冲击波 + 击退 + 超武易伤）
+const gTofu = new Game(restore(null));
+gTofu.weapons = [0, 0, 0, 0, 0, 0, 6, 0];
+const nearGuest = gTofu.spawn(0, 0, 0);
+nearGuest.x = 80;
+nearGuest.y = 0;
+nearGuest.hp = 500;
+gTofu.tick(0.05, 0, 0);
+assert.ok(gTofu.output[6] > 0, '臭豆腐螺蛳粉冲击波应对周围食客造成投喂');
+assert.ok(nearGuest.x > 110, '臭豆腐螺蛳粉应强力击退周围食客');
+assert.ok(nearGuest.fragile > 0, '超武十里飘香核爆碗应附加真香易伤');
+
+// 5d. 糖画转盘（召唤寻敌 + 对甜党打卡拍客触发 2 倍对味暴击）
+const gSugar = new Game(restore(null));
+gSugar.weapons = [0, 0, 0, 0, 0, 0, 0, 6];
+const selfie = gSugar.spawn(2, 0, 0); // c_selfie (sweet)
+selfie.x = 120;
+selfie.y = 0;
+selfie.hp = 500;
+for (let s = 0; s < 20; s++) gSugar.tick(0.05, 0, 0);
+assert.ok(gSugar.output[7] > 0, '糖画转盘召唤物应自动寻敌投喂');
+assert.ok(
+  gSugar.texts.items.some((t) => t.label === '对味！'),
+  '糖画甜味命中打卡拍客应触发「对味！」暴击'
+);
+
+// 6. 锅气 Fever 爆单与金币双倍
 const gFever = new Game(restore(null));
 gFever.heat = 98;
 const w1 = gFever.spawn(0, 0, 0);
@@ -66,7 +133,7 @@ gFever.hit(w2, 0, 999);
 const feverCoins = gFever.loot.items.filter((x) => x.kind === 1).map((x) => x.power);
 assert.ok(feverCoins.includes(4), 'Fever 期间金币掉落应翻倍');
 
-// 5. 流浪橘猫彩蛋与全屏吸物
+// 7. 流浪橘猫彩蛋与全屏吸物
 const gCat = new Game(restore(null));
 const cat = gCat.spawn(6, 0, 0);
 gCat.hit(cat, 0, 999);
@@ -77,7 +144,7 @@ farCoin.power = 10;
 gCat.tick(0.05, 0, 0);
 assert.equal(farCoin.wait, 1, '橘猫跟随期间应全屏吸附掉落物');
 
-// 6. 怕辣星人喷火乱窜（确定性验证）
+// 8. 怕辣星人喷火乱窜（确定性验证）
 const origRand = Math.random;
 Math.random = () => 0.1;
 try {
@@ -89,7 +156,7 @@ try {
   Math.random = origRand;
 }
 
-// 7. 井盖机制（45 秒刷新，踩上触发 hot）
+// 9. 井盖机制（45 秒刷新，踩上触发 hot）
 const gVent = new Game(restore(null));
 gVent.time = 44.95;
 gVent.tick(0.1, 0, 0);
@@ -99,7 +166,7 @@ gVent.player.y = gVent.vents[0].y;
 gVent.tick(0.05, 0, 0);
 assert.equal(gVent.hot, true, '踩在井盖上应获得增益状态');
 
-// 8. Boss 登场（330 秒）与喂饱通关、结算称号
+// 10. Boss 登场（330 秒）与喂饱通关、结算称号
 const gBoss = new Game(restore(null));
 gBoss.time = 329.95;
 gBoss.tick(0.1, 0, 0);
@@ -108,7 +175,7 @@ gBoss.hit(gBoss.boss, 0, 99999);
 assert.equal(gBoss.result, '夜市销冠');
 assert.ok(gBoss.title.length > 0);
 
-// 9. 爆单崩溃与到点打烊
+// 11. 爆单崩溃与到点打烊
 const gLose = new Game(restore(null));
 gLose.hp = 1;
 const killer = gLose.spawn(0, 0, 0);
@@ -122,11 +189,11 @@ gTime.time = 359.98;
 gTime.tick(0.05, 0, 0);
 assert.equal(gTime.result, '到点打烊');
 
-// 10. 工程红线守卫：严禁 Box2D，严禁外部 CDN 链接
+// 12. 工程红线守卫：严禁 Box2D，严禁外部 CDN 链接
 for (const file of ['assets/scripts/game.ts', 'web.ts', 'assets/scripts/NightMarket.ts']) {
   const src = readFileSync(file, 'utf8');
   assert.ok(!/box2d/i.test(src), `${file} 不允许引入 Box2D 物理引擎`);
   assert.ok(!/https?:\/\//i.test(src), `${file} 不允许硬编码外部网络链接，需保持纯离线可运行`);
 }
 
-console.log('全部单元测试与红线守卫通过！');
+console.log('全部单元测试（含8把地方名菜、4槽位守卫与工程红线）通过！');

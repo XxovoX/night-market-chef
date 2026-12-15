@@ -169,12 +169,24 @@ export class NightMarket extends Component {
       pen.fill();
     });
 
-    // 飞行投射物
-    pen.fillColor = new Color(255, 138, 61, 255);
+    // 飞行投射物、茶柱与香气波
     for (const q of g.shots.items) {
       if (q.kind === 2) continue;
-      pen.circle(q.x - cx, cy - q.y, Math.max(8, q.r * 0.7));
-      pen.fill();
+      if (q.kind === 5) {
+        pen.strokeColor = new Color(251, 191, 36, 220);
+        pen.lineWidth = 10;
+        pen.moveTo(q.x - cx, cy - q.y);
+        pen.lineTo(q.x + Math.cos(q.angle) * q.r - cx, cy - (q.y + Math.sin(q.angle) * q.r));
+        pen.stroke();
+      } else if (q.kind === 6) {
+        pen.fillColor = new Color(74, 222, 128, 70);
+        pen.circle(q.x - cx, cy - q.y, q.r);
+        pen.fill();
+      } else {
+        pen.fillColor = q.kind === 7 ? new Color(255, 214, 90, 255) : new Color(255, 138, 61, 255);
+        pen.circle(q.x - cx, cy - q.y, Math.max(8, q.r * 0.7));
+        pen.fill();
+      }
     }
 
     // 掉落物
