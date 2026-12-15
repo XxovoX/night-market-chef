@@ -97,6 +97,7 @@ for (let round = 0; round < 10; round++) {
 function simDps(w, lv, isBoss = false) {
   const gw = new Game(restore(null), () => {}, () => {}, () => {}, w, 0);
   gw.seeded = true;
+  gw.spawnIn = 999; // 单靶木桩测试不混入波次刷怪
   gw.weapons[w] = lv;
   const dummy = gw.spawn(isBoss ? 7 : 0, 0, 0);
   dummy.hp = dummy.maxHp = 999999;
@@ -200,6 +201,27 @@ const sMile = restore(JSON.stringify({ coins: 10, totalFed: 55, totalBursts: 2 }
 assert.equal(claimMilestone(sMile, 0), true);
 assert.equal(sMile.coins, 60);
 assert.equal(claimMilestone(sMile, 0), false);
+
+// 11.5 同屏怪物密度守卫（模拟 60s / 180s 高强度清怪，验证最低同屏配额永不空场）
+const gDense = new Game(restore(null));
+gDense.time = 62;
+gDense.weapons = [3, 2, 0, 0, 0, 0, 0, 0];
+for (let s = 0; s < 100; s++) {
+  gDense.hp = gDense.max;
+  gDense.choices = [];
+  gDense.tick(0.05, 0, 0);
+}
+const alive60 = gDense.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
+assert.ok(alive60 >= 18, `1 分钟同屏食客密度过低 (${alive60})，不应出现空场找怪`);
+
+gDense.time = 182;
+for (let s = 0; s < 120; s++) {
+  gDense.hp = gDense.max;
+  gDense.choices = [];
+  gDense.tick(0.05, 0, 0);
+}
+const alive180 = gDense.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
+assert.ok(alive180 >= 45, `3 分钟网红打卡潮同屏食客密度过低 (${alive180})`);
 
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标、校验全部贴图存在
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;

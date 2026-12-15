@@ -228,16 +228,26 @@ export const MILESTONES: IMilestone[] = [
 
 // [hp, speed, touchDmg, xp, coin, radius]
 const stats = [
-  [36, 78, 6, 6, 2, 24], // 0 下班打工人
-  [28, 118, 5, 7, 3, 22], // 1 大学生特种兵
-  [85, 62, 8, 14, 5, 26], // 2 打卡拍客
-  [58, 86, 6, 12, 4, 24], // 3 怕辣星人
-  [68, 178, 12, 18, 6, 25], // 4 催单骑手
-  [640, 74, 15, 80, 30, 39], // 5 深夜大胃王
-  [45, 90, 0, 0, 0, 21], // 6 流浪橘猫
+  [36, 82, 6, 4, 2, 24], // 0 下班打工人
+  [28, 122, 5, 5, 2, 22], // 1 大学生特种兵
+  [82, 66, 8, 10, 4, 26], // 2 打卡拍客
+  [56, 90, 6, 8, 3, 24], // 3 怕辣星人
+  [68, 182, 12, 12, 5, 25], // 4 催单骑手
+  [640, 76, 15, 75, 30, 39], // 5 深夜大胃王
+  [45, 92, 0, 0, 0, 21], // 6 流浪橘猫
   [BOSS_MAX_HP, 96, 20, 0, 0, 54], // 7 毒舌探店博主
   [48, 0, 0, 0, 0, 26], // 8 爆香辣油桶
   [420, 175, 0, 45, 60, 28], // 9 神秘美食探子（VIP）
+]
+
+/** 参考《吸血鬼幸存者 / 弹壳特攻队》的分钟级波次配额表：保证任何时刻都不会空场找怪 */
+const WAVE_TABLE = [
+  { until: 45, min: 14, cap: 45, interval: 0.55 },
+  { until: 90, min: 26, cap: 80, interval: 0.44 },
+  { until: 150, min: 42, cap: 120, interval: 0.35 },
+  { until: 210, min: 60, cap: 160, interval: 0.29 },
+  { until: BOSS_SPAWN_TIME, min: 78, cap: 190, interval: 0.24 },
+  { until: Infinity, min: 28, cap: 75, interval: 0.52 }, // Boss 加时阶段保留适量小怪供吸血/刷锅气
 ]
 
 export const TAU = Math.PI * 2
@@ -944,20 +954,30 @@ export class Game {
     this.sound('finish')
   }
 
+  private placeOnViewportRing(e: Point, a: number, offset = 0) {
+    const p = this.player
+    const rx = 395
+    const ry = Math.min(450, this.height * 0.35 + 55)
+    let x = p.x + Math.cos(a) * rx + Math.cos(a + Math.PI / 2) * offset
+    let y = p.y + Math.sin(a) * ry + Math.sin(a + Math.PI / 2) * offset
+    // 若落在广场边界外导致离玩家过近，自动镜像到开阔一侧
+    if (x < -ARENA_HALF_W - 20 || x > ARENA_HALF_W + 20) x = p.x - Math.cos(a) * rx
+    if (y < -ARENA_HALF_H - 20 || y > ARENA_HALF_H + 20) y = p.y - Math.sin(a) * ry
+    e.x = Math.max(-ARENA_HALF_W - 30, Math.min(ARENA_HALF_W + 30, x))
+    e.y = Math.max(-ARENA_HALF_H - 30, Math.min(ARENA_HALF_H + 30, y))
+  }
+
   spawn(k: number, a = rand(TAU), offset = 0) {
     const p = this.player
     const e = this.guests.add(k, p.x, p.y)
-    move(e, a, Math.min(410 / Math.abs(Math.cos(a) || 0.01), (this.height / 2 + 40) / Math.abs(Math.sin(a) || 0.01)))
-    move(e, a + Math.PI / 2, offset)
-    e.x = Math.max(-ARENA_HALF_W - 40, Math.min(ARENA_HALF_W + 40, e.x))
-    e.y = Math.max(-ARENA_HALF_H - 40, Math.min(ARENA_HALF_H + 40, e.y))
+    this.placeOnViewportRing(e, a, offset)
     const mins = this.time / 60
     const timeScale = k === 7 || k === 6 || k === 8 || k === 9 ? 1 : 1 + 0.22 * mins + 0.04 * mins * mins
     const diffHp = k === 6 || k === 8 ? 1 : this.diffCfg.hpMul
     e.hp = e.maxHp = Math.round(stats[k][0] * timeScale * diffHp)
     e.r = stats[k][5]
     e.angle = aim(e, p)
-    if (k < 5 && rand(1) < 0.25) e.taunt = TAUNTS[Math.floor(rand(TAUNTS.length))]
+    if (k < 5 && rand(1) < 0.2) e.taunt = TAUNTS[Math.floor(rand(TAUNTS.length))]
     if (k === 4) e.wait = 1
     if (k === 9) e.life = 18
     if (k === 7) {
@@ -968,6 +988,21 @@ export class Game {
       e.next = 7
     }
     return e
+  }
+
+  private spawnRingSwarm(k: number, count: number, cap: number) {
+    const baseA = rand(TAU)
+    for (let j = 0; j < count && this.guests.items.length < cap + 16; j++) {
+      this.spawn(k, baseA + (TAU * j) / count)
+    }
+  }
+
+  private pickMobKind(t: number): number {
+    const n = rand(1)
+    if (t < 45) return n < 0.72 ? 0 : 1
+    if (t < 90) return n < 0.48 ? 0 : n < 0.82 ? 1 : 2
+    if (t < 150) return n < 0.34 ? 0 : n < 0.58 ? 1 : n < 0.76 ? 2 : 3
+    return n < 0.28 ? 0 : n < 0.5 ? 1 : n < 0.68 ? 2 : n < 0.84 ? 3 : 4
   }
 
   private startBanquet() {
@@ -981,10 +1016,30 @@ export class Game {
   schedule(dt: number) {
     const t = this.time
     const at = (s: number) => t >= s && t - dt < s
-    this.wave = t < 60 ? 0 : t < 150 ? 1 : t < 240 ? 2 : t < BOSS_SPAWN_TIME ? 3 : 4
-    const cap = [35, 55, 80, 110, 65][this.wave]
+    const wIdx = this.boss && this.boss.life > 0 ? WAVE_TABLE.length - 1 : WAVE_TABLE.findIndex((w) => t < w.until)
+    this.wave = wIdx >= 0 ? wIdx : WAVE_TABLE.length - 1
+    const cfg = WAVE_TABLE[this.wave]
+    const inRush = this.rush > 0 || (t >= 180 && t < 200)
+    const minQuota = Math.round(cfg.min * (inRush ? 1.35 : 1))
+    const cap = cfg.cap
 
     if (at(2)) this.rivalSay('听说这条街很难吃？5 分钟后我来直播打假！')
+    // 脚本化密集阵型潮（参考吸血鬼幸存者/弹壳特攻队节奏波峰）
+    if (at(30)) {
+      for (let j = 0; j < 7; j++) {
+        this.spawn(0, 0, (j - 3) * 44)
+        this.spawn(0, Math.PI, (j - 3) * 44)
+      }
+      this.say('下班人潮两翼涌来！')
+    }
+    if (at(60)) {
+      this.spawnRingSwarm(1, 14, cap)
+      this.say('大学生夜宵团包场来袭！')
+    }
+    if (at(105) || at(150) || at(225)) {
+      this.spawnRingSwarm(t >= 150 ? 2 : 0, t >= 220 ? 22 : 16, cap)
+      this.say('食客合围！善用颠勺滑步破围！')
+    }
     if (at(75) || at(240) || (this.difficulty >= 1 && at(135))) {
       this.startBanquet()
     }
@@ -1003,7 +1058,8 @@ export class Game {
       this.nextCat += 100 + rand(40)
     }
     if (at(180)) {
-      this.say('网红打卡潮 · 20 秒')
+      this.spawnRingSwarm(2, 16, cap)
+      this.say('网红打卡潮 · 20 秒人海来袭！')
       this.rivalSay('直播间 50 万人在看，今天谁能接住我的流量？')
       if (this.difficulty === 2) {
         this.spawn(5)
@@ -1040,19 +1096,29 @@ export class Game {
     if (t % 45 >= ventDur) this.vents = []
     this.hot = this.vents.some((v) => dist(v, this.player) <= 78 ** 2)
 
+    // 核心刷怪循环：最低同屏配额（Minimum Quota）强制补怪 + 常规波次涌入
     this.spawnIn -= dt
     if (this.spawnIn <= 0) {
-      const rushMul = this.rush > 0 || (t >= 180 && t < 200) ? 0.58 : 1
-      this.spawnIn += [0.95, 0.72, 0.56, 0.44, 1.05][this.wave] * rushMul
-      const n = rand(1)
-      const k = t < 60 ? (n < 0.75 ? 0 : 1) : n < 0.32 ? 0 : n < 0.54 ? 1 : n < 0.69 ? 2 : n < 0.84 || t < 150 ? 3 : 4
-      const a = rand(TAU)
-      const count = k === 1 && t >= 45 ? 3 : k === 0 && t >= 30 ? 2 : 1
-      // 第 3 波偶发环形合围阵型
-      if (this.wave === 2 && k === 0 && rand(1) < 0.22 && this.guests.items.length < cap - 5) {
-        for (let j = 0; j < 6; j++) this.spawn(0, (TAU * j) / 6 + a)
-      } else {
-        for (let j = 0; j < count && this.guests.items.length < cap; j++) this.spawn(k, a, (j - (count - 1) / 2) * 48)
+      this.spawnIn += cfg.interval * (inRush ? 0.65 : 1)
+      let activeMobs = 0
+      for (const e of this.guests.items) if (e.life > 0 && e.kind < 5) activeMobs++
+
+      if (activeMobs < minQuota) {
+        // 低于最低同屏底线：立刻从四周批量补齐，清得越快涌得越密，永不空场！
+        const deficit = Math.min(10, minQuota - activeMobs)
+        const baseA = rand(TAU)
+        for (let j = 0; j < deficit && this.guests.items.length < cap; j++) {
+          const k = this.pickMobKind(t)
+          this.spawn(k, baseA + (TAU * j) / deficit + (rand(0.25) - 0.125))
+        }
+      } else if (this.guests.items.length < cap) {
+        // 达到底线后仍按常规小队持续涌入，直到触达 cap
+        const k = this.pickMobKind(t)
+        const a = rand(TAU)
+        const count = k === 1 ? 3 : k === 0 ? 2 : 1
+        for (let j = 0; j < count && this.guests.items.length < cap; j++) {
+          this.spawn(k, a, (j - (count - 1) / 2) * 44)
+        }
       }
     }
   }
@@ -1282,10 +1348,20 @@ export class Game {
       return
     }
 
-    const drop = this.loot.add(0, e.x - 10, e.y)
-    drop.power = stats[e.kind][3]
+    const xpVal = stats[e.kind][3]
     const coinMul = this.diffCfg.coinMul * (1 + this.vipCoinBonus) * (this.fever > 0 ? 2 : 1)
-    this.loot.add(1, e.x + 10, e.y).power = Math.max(1, Math.round(stats[e.kind][4] * coinMul))
+    const coinVal = Math.max(1, Math.round(stats[e.kind][4] * coinMul))
+    // 超过 220 个掉落物时自动合并经验/金币到已有球（类似吸血鬼幸存者红宝石合并），保 60FPS
+    if (this.loot.items.length >= 220) {
+      const existingXp = this.loot.items.find((l) => l.life > 0 && l.kind === 0)
+      if (existingXp) existingXp.power += xpVal
+      const existingCoin = this.loot.items.find((l) => l.life > 0 && l.kind === 1)
+      if (existingCoin) existingCoin.power += coinVal
+    } else {
+      const drop = this.loot.add(0, e.x - 10, e.y)
+      drop.power = xpVal
+      this.loot.add(1, e.x + 10, e.y).power = coinVal
+    }
     if (e.kind === 5) this.loot.add(2, e.x, e.y - 32)
     else if (this.fed % 55 === 0) this.loot.add(3, e.x, e.y - 24) // 2.0 削减免费磁铁供给 (24 -> 55)
 
@@ -1344,7 +1420,7 @@ export class Game {
         if (e.power > this.clock) return
         const up = this.weapons[1] === 6
         e.power = this.clock + (up ? 0.24 : 0.28) / speed
-        const base = up ? 44 : 13 + (this.weapons[1] - 1) * 4.2
+        const base = up ? 48 : 13 + (this.weapons[1] - 1) * 4.2
         this.hit(e, 1, base)
         if (up) {
           this.steamerHits++
@@ -1505,7 +1581,7 @@ export class Game {
           q.x = p.x
           q.y = p.y
         }
-        q.hp = i === 3 ? l + 4 + this.passives[4] : up ? 10 : Math.ceil((l + 1) / 2) + this.passives[4]
+        q.hp = i === 3 ? (up ? 10 : l + 2) + this.passives[4] : up ? 10 : Math.ceil((l + 1) / 2) + this.passives[4]
       }
     }
 
@@ -1578,7 +1654,7 @@ export class Game {
         this.grid.around(q, q.r, (e) => {
           if (q.hits.has(e)) return
           q.hits.add(e)
-          const baseDmg = up ? 34 * (q.power ? 1.4 : 1) : 16 + (l - 1) * 2.0
+          const baseDmg = up ? 34 * (q.power ? 1.4 : 1) : 15 + (l - 1) * 1.4
           this.hit(e, 4, baseDmg)
           if (up && q.power && e.life > 0) e.slow = Math.max(e.slow, 1.5)
         })
@@ -1654,7 +1730,7 @@ export class Game {
             : 18 + (l - 1) * 2
           : up
           ? 32 * 1.12 ** (q.power % 5)
-          : 9 + (l - 1) * 2.1
+          : 13 + (l - 1) * 0.7
         this.hit(e, i, baseHit, isSplit || isSataySub)
         if (i === 0 && up && e.life > 0) this.knockback(e, q.angle, 24)
         if (i === 3 && !isSataySub) {
@@ -1673,8 +1749,9 @@ export class Game {
             q.hits.clear()
             q.hits.add(e)
           } else {
-            // 2.0 单挑 Boss 时自动往返摊车弹射！
+            // 2.0 单挑 Boss 时自动往返摊车弹射（单挑回弹额外消耗 1 点耐久防无限乒乓失衡）
             q.returning = true
+            q.hp--
             q.angle = aim(q, p)
           }
           q.wait = this.clock + 0.04
@@ -1711,9 +1788,9 @@ export class Game {
     }
     if (!this.seeded && this.time === 0) {
       this.seeded = true
-      for (let j = 0; j < 6; j++) {
-        const a = (TAU * j) / 6 + rand(0.25)
-        const r = 240 + (j % 2) * 45
+      for (let j = 0; j < 10; j++) {
+        const a = (TAU * j) / 10 + rand(0.2)
+        const r = 215 + (j % 2) * 55
         const e = this.guests.add(j % 3 === 0 ? 1 : 0, this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r)
         e.hp = e.maxHp = Math.round(stats[e.kind][0] * this.diffCfg.hpMul)
         e.r = stats[e.kind][5]
@@ -1953,10 +2030,9 @@ export class Game {
         } else {
           const slowMul = e.slow > 0 ? 0.72 : 1
           move(e, aim(e, p), dt * stats[k][1] * waveSpeedScale * slowMul)
-          if (d > 1100 ** 2 && k !== 7) {
-            e.x = p.x
-            e.y = p.y
-            move(e, rand(TAU), Math.max(720, this.height * 0.55))
+          if (d > 720 ** 2 && k !== 7) {
+            // 远怪实时回收到当前视口边缘，绝不浪费怪池配额
+            this.placeOnViewportRing(e, rand(TAU))
           }
         }
       }
