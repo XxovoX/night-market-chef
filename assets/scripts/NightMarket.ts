@@ -72,6 +72,9 @@ export class NightMarket extends Component {
 
   private onKeyDown(e: EventKeyboard) {
     this.keys.add(e.keyCode);
+    if (e.keyCode === KeyCode.SPACE && this.game && !this.game.result && !this.game.choices.length) {
+      this.game.dash(this.joyDir.x, this.joyDir.y);
+    }
     if (this.game && this.game.choices.length) {
       const idx =
         e.keyCode === KeyCode.DIGIT_1 ? 0 : e.keyCode === KeyCode.DIGIT_2 ? 1 : e.keyCode === KeyCode.DIGIT_3 ? 2 : -1;

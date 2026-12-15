@@ -25,6 +25,8 @@ export const MOD_ICONS = [
   './sprites/icons/ui_wheel.png',
   './sprites/icons/ui_horn.png',
   './sprites/icons/ui_lantern.png',
+  './sprites/icons/ui_book.png',
+  './sprites/icons/ui_cart.png',
 ];
 export const UI_ICONS = {
   coin: './sprites/icons/ui_coin.png',
@@ -169,6 +171,14 @@ export class FxPool {
         const a = (TAU * i) / 24;
         const sp = 160 + Math.random() * 190;
         this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.55, 7, i % 2 ? '#ffd65a' : '#ff6b4a', 'spark');
+      }
+    } else if (kind === 'dash') {
+      this.shake = Math.max(this.shake, 4.5);
+      this.spawn(x, y, 0, 0, 0.3, 130, '#ffd65a', 'ring');
+      for (let i = 0; i < 12; i++) {
+        const a = (TAU * i) / 12 + Math.random() * 0.2;
+        const sp = 120 + Math.random() * 140;
+        this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.32, 6, i % 2 ? '#ffe066' : '#ff8a3d', 'spark');
       }
     } else if (kind === 'hurt') {
       this.shake = Math.max(this.shake, 6.2);
@@ -466,6 +476,10 @@ export class SoundEngine {
         this.tone(392, 587, 0.12, 'sawtooth', 0.065, 0);
         this.tone(587, 880, 0.18, 'sawtooth', 0.07, 0.09);
         this.tone(880, 1175, 0.26, 'triangle', 0.075, 0.2);
+        break;
+      case 'dash':
+        this.noise(0.11, 'bandpass', 1400, 0.08, 0);
+        this.tone(320, 740, 0.12, 'triangle', 0.075, 0);
         break;
       case 'finish':
         this.tone(523, 523, 0.12, 'triangle', 0.075, 0);

@@ -1,10 +1,15 @@
 import {
-  BOSS_MAX_HP,
+  BOSS_DANMAKU,
+  BOSS_SPAWN_TIME,
+  DIFFICULTIES,
   Game,
   HEX_AUGMENTS,
+  MAX_MOD_LEVEL,
   MAX_SLOTS,
   MILESTONES,
+  SYNERGY_INFO,
   Save,
+  SynergyId,
   TAU,
   WEAPON_COUNT,
   benefits,
@@ -21,6 +26,7 @@ import {
   packageNames,
   restore,
   spices,
+  starterTraits,
 } from './assets/scripts/game';
 import { DISH_ICONS, FxPool, MOD_ICONS, NightMarketBGM, SPICE_ICONS, SoundEngine, UI_ICONS } from './assets/scripts/polish';
 
@@ -129,7 +135,8 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id === WEAPON_COUNT * 3 + 2) {
     return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
   }
-  const hex = HEX_AUGMENTS[id - 27];
+  const hexIdx = HEX_AUGMENTS.findIndex((h) => h.id === id);
+  const hex = hexIdx >= 0 ? HEX_AUGMENTS[hexIdx] : undefined;
   const hexIcons = [
     MOD_ICONS[1],
     UI_ICONS.fire,
@@ -143,9 +150,11 @@ const CHOICE_META = (game: Game, id: number) => {
     DISH_ICONS[0],
     SPICE_ICONS[0],
     UI_ICONS.coin,
+    MOD_ICONS[0],
+    UI_ICONS.fire,
   ];
   return {
-    icon: hexIcons[id - 27] || UI_ICONS.fire,
+    icon: hexIcons[hexIdx] || UI_ICONS.fire,
     badge: '强化',
     title: hex?.name || '神秘强化',
     desc: hex?.desc || '',
@@ -284,6 +293,27 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .barcode{height:26px;margin:10px 14px 4px;background:repeating-linear-gradient(90deg,#221c18 0 2px,transparent 2px 5px,#221c18 5px 9px,transparent 9px 11px,#221c18 11px 12px,transparent 12px 15px);opacity:.78}
 .receipt-actions{width:100%;max-width:360px;display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .hint-foot{font-size:12px;color:var(--muted);opacity:.85}
+.starter-trait{font-size:11.5px;color:#ffe082;text-align:center;background:rgba(26,16,24,.72);border:1px solid rgba(255,214,90,.28);border-radius:10px;padding:5px 10px;width:100%}
+.diff-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}
+.diff-chip{border:1px solid rgba(255,255,255,.16);background:rgba(30,18,28,.75);color:#d9c8d8;border-radius:10px;padding:6px 4px;font-size:11.5px;font-weight:800;cursor:pointer;text-align:center}
+.diff-chip.on{border-color:#ff9e43;background:linear-gradient(180deg,rgba(255,123,59,.35),rgba(196,49,49,.28));color:#fff4d6}
+.synergy-bar{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.syn-pill{font-size:11px;font-weight:900;padding:3px 8px;border-radius:999px;background:rgba(255,123,59,.24);border:1px solid rgba(255,214,90,.65);color:#ffe082}
+.dash-btn{pointer-events:auto;position:absolute;right:18px;bottom:34px;width:74px;height:74px;border-radius:50%;border:3px solid #ffd65a;background:radial-gradient(circle at 30% 30%,#ff9b42,#c43131);color:#fff7e6;font-weight:900;font-size:14px;box-shadow:0 6px 20px rgba(255,120,40,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;user-select:none;touch-action:none}
+.dash-btn.cooling{filter:grayscale(.75) brightness(.72);border-color:rgba(255,255,255,.35);box-shadow:none}
+.dash-sub{font-size:10px;font-weight:700;opacity:.92}
+.danmaku-bar{position:absolute;top:116px;left:0;right:0;overflow:hidden;pointer-events:none;height:24px}
+.danmaku-item{position:absolute;white-space:nowrap;font-size:13px;font-weight:900;color:#fff7d6;text-shadow:0 1px 4px rgba(0,0,0,.95)}
+.receipt.black-gold{background:linear-gradient(180deg,#1d1720,#120e16);color:#f7e2a8;border:2px solid #ffd65a}
+.receipt.black-gold::before{background-image:linear-gradient(135deg,transparent 50%,#1d1720 50%),linear-gradient(225deg,transparent 50%,#1d1720 50%)}
+.receipt.black-gold::after{background-image:linear-gradient(45deg,transparent 50%,#120e16 50%),linear-gradient(315deg,transparent 50%,#120e16 50%)}
+.receipt.black-gold .sub{color:#d4bc84}
+.receipt.black-gold .sep{border-top-color:#8a6d3b}
+.receipt.black-gold .stamp{color:#ffd65a;border-color:#ffd65a}
+.grade-badge{display:inline-block;padding:2px 10px;border-radius:999px;background:#c9372c;color:#fff8dc;font-weight:900;font-size:13px;margin-left:6px;vertical-align:middle}
+.receipt.black-gold .grade-badge{background:#ffd65a;color:#24140a}
+.combo-badge.t2{background:linear-gradient(135deg,#ff9f43,#ff5e57)}
+.combo-badge.t3{background:linear-gradient(135deg,#ffd65a,#ff6b2b);color:#2b1106;box-shadow:0 0 18px rgba(255,214,90,.75)}
 `;
 
 export function mountWebGame() {
@@ -324,8 +354,10 @@ export function mountWebGame() {
             </div>
           </div>
           <div class="slots" id="hud-slots"></div>
+          <div class="synergy-bar" id="hud-synergy"></div>
           <div class="combo-badge hidden" id="hud-combo">10 连喂！</div>
           <div class="notice hidden" id="hud-notice"></div>
+          <div class="danmaku-bar hidden" id="boss-danmaku"></div>
           <div class="rival-banner hidden" id="rival-banner">
             <img src="./sprites/guest_boss.png" alt="" />
             <div>
@@ -334,7 +366,8 @@ export function mountWebGame() {
             </div>
           </div>
         </div>
-        <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动屏幕虚拟摇杆 或 WASD / 方向键移动</div>
+        <button class="dash-btn" id="btn-dash" type="button"><span>颠勺</span><span class="dash-sub" id="dash-sub">空格</span></button>
+        <div class="hint-foot" style="text-align:center;text-shadow:0 1px 2px #000">拖动摇杆移动 · 空格/右下角按钮「颠勺滑步」</div>
       </div>
 
       <div id="menu-overlay" class="overlay menu-overlay">
@@ -345,12 +378,14 @@ export function mountWebGame() {
           </div>
           <div class="brand-plaque">
             <h1 class="brand-title">夜市颠勺王</h1>
-            <p class="brand-sub">今晚 19:00 · 满街飘香</p>
+            <p class="brand-sub">2.0 爆单版 · 今晚 19:00</p>
           </div>
           <div class="goal-strip" id="menu-goal">今晚悬念：500万粉毒舌博主放话砸场，喂服他！</div>
         </div>
         <div class="menu-dock">
+          <div class="diff-bar" id="diff-bar"></div>
           <div class="starter-bar" id="starter-bar"></div>
+          <div class="starter-trait" id="starter-trait"></div>
           <button class="btn btn-primary" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
           <div class="btn-row">
             <button class="btn btn-secondary btn-badge" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-md')} 小吃车改造<span class="dot-new hidden" id="shop-dot">可升级</span></button>
@@ -382,20 +417,22 @@ export function mountWebGame() {
 
       <div id="receipt-overlay" class="overlay hidden">
         <div class="receipt" id="receipt-card">
-          <h2>夜市销冠小票</h2>
+          <h2>夜市销冠小票<span class="grade-badge" id="rc-grade">S</span></h2>
           <div class="sub" id="rc-sub">NO.01 · 今晚营业结算</div>
           <div class="sep"></div>
+          <div class="r-row"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
           <div class="r-row"><span>营业结果</span><span id="rc-result">-</span></div>
           <div class="r-row"><span>营业时长</span><span id="rc-time">00:00</span></div>
           <div class="r-row"><span>喂饱食客</span><span id="rc-fed">0 人</span></div>
           <div class="r-row"><span>最高连喂</span><span id="rc-combo">0 连</span></div>
+          <div class="r-row"><span>完美颠勺</span><span id="rc-perfect">0 次</span></div>
           <div class="r-row"><span>爆单时刻</span><span id="rc-fever">0 次</span></div>
           <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
           <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
           <div class="sep"></div>
           <div class="stamp" id="rc-title">夜市新锐摊主</div>
           <div class="barcode"></div>
-          <div class="sub" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
+          <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
         </div>
         <div class="receipt-actions">
           <button class="btn btn-primary" id="btn-save-receipt" type="button">保存热敏小票晒单</button>
@@ -445,6 +482,7 @@ export function mountWebGame() {
   let receiptShown = false;
   let steamAccum = 0;
   let starterIdx = 0;
+  let difficultyIdx = 0;
 
   // 预加载手绘美术贴图（离线本地相对路径）
   const loadImg = (src: string) => {
@@ -506,10 +544,10 @@ export function mountWebGame() {
     $('menu-coins').innerHTML = `${ico(UI_ICONS.coin)} 金币 ${save.coins}`;
     const unlocked = save.book.filter(Boolean).length;
     $('menu-book-pill').innerHTML = `${ico(UI_ICONS.book)} 图鉴 ${unlocked}/${WEAPON_COUNT}`;
-    const canUpgrade = save.mods.some((lv) => lv < 5 && save.coins >= modCost(lv));
+    const canUpgrade = save.mods.some((lv) => lv < MAX_MOD_LEVEL && save.coins >= modCost(lv));
     $('shop-dot').classList.toggle('hidden', !canUpgrade);
 
-    // 里程碑目标与一键领奖（参考主流手游长线留存钩子）
+    // 里程碑目标与一键领奖
     const goalEl = $('menu-goal');
     const readyIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx] && m.progress(save) >= m.target);
     const nextIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx]);
@@ -530,14 +568,32 @@ export function mountWebGame() {
     } else if (canUpgrade) {
       goalEl.textContent = '金币够了！点下方「小吃车改造」继续变强';
     } else {
-      goalEl.textContent = `已称霸夜市 ${save.wins} 次 · 冲刺全 ${WEAPON_COUNT} 道招牌图鉴`;
+      goalEl.textContent = `已称霸夜市 ${save.wins} 次 · 图鉴永久增伤 +${unlocked * 2}%`;
     }
 
+    // 三档夜市难度选择
+    const diffBar = $('diff-bar');
+    diffBar.innerHTML = '';
+    for (const d of DIFFICULTIES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `diff-chip${difficultyIdx === d.id ? ' on' : ''}`;
+      const cleared = save.clears[d.id] ? ' · 已通' : '';
+      btn.textContent = `${d.badge} · ${d.name.slice(0, 4)}${cleared}`;
+      btn.title = d.desc;
+      btn.onclick = () => {
+        difficultyIdx = d.id;
+        sound.play('hex_hover');
+        refreshMenu();
+      };
+      diffBar.appendChild(btn);
+    }
+
+    // 8 把初始主菜全开放自选 + 开局专属特质提示
     const bar = $('starter-bar');
     const shortNames = ['烤串', '蒸笼', '火锅', '牛肉丸', '烤冷面', '工夫茶', '臭豆腐', '糖画'];
-    const starterPool = [0, 1, 2, 3, ...[4, 5, 6, 7].filter((i) => save.book[i])];
     bar.innerHTML = '';
-    for (const i of starterPool.slice(0, 4)) {
+    for (let i = 0; i < WEAPON_COUNT; i++) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `starter-chip${starterIdx === i ? ' on' : ''}`;
@@ -549,21 +605,22 @@ export function mountWebGame() {
       };
       bar.appendChild(btn);
     }
+    $('starter-trait').textContent = `开局特质 · ${dishes[starterIdx]}：${starterTraits[starterIdx]}（${DIFFICULTIES[difficultyIdx].desc}）`;
   }
 
   function renderShop() {
     $('shop-coins').textContent = `金币 ${save.coins}`;
     const list = $('shop-list');
     list.innerHTML = '';
-    for (let i = 0; i < 4; i++) {
-      const lv = save.mods[i];
+    for (let i = 0; i < mods.length; i++) {
+      const lv = save.mods[i] || 0;
       const cost = modCost(lv);
-      const maxed = lv >= 5;
+      const maxed = lv >= MAX_MOD_LEVEL;
       const row = document.createElement('div');
       row.className = 'shop-item';
       row.innerHTML = `
         <div>
-          <div style="font-weight:900;font-size:15px;display:flex;align-items:center;gap:6px">${ico(MOD_ICONS[i], 'ico-md')} ${mods[i]} <span style="color:#ffd65a">Lv.${lv}/5</span></div>
+          <div style="font-weight:900;font-size:15px;display:flex;align-items:center;gap:6px">${ico(MOD_ICONS[i] || UI_ICONS.fire, 'ico-md')} ${mods[i]} <span style="color:#ffd65a">Lv.${lv}/${MAX_MOD_LEVEL}</span></div>
           <div style="font-size:12px;color:#c9b8cf;margin-top:3px">每级 ${benefits[i]}</div>
         </div>
         <button class="buy-btn" type="button" ${maxed || save.coins < cost ? 'disabled' : ''}>${maxed ? '已满级' : `${cost} 金币`}</button>
@@ -583,7 +640,7 @@ export function mountWebGame() {
 
   function renderBook() {
     const unlocked = save.book.filter(Boolean).length;
-    $('book-progress').textContent = `${unlocked} / ${WEAPON_COUNT}`;
+    $('book-progress').textContent = `${unlocked} / ${WEAPON_COUNT} · 增伤 +${unlocked * 2}%`;
     const list = $('book-list');
     list.innerHTML = '';
     for (let i = 0; i < WEAPON_COUNT; i++) {
@@ -593,9 +650,9 @@ export function mountWebGame() {
       item.innerHTML = `
         <div style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px">
           <strong style="font-size:15px;display:flex;align-items:center;gap:6px;color:${has ? '#ffd65a' : '#d0c4da'}">${has ? `${ico(DISH_ICONS[i], 'ico-md')} ${packageNames[i]}` : `${ico(UI_ICONS.lock, 'ico')} 未解锁招牌套餐`}</strong>
-          <span style="font-size:11px;color:#c9b8cf;white-space:nowrap">${has ? '已点亮' : `${dishes[i]} Lv.5 + ${spices[i]}`}</span>
+          <span style="font-size:11px;color:#c9b8cf;white-space:nowrap">${has ? '已点亮 +2%伤' : `${dishes[i]} Lv.5 + ${spices[i]}`}</span>
         </div>
-        <div style="font-size:12.5px;color:#d6c7de;line-height:1.5;margin-top:4px">${has ? `${lore[i]} ${packageLore[i]}` : '在局内合成对应招牌套餐后，即可点亮该地方风物图鉴。'}</div>
+        <div style="font-size:12.5px;color:#d6c7de;line-height:1.5;margin-top:4px">${has ? `${lore[i]} ${packageLore[i]}` : '在局内合成对应招牌套餐后，即可点亮该地方风物图鉴并获得全局永久 +2% 投喂伤害。'}</div>
       `;
       list.appendChild(item);
     }
@@ -609,7 +666,8 @@ export function mountWebGame() {
       (ev) => sound.play(ev),
       () => persistSave(save),
       (kind, x, y, wIdx) => fx.trigger(kind, x, y, wIdx),
-      starterIdx
+      starterIdx,
+      difficultyIdx
     );
     game.height = viewH;
     paused = false;
@@ -663,13 +721,13 @@ export function mountWebGame() {
     g.stroke();
 
     const rows: [string, string][] = [
+      ['夜市档位', `${game.diffCfg.name} · ${game.grade}`],
       ['营业结果', game.result],
-      ['营业时长', formatDuration(game.time)],
+      ['营业时长', formatDuration(game.time + game.overtime)],
       ['喂饱食客', `${game.fed} 人`],
-      ['爆单时刻', `${game.bursts} 次`],
+      ['完美颠勺', `${game.perfectCount} 次`],
       ['王牌菜品', game.ace],
       ['本局收入', `${game.coins} 金币`],
-      ['累计金币', `${save.coins} 金币`],
     ];
     g.setLineDash([]);
     g.font = 'bold 22px "PingFang SC", sans-serif';
@@ -749,9 +807,30 @@ export function mountWebGame() {
     updateHud();
   };
 
+  function triggerDash() {
+    if (!game || paused || game.result || game.choices.length) return;
+    let ix = joy.active ? joy.dx : 0;
+    let iy = joy.active ? joy.dy : 0;
+    if (keys.has('w') || keys.has('arrowup')) iy -= 1;
+    if (keys.has('s') || keys.has('arrowdown')) iy += 1;
+    if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
+    if (keys.has('d') || keys.has('arrowright')) ix += 1;
+    game.dash(ix, iy);
+  }
+
+  $('btn-dash').addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    sound.unlock();
+    triggerDash();
+  });
+
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     keys.add(k);
+    if ((e.code === 'Space' || k === 'shift') && game && !paused && !game.result && !game.choices.length) {
+      e.preventDefault();
+      triggerDash();
+    }
     if (game && game.choices.length && (k === '1' || k === '2' || k === '3')) {
       const choice = game.choices[Number(k) - 1];
       if (choice !== undefined) {
@@ -810,30 +889,46 @@ export function mountWebGame() {
 
   function updateHud() {
     if (!game) return;
-    const remain = Math.max(0, 360 - game.time);
-    $('hud-clock').textContent = `${formatNightClock(game.time)} · 剩 ${formatDuration(remain)}`;
+    if (game.boss && game.boss.life > 0) {
+      $('hud-clock').textContent = `加时决战 · ${formatDuration(game.overtime)}`;
+    } else {
+      const remain = Math.max(0, BOSS_SPAWN_TIME - game.time);
+      $('hud-clock').textContent = `${formatNightClock(game.time)} · 距博主 ${formatDuration(remain)}`;
+    }
     $('hud-stats').textContent = `喂饱 ${game.fed} · 金币 ${game.coins}`;
 
     const hpPct = Math.max(0, Math.min(100, (game.hp / game.max) * 100));
     $('bar-hp').style.width = `${hpPct}%`;
-    $('txt-hp').textContent = `耐心 ${Math.ceil(game.hp)} / ${game.max}`;
+    const shieldTxt = game.shield > 0 ? ` (+盾${Math.ceil(game.shield)})` : '';
+    $('txt-hp').textContent = `耐心 ${Math.ceil(game.hp)}/${game.max}${shieldTxt}`;
 
     const xpPct = Math.max(0, Math.min(100, (game.xp / game.need) * 100));
     $('bar-xp').style.width = `${xpPct}%`;
     $('txt-xp').textContent = `Lv.${game.level} · ${Math.floor(game.xp)} / ${game.need}`;
 
-    const heatPct = game.fever > 0 ? (game.fever / 8) * 100 : Math.min(100, game.heat);
+    const heatPct = game.fever > 0 ? Math.min(100, (game.fever / 8) * 100) : Math.min(100, (game.heat / game.heatThreshold) * 100);
     $('bar-heat').style.width = `${heatPct}%`;
-    $('txt-heat').textContent = game.fever > 0 ? `满街飘香！${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(game.heat)}%`;
+    $('txt-heat').textContent = game.fever > 0 ? `满街飘香！${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatPct)}%`;
 
     const bossWrap = $('boss-wrap');
+    const danmakuEl = $('boss-danmaku');
     if (game.boss && game.boss.life > 0) {
       bossWrap.classList.remove('hidden');
-      const bp = Math.max(0, (game.boss.hp / BOSS_MAX_HP) * 100);
+      const bp = Math.max(0, (game.boss.hp / Math.max(1, game.boss.maxHp)) * 100);
       $('bar-boss').style.width = `${bp}%`;
-      $('txt-boss').textContent = `500万粉毒舌探店博主 · ${Math.ceil(game.boss.hp)}`;
+      const phaseTag = game.bossPhase === 2 ? '二阶段狂暴' : '一阶段挑刺';
+      $('txt-boss').textContent = `500万粉博主 (${phaseTag}) · ${Math.ceil(game.boss.hp)}`;
+      if (game.bossPhase === 2) {
+        danmakuEl.classList.remove('hidden');
+        const idx = Math.floor(game.overtime * 0.45) % BOSS_DANMAKU.length;
+        const pct = ((game.overtime * 42) % 130) - 20;
+        danmakuEl.innerHTML = `<div class="danmaku-item" style="right:${pct.toFixed(1)}%">${BOSS_DANMAKU[idx]}</div>`;
+      } else {
+        danmakuEl.classList.add('hidden');
+      }
     } else {
       bossWrap.classList.add('hidden');
+      danmakuEl.classList.add('hidden');
     }
 
     const slots = $('hud-slots');
@@ -851,9 +946,36 @@ export function mountWebGame() {
     }
     slots.innerHTML = slotsHtml;
 
+    // 2.0 极简羁绊徽章（仅激活 2/3 件套时展示）
+    const synEl = $('hud-synergy');
+    let synHtml = '';
+    for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
+      const lv = game.synergyLevel(tag);
+      if (lv > 0) {
+        const info = SYNERGY_INFO[tag];
+        synHtml += `<span class="syn-pill">${info.name} ${lv}</span>`;
+      }
+    }
+    synEl.innerHTML = synHtml;
+
+    // 2.0 颠勺滑步按钮状态
+    const dashBtn = $('btn-dash');
+    const dashSub = $('dash-sub');
+    if (game.dashCd > 0) {
+      dashBtn.classList.add('cooling');
+      dashSub.textContent = `${game.dashCd.toFixed(1)}s`;
+    } else {
+      dashBtn.classList.remove('cooling');
+      dashSub.textContent = '就绪';
+    }
+
     const comboEl = $('hud-combo');
+    comboEl.classList.remove('t2', 't3');
     if (game.combo >= 3) {
-      comboEl.textContent = `${game.combo} 连喂！`;
+      const tier = game.comboTier;
+      if (tier === 2) comboEl.classList.add('t2');
+      else if (tier === 3) comboEl.classList.add('t3');
+      comboEl.textContent = tier === 3 ? `${game.combo} 连喂 · 巅峰！` : `${game.combo} 连喂！`;
       comboEl.classList.remove('hidden');
     } else {
       comboEl.classList.add('hidden');
@@ -864,10 +986,13 @@ export function mountWebGame() {
     if (game.messageTime > 0 && game.notice) {
       notice.textContent = game.notice;
       notice.classList.remove('hidden');
+    } else if (game.banquet) {
+      notice.textContent = `团建大圆桌 · 坚持 ${game.banquet.progress.toFixed(1)}/${game.banquet.need}s (剩 ${Math.ceil(game.banquet.timeLeft)}s)`;
+      notice.classList.remove('hidden');
     } else if (game.rush > 0) {
       notice.textContent = `爆单客流潮 · 剩 ${Math.ceil(game.rush)}s`;
       notice.classList.remove('hidden');
-    } else if (game.time > 10 && game.time < 325 && secToRush <= 3) {
+    } else if (game.time > 10 && game.time < BOSS_SPAWN_TIME - 5 && secToRush <= 3) {
       notice.textContent = `客流高峰 ${Math.ceil(secToRush)} 秒后涌来！`;
       notice.classList.remove('hidden');
     } else {
@@ -920,15 +1045,23 @@ export function mountWebGame() {
 
     if (game.result && !receiptShown) {
       receiptShown = true;
+      const card = $('receipt-card');
+      const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
+      card.classList.toggle('black-gold', isBlackGold);
+      $('rc-grade').textContent = game.grade;
+      $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
       $('rc-sub').textContent = `营业时刻 ${formatNightClock(game.time)} · 夜市单局结算`;
       $('rc-result').textContent = game.result;
-      $('rc-time').textContent = formatDuration(game.time);
+      $('rc-time').textContent = formatDuration(game.time + game.overtime);
       $('rc-fed').textContent = `${game.fed} 人`;
       $('rc-combo').textContent = `${game.maxCombo} 连`;
+      $('rc-perfect').textContent = `${game.perfectCount} 次`;
       $('rc-fever').textContent = `${game.bursts} 次`;
       $('rc-ace').textContent = game.ace;
       $('rc-coins').textContent = `${game.coins} 金币`;
       $('rc-title').textContent = game.title;
+      const allBook = save.book.every(Boolean);
+      $('rc-foot').textContent = allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃';
       receiptOverlay.classList.remove('hidden');
     }
   }
@@ -1020,7 +1153,83 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 2. 牛油火锅（抛物线飞锅 + 落点预警 + 多层沸腾红油池）与臭豆腐香气波（kind === 6）
+    // 1.2 突发大单：公司团建露天大圆桌
+    if (game.banquet) {
+      const bq = game.banquet;
+      const pct = Math.min(1, bq.progress / bq.need);
+      ctx.save();
+      ctx.translate(bq.x, bq.y);
+      ctx.fillStyle = 'rgba(255, 200, 66, 0.14)';
+      ctx.beginPath();
+      ctx.arc(0, 0, bq.r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 214, 90, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, bq.r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (pct > 0) {
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(0, 0, bq.r - 6, -Math.PI / 2, -Math.PI / 2 + TAU * pct);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fff5d6';
+      ctx.font = 'bold 16px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`团建大圆桌 ${Math.ceil(bq.need - bq.progress)}s`, 0, -bq.r - 12);
+      ctx.restore();
+    }
+
+    // 1.5 地面残留（臭豆腐毒雾 / 糖画金丝减速带）
+    for (const hz of game.hazards) {
+      ctx.save();
+      ctx.translate(hz.x, hz.y);
+      ctx.globalAlpha = Math.min(0.85, hz.life * 0.5);
+      if (hz.kind === 'tofu') {
+        const g = ctx.createRadialGradient(0, 0, 10, 0, 0, hz.r);
+        g.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
+        g.addColorStop(1, 'rgba(192, 132, 252, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, hz.r, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(255, 214, 90, 0.25)';
+        ctx.strokeStyle = 'rgba(255, 214, 90, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, hz.r, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 1.8 Boss 二阶段追踪强光聚光灯
+    for (const sp of game.spotlights) {
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      const g = ctx.createRadialGradient(0, 0, 8, 0, 0, sp.r);
+      g.addColorStop(0, 'rgba(255, 250, 210, 0.55)');
+      g.addColorStop(0.75, 'rgba(255, 92, 92, 0.32)');
+      g.addColorStop(1, 'rgba(255, 64, 64, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, sp.r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, sp.r, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. 牛油火锅（抛物线飞锅 + 落点预警 + 多层沸腾红油池）与臭豆腐香气波（kind === 6）与颠勺气浪（kind === 8）
     for (const q of game.shots.items) {
       if (q.kind === 2) {
         const isEvo = game.weapons[2] === 6;
@@ -1123,6 +1332,19 @@ export function mountWebGame() {
         ctx.arc(0, 0, curR * 0.96, 0, TAU);
         ctx.stroke();
         ctx.restore();
+      } else if (q.kind === 8) {
+        // 颠勺滑步起跳锅气冲击波
+        const progress = Math.min(1, q.age / 0.28);
+        const curR = q.r * (0.3 + 0.7 * progress);
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.globalAlpha = Math.max(0, 1 - progress);
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, curR, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -1180,9 +1402,7 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 4. 食客渲染（含预警线、Q弹动画、血条）
-    const palette = ['#64748b', '#facc15', '#ec4899', '#4ade80', '#fb923c', '#a855f7', '#fb923c', '#ef4444'];
-    const maxHps = [36, 28, 85, 58, 68, 620, 45, BOSS_MAX_HP, 48];
+    // 4. 食客渲染（含预警线、拍客闪光扇区、Q弹动画、血条）
     for (const e of game.guests.items) {
       // 骑手/Boss 冲锋预警红线
       if ((e.kind === 4 || e.kind === 7) && e.wait > 0) {
@@ -1193,6 +1413,20 @@ export function mountWebGame() {
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
         ctx.lineTo(e.x + Math.cos(e.angle) * 420, e.y + Math.sin(e.angle) * 420);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // 打卡拍客举自拍杆扇形闪光减速区
+      if (e.kind === 2 && e.wait > 0) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 250, 190, 0.24)';
+        ctx.strokeStyle = 'rgba(255, 235, 130, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.arc(e.x, e.y, 155, e.angle - 0.62, e.angle + 0.62);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
@@ -1265,22 +1499,24 @@ export function mountWebGame() {
       }
       ctx.restore();
 
-      // 饥饿条（非满血或精英/Boss时显示）
-      if (e.hp < maxHps[e.kind] || e.kind === 5 || e.kind === 7) {
+      // 饥饿条（非满血或精英/Boss/VIP时显示）
+      const mhp = Math.max(1, e.maxHp || e.hp);
+      if (e.hp < mhp || e.kind === 5 || e.kind === 7 || e.kind === 9) {
         const bw = e.r * 1.9;
         const bx = e.x - bw / 2;
         const by = e.y - e.r - 14;
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
         ctx.fillRect(bx, by, bw, 6);
-        ctx.fillStyle = e.kind === 6 ? '#fb923c' : '#ff6b6b';
-        ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, e.hp / maxHps[e.kind])), 6);
+        ctx.fillStyle = e.kind === 9 ? '#ffd65a' : e.kind === 6 ? '#fb923c' : '#ff6b6b';
+        ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, e.hp / mhp)), 6);
       }
-      // 精英/Boss名称小签 或 食客催单反差气泡
-      if (e.kind === 5 || e.kind === 6 || e.kind === 7) {
-        ctx.fillStyle = '#fff5d6';
+      // 精英/Boss/VIP 名称小签 或 食客催单反差气泡
+      if (e.kind === 5 || e.kind === 6 || e.kind === 7 || e.kind === 9) {
+        ctx.fillStyle = e.kind === 9 ? '#ffd65a' : '#fff5d6';
         ctx.font = 'bold 12px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(names[e.kind], e.x, e.y - e.r - 19);
+        const tag = e.kind === 9 ? `金冠VIP探子 ${Math.ceil(e.life)}s` : names[e.kind];
+        ctx.fillText(tag, e.x, e.y - e.r - 19);
       } else if (e.taunt && e.fire <= 0 && (e.x - game.player.x) ** 2 + (e.y - game.player.y) ** 2 < 290 ** 2) {
         ctx.save();
         ctx.font = 'bold 11px "PingFang SC", sans-serif';
@@ -1325,11 +1561,50 @@ export function mountWebGame() {
       ctx.restore();
     }
 
+    // 5.5 Boss 差评三连弹幕
+    for (const b of game.enemyBullets) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.fillStyle = '#ef4444';
+      ctx.strokeStyle = '#fff1f2';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('差', 0, 4);
+      ctx.restore();
+    }
+
+    // 5.8 颠勺滑步残影线
+    if (game.dashTrail > 0) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 214, 90, ${(game.dashTrail / 0.26).toFixed(2)})`;
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(game.dashStart.x, game.dashStart.y);
+      ctx.lineTo(game.player.x, game.player.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 6. 玩家手绘小吃车
     ctx.save();
     ctx.translate(game.player.x, game.player.y);
-    if (game.fever > 0 || game.hot) {
-      ctx.fillStyle = game.fever > 0 ? 'rgba(255, 138, 61, 0.28)' : 'rgba(255, 82, 82, 0.2)';
+    if (game.shield > 0) {
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 56, 0, TAU);
+      ctx.stroke();
+    }
+    if (game.fever > 0 || game.hot || game.comboTier === 3) {
+      ctx.fillStyle =
+        game.fever > 0 ? 'rgba(255, 138, 61, 0.28)' : game.comboTier === 3 ? 'rgba(255, 214, 90, 0.25)' : 'rgba(255, 82, 82, 0.2)';
       ctx.beginPath();
       ctx.arc(0, 0, 62 + Math.sin(now * 0.015) * 6, 0, TAU);
       ctx.fill();
@@ -1381,7 +1656,7 @@ export function mountWebGame() {
 
     // 8. 飞行投射物、高压茶柱与召唤糖画（手绘贴图 + 火焰/流光拖尾）
     for (const q of game.shots.items) {
-      if (q.kind === 2 || q.kind === 6) continue;
+      if (q.kind === 2 || q.kind === 6 || q.kind === 8) continue;
       ctx.save();
       ctx.translate(q.x, q.y);
       ctx.rotate(q.angle);
@@ -1598,6 +1873,7 @@ export function mountWebGame() {
       if (steamAccum >= 0.14) {
         steamAccum = 0;
         fx.emitSteam(game.player.x, game.player.y);
+        if (game.comboTier === 3) fx.emitFlame(game.player.x, game.player.y + 18);
         for (const e of game.guests.items) {
           if (e.fire > 0) fx.emitFlame(e.x, e.y);
         }
