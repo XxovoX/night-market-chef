@@ -325,10 +325,10 @@ for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'web.t
   }
 }
 
-// 13. UI/UX 体验守卫：防误触二次确认、弹窗固定关闭、无障碍标签、选卡防误触与切后台自动暂停
+// 13. UI/UX 体验守卫：清空存档二次确认、弹窗固定关闭、无障碍标签、选卡防误触与切后台自动暂停
 const webSrc = readFileSync('web.ts', 'utf8');
 assert.ok(webSrc.includes('id="reset-confirm-box"'), 'web.ts 清空存档必须使用独立二次确认区，不能直接覆盖或与返回并排');
-assert.ok(webSrc.includes('id="pause-confirm-box"'), 'web.ts 暂停放弃进度必须带二次确认防误碰');
+assert.ok(!webSrc.includes('id="pause-confirm-box"') && !webSrc.includes('pause-danger-note'), 'web.ts 暂停菜单放弃操作保持干脆直达，不堆多余确认说明');
 assert.ok(
   webSrc.includes('id="btn-close-shop-x"') && webSrc.includes('id="btn-close-book-x"') && webSrc.includes('id="btn-close-pause"'),
   'web.ts 所有信息/暂停弹窗头部必须保留固定关闭按钮，防止滚动时退出入口被挤出视口'

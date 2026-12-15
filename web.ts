@@ -219,11 +219,13 @@ const CHOICE_META = (game: Game, id: number) => {
     MOD_ICONS[4], // 13 双灶并炒
   ];
   const tierBadge = hex?.tier === 'prism' ? '棱彩' : hex?.tier === 'gold' ? '黄金' : '白银';
+  const rawDesc = hex?.desc || '';
+  const fmtDesc = rawDesc.includes(' · ') ? rawDesc.replace(' · ', '\n') : rawDesc.replace('并回血', '\n并回血');
   return {
     icon: hexIcons[hexIdx] || UI_ICONS.fire,
     badge: tierBadge,
     title: hex?.name || '神秘强化',
-    desc: (hex?.desc || '').replace(' · ', '\n'),
+    desc: fmtDesc,
     tier: hex?.tier || ('silver' as const),
   };
 };
@@ -449,11 +451,12 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .tier-prism .choice-desc{color:#e7dcfb}
 .key-cap{font-size:10px;font-weight:900;min-width:17px;height:17px;padding:0 4px;border-radius:4px;background:rgba(12,18,30,.85);border:1px solid rgba(200,155,60,.45);color:#f0d28a;display:inline-flex;align-items:center;justify-content:center}
 .card-key-corner{position:absolute;right:7px;top:7px;z-index:2}
-.reroll-bar{display:flex;align-items:center;justify-content:center;gap:10px}
-.reroll-btn{border:1.5px solid rgba(200,155,60,.62);background:linear-gradient(180deg,#162436,#0c1522);color:#f0d28a;border-radius:999px;padding:8px 20px;font-size:12.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 6px 16px rgba(0,0,0,.45);transition:transform .1s,border-color .15s,color .15s}
-.reroll-btn:hover{border-color:#ffd65a;color:#fff7dc}
-.reroll-btn:active{transform:scale(.96)}
-.reroll-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.reroll-bar{display:flex;align-items:center;justify-content:center}
+.reroll-btn{position:relative;width:48px;height:48px;padding:0;border-radius:50%;border:2px solid #c89b3c;background:radial-gradient(circle at 35% 30%,#1b2f47,#0b1524);color:#f5d88e;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px rgba(10,18,30,.72),0 6px 18px rgba(0,0,0,.55),inset 0 0 12px rgba(200,155,60,.22);transition:transform .12s,border-color .15s,box-shadow .15s,color .15s}
+.reroll-btn:hover{border-color:#ffe082;color:#fff7dc;box-shadow:0 0 0 3px rgba(10,18,30,.72),0 0 18px rgba(255,214,90,.42),inset 0 0 14px rgba(255,214,90,.3)}
+.reroll-btn:active{transform:scale(.92)}
+.reroll-btn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.reroll-count{position:absolute;right:-4px;bottom:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:linear-gradient(180deg,#ffe082,#c89b3c);color:#1c0f04;border:1.5px solid #0b1524;font-size:11px;font-weight:900;line-height:17px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.55)}
 
 /* 改造商店 & 图鉴 */
 .shop-item,.book-item{background:var(--panel-light);border:1.5px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -496,7 +499,6 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .pause-spice-row{display:flex;flex-wrap:wrap;gap:6px}
 .pause-spice-chip{background:rgba(16,22,36,.75);border:1px solid rgba(147,197,253,.4);border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800;color:#dbeafe;display:inline-flex;align-items:center;gap:4px}
 .pause-danger-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.pause-danger-note{font-size:11px;color:#fca5a5;opacity:.82;text-align:center}
 
 /* 热敏小票 */
 .receipt-shell{width:100%;max-width:366px;max-height:94%;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:10px 2px 4px;scrollbar-width:thin;scrollbar-color:rgba(255,214,90,.35) transparent}
@@ -642,7 +644,7 @@ export function mountWebGame() {
           </div>
           <div class="choice-list" id="choice-list"></div>
           <div class="reroll-bar">
-            <button class="reroll-btn hidden" id="btn-reroll" type="button">全部重随 · 剩 2 次</button>
+            <button class="reroll-btn hidden" id="btn-reroll" type="button" aria-label="刷新强化"></button>
           </div>
         </div>
       </div>
@@ -672,19 +674,9 @@ export function mountWebGame() {
           <div class="modal-foot">
             <button class="btn btn-primary" id="btn-resume" type="button">继续颠勺</button>
             <button class="btn btn-secondary" id="btn-settle-pause" type="button">提前收摊结算</button>
-            <div class="danger-confirm hidden" id="pause-confirm-box">
-              <div class="danger-confirm-txt" id="pause-confirm-txt">放弃本局将不结算本局金币，确定吗？</div>
-              <div class="btn-row">
-                <button class="btn btn-ghost" id="btn-pause-cancel" type="button">取消</button>
-                <button class="btn btn-danger-solid" id="btn-pause-confirm" type="button">确认放弃</button>
-              </div>
-            </div>
-            <div id="pause-danger-wrap" style="display:flex;flex-direction:column;gap:5px">
-              <div class="pause-danger-row">
-                <button class="btn btn-danger" id="btn-restart-pause" type="button">放弃并重开</button>
-                <button class="btn btn-danger" id="btn-home-pause" type="button">放弃回首页</button>
-              </div>
-              <div class="pause-danger-note" id="pause-danger-note">以上两项不结算本局收入</div>
+            <div class="pause-danger-row">
+              <button class="btn btn-danger" id="btn-restart-pause" type="button">放弃并重开</button>
+              <button class="btn btn-danger" id="btn-home-pause" type="button">放弃回首页</button>
             </div>
           </div>
         </div>
@@ -802,7 +794,6 @@ export function mountWebGame() {
   let movedInRun = false;
   let dashedInRun = false;
   let hintDismissed = false;
-  let pendingPauseDanger: 'restart' | 'home' | null = null;
   let toastTimer = 0;
 
   let inputMode: 'touch' | 'keyboard' =
@@ -937,12 +928,6 @@ export function mountWebGame() {
     bookOverlay.classList.add('hidden');
   }
 
-  function resetPauseConfirm() {
-    pendingPauseDanger = null;
-    $('pause-confirm-box').classList.add('hidden');
-    $('pause-danger-wrap').classList.remove('hidden');
-  }
-
   function openPause() {
     if (!game || game.result || game.choices.length) return;
     paused = true;
@@ -950,14 +935,12 @@ export function mountWebGame() {
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
-    resetPauseConfirm();
     renderPauseBuild();
     pauseOverlay.classList.remove('hidden');
   }
 
   function closePause() {
     paused = false;
-    resetPauseConfirm();
     pauseOverlay.classList.add('hidden');
   }
 
@@ -1018,9 +1001,6 @@ export function mountWebGame() {
     }
     sTitle.classList.toggle('hidden', !hasAnySyn);
     sEl.classList.toggle('hidden', !hasAnySyn);
-
-    const noLoss = game.coins === 0 && game.fed < 10;
-    $('pause-danger-note').classList.toggle('hidden', noLoss);
   }
 
   function refreshMenu() {
@@ -1313,29 +1293,6 @@ export function mountWebGame() {
     }, 2000);
   }
 
-  function requestPauseDanger(action: 'restart' | 'home') {
-    if (!game) {
-      if (action === 'restart') startRun();
-      else goHome();
-      return;
-    }
-    const hasProgress = game.coins > 0 || game.fed >= 10 || game.time >= 15;
-    if (!hasProgress) {
-      if (action === 'restart') startRun();
-      else goHome();
-      return;
-    }
-    pendingPauseDanger = action;
-    const actionLabel = action === 'restart' ? '放弃并重开' : '放弃并返回首页';
-    $('pause-confirm-txt').textContent =
-      game.coins > 0
-        ? `当前已赚 ${game.coins} 金币，${actionLabel}将不保留本局收入（点上方「提前收摊结算」可保留金币）`
-        : `当前已营业 ${formatDuration(game.time + game.overtime)}，确定要${actionLabel}吗？`;
-    $('btn-pause-confirm').textContent = action === 'restart' ? '确认放弃重开' : '确认放弃返回';
-    $('pause-danger-wrap').classList.add('hidden');
-    $('pause-confirm-box').classList.remove('hidden');
-  }
-
   $('btn-start').onclick = startRun;
   $('btn-again').onclick = startRun;
   $('btn-home-receipt').onclick = () => goHome(false);
@@ -1390,15 +1347,8 @@ export function mountWebGame() {
   $('btn-pause').onclick = openPause;
   $('btn-resume').onclick = closePause;
   $('btn-close-pause').onclick = closePause;
-  $('btn-restart-pause').onclick = () => requestPauseDanger('restart');
-  $('btn-home-pause').onclick = () => requestPauseDanger('home');
-  $('btn-pause-cancel').onclick = resetPauseConfirm;
-  $('btn-pause-confirm').onclick = () => {
-    const act = pendingPauseDanger;
-    resetPauseConfirm();
-    if (act === 'restart') startRun();
-    else if (act === 'home') goHome();
-  };
+  $('btn-restart-pause').onclick = startRun;
+  $('btn-home-pause').onclick = () => goHome(false);
 
   function doReroll() {
     if (!game || !game.choices.length || performance.now() < choiceUnlockAt) return;
@@ -1419,7 +1369,6 @@ export function mountWebGame() {
   $('btn-settle-pause').onclick = () => {
     if (!game) return;
     paused = false;
-    resetPauseConfirm();
     pauseOverlay.classList.add('hidden');
     game.finish('提前打烊');
     updateHud();
@@ -1471,8 +1420,7 @@ export function mountWebGame() {
       } else if (!bookOverlay.classList.contains('hidden')) {
         closeBook();
       } else if (paused) {
-        if (pendingPauseDanger) resetPauseConfirm();
-        else closePause();
+        closePause();
       } else if (game && !game.result && !game.choices.length) {
         openPause();
       }
@@ -1704,10 +1652,8 @@ export function mountWebGame() {
         const rerollBtn = $('btn-reroll') as HTMLButtonElement;
         if (game.rerolls > 0) {
           rerollBtn.classList.remove('hidden');
-          rerollBtn.innerHTML =
-            inputMode === 'keyboard'
-              ? `${rerollSvg}<span>免费刷新 · 剩 ${game.rerolls} 次</span><span class="key-cap">R</span>`
-              : `${rerollSvg}<span>免费刷新 · 剩 ${game.rerolls} 次</span>`;
+          rerollBtn.innerHTML = `${rerollSvg}<span class="reroll-count">${game.rerolls}</span>`;
+          rerollBtn.setAttribute('aria-label', `刷新强化，剩余 ${game.rerolls} 次`);
         } else {
           rerollBtn.classList.add('hidden');
         }
