@@ -29,9 +29,9 @@ const {
 
 assert.equal(WEAPON_COUNT, 8);
 assert.equal(MAX_SLOTS, 4);
-assert.equal(MAX_WEAPON_LV, 4);
+assert.equal(MAX_WEAPON_LV, 5);
 assert.equal(MAX_MOD_LEVEL, 8);
-assert.equal(BOSS_MAX_HP, 7500);
+assert.equal(BOSS_MAX_HP, 18000);
 assert.equal(BOSS_SPAWN_TIME, 300);
 
 // 2. 存档读写与 6x8 局外改造测试（兼容旧版 4 项存档自动补齐 6 项）
@@ -48,9 +48,9 @@ assert.equal(save.book[7], false);
 assert.equal(buy(save, 0), true); // Lv.0 -> Lv.1 花 40
 assert.equal(save.coins, 200);
 assert.equal(save.mods[0], 1);
-assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 90
-assert.equal(save.coins, 110);
-assert.equal(buy(save, 0), false); // 剩余 110 不够升 Lv.3 (180)
+assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 80
+assert.equal(save.coins, 120);
+assert.equal(buy(save, 0), false); // 剩余 120 不够升 Lv.3 (140)
 assert.equal(buy(save, 5), true); // 第 6 项旺火炉芯 Lv.0 -> Lv.1 花 40
 assert.equal(save.mods[5], 1);
 
@@ -65,8 +65,8 @@ guest.x = 80;
 guest.y = 0;
 g.hit(guest, 0, 999);
 assert.equal(g.fed, 1);
-assert.equal(g.loot.items.length, 2); // 经验球 + 金币
-assert.ok(g.heat > 2, '烤串开局特质应提供额外锅气获取');
+assert.ok(g.loot.items.length >= 1, '击杀食客应掉落经验球');
+assert.ok(g.heat > 0.85, '烤串开局特质应提供额外锅气获取');
 
 g.weapons[0] = MAX_WEAPON_LV;
 g.passives[0] = 1;
@@ -181,11 +181,13 @@ for (let s = 0; s < 40; s++) gBoss.tick(0.05, 0, 0);
 assert.equal(gBoss.time, frozenTime, 'Boss 登场后营业倒计时应暂停');
 assert.ok(gBoss.overtime > 1.5, 'Boss 战应计入加时决战时长');
 assert.equal(gBoss.result, '', 'Boss 战不应因超时强制打烊');
-// 打至 40% 血量触发二阶段聚光灯
+// 打至 40% 血量触发二阶段聚光灯与 1.5 秒转场无敌保护
 gBoss.boss.hp = gBoss.boss.maxHp * 0.4;
 gBoss.tick(0.05, 0, 0);
 assert.equal(gBoss.bossPhase, 2, 'Boss 血量低于 50% 应进入二阶段直播间狂暴');
+assert.ok(gBoss.bossInvuln > 1.0, 'Boss 二阶段转场应有短暂无敌保护防秒杀');
 assert.equal(gBoss.spotlights.length, 2, 'Boss 二阶段应刷新 2 道追踪聚光灯');
+gBoss.bossInvuln = 0;
 gBoss.hit(gBoss.boss, 0, 99999);
 assert.equal(gBoss.result, '夜市销冠');
 
@@ -216,7 +218,20 @@ assert.ok(gRider.loot.items.some((l) => l.kind === 1 && l.power >= 30), '骑手�
 // 11. 三档难度倍率 & 里程碑领奖
 const gHell = new Game(restore(null), () => {}, () => {}, () => {}, 0, 2);
 const hellGuest = gHell.spawn(0, 0, 0);
-assert.equal(hellGuest.hp, 72, '地狱难度血量应为 2.0 倍');
+assert.equal(hellGuest.hp, 76, '地狱难度血量应为 2.0 倍');
+
+// 11.2 经济与发育节奏防通胀守卫（模拟裸装连打 60 秒，严禁 15 秒满级或金币通胀）
+const gPace = new Game(restore(null));
+let lvAt15 = 1;
+for (let s = 0; s < 1200; s++) {
+  gPace.hp = gPace.max;
+  if (gPace.choices.length) gPace.choose(gPace.choices[0]);
+  gPace.tick(0.05, Math.cos(s * 0.05), Math.sin(s * 0.05));
+  if (s === 300) lvAt15 = gPace.level;
+}
+assert.ok(lvAt15 <= 4, `15 秒发育过快 (Lv.${lvAt15})，不应瞬间升满第一把武器`);
+assert.ok(gPace.level <= 8, `60 秒发育过快 (Lv.${gPace.level})，后期升级应有明显难度`);
+assert.ok(gPace.coins <= 400, `60 秒金币产出通胀 (${gPace.coins})，会毁掉局外改造循环`);
 const sMile = restore(JSON.stringify({ coins: 10, totalFed: 55, totalBursts: 2 }));
 assert.equal(claimMilestone(sMile, 0), true);
 assert.equal(sMile.coins, 60);

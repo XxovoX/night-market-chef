@@ -88,27 +88,9 @@ const CHOICE_META = (game: Game, id: number) => {
     else if (id === 5) desc = next === 3 ? '双茶柱齐喷 · 射程+' : next === 5 ? '三茶柱横扫 · 伤害+22%' : '茶柱加粗 · 伤害 +22%';
     else if (id === 6) desc = '香气圈 +22% · 伤害 +25%';
     else desc = `糖兽 ${Math.min(4, lv)}→${Math.min(4, next)} 只 · 移速+`;
-    let badge = lv === 0 ? '新菜' : next === MAX_WEAPON_LV ? '满级' : `Lv.${next}`;
-    if (lv === 0) {
-      for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
-        const info = SYNERGY_INFO[tag];
-        if (!info.weapons.includes(id)) continue;
-        const cur = game.synergyCount(tag);
-        if (cur === 1) {
-          badge = `点亮${info.short}2`;
-          break;
-        }
-        if (cur === 2) {
-          badge = `凑齐${info.short}3`;
-          break;
-        }
-      }
-    } else if (next === MAX_WEAPON_LV && game.passives[id] > 0) {
-      badge = '下级进化';
-    }
     return {
       icon: DISH_ICONS[id],
-      badge,
+      badge: lv === 0 ? '新菜' : `Lv.${next}`,
       title: dishes[id],
       desc,
       tier: 'gold' as const,
@@ -117,11 +99,9 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT * 2) {
     const idx = id - WEAPON_COUNT;
     const lv = game.passives[idx];
-    const isPartner = game.weapons[idx] > 0;
-    const badge = lv === 0 ? (isPartner ? '搭档进化' : '调料') : lv === 2 ? '满级质变' : `Lv.${lv + 1}`;
     return {
       icon: SPICE_ICONS[idx],
-      badge,
+      badge: lv === 0 ? '调料' : `Lv.${lv + 1}`,
       title: spices[idx],
       desc: effects[idx],
       tier: 'silver' as const,
@@ -151,7 +131,7 @@ const CHOICE_META = (game: Game, id: number) => {
     return { icon: UI_ICONS.drink, badge: '补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
+    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客', desc: '金币 +30', tier: 'gold' as const };
   }
   if (id === WEAPON_COUNT * 3 + 2) {
     return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
@@ -320,6 +300,18 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .diff-chip.on{border-color:#ff9e43;background:linear-gradient(180deg,rgba(255,123,59,.35),rgba(196,49,49,.28));color:#fff4d6}
 .synergy-bar{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
 .syn-pill{font-size:11px;font-weight:900;padding:3px 8px;border-radius:999px;background:rgba(255,123,59,.24);border:1px solid rgba(255,214,90,.65);color:#ffe082}
+.equip-grid{display:flex;flex-direction:column;gap:5px;margin-top:2px}
+.equip-row{display:flex;align-items:center;gap:6px}
+.equip-tag{font-size:10px;font-weight:900;color:#d6c4d8;opacity:.85;width:24px;flex-shrink:0}
+.equip-cell{position:relative;width:34px;height:34px;border-radius:8px;background:rgba(20,14,24,.72);border:1.5px solid rgba(255,204,102,.55);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.equip-cell.spice{width:30px;height:30px;border-radius:50%;border-color:rgba(147,197,253,.55);background:rgba(16,22,36,.75)}
+.equip-cell.empty{border-style:dashed;border-color:rgba(255,255,255,.18);background:rgba(14,10,20,.38)}
+.equip-cell.evo{border-color:#ffd65a;background:linear-gradient(135deg,rgba(56,189,248,.28),rgba(244,114,182,.3),rgba(255,214,90,.35));box-shadow:0 0 10px rgba(255,214,90,.55)}
+.equip-cell img{width:24px;height:24px;object-fit:contain}
+.equip-cell.spice img{width:20px;height:20px}
+.equip-lv{position:absolute;right:-3px;bottom:-3px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:#1b1220;border:1px solid #ffd65a;color:#ffe58f;font-size:9.5px;font-weight:900;line-height:13px;text-align:center}
+.equip-cell.spice .equip-lv{border-color:#93c5fd;color:#dbeafe}
+.equip-cell.evo .equip-lv{background:#ffd65a;color:#261202;border-color:#fff7d6}
 .dash-btn{pointer-events:auto;position:absolute;right:18px;bottom:34px;width:74px;height:74px;border-radius:50%;border:3px solid #ffd65a;background:radial-gradient(circle at 30% 30%,#ff9b42,#c43131);color:#fff7e6;font-weight:900;font-size:14px;box-shadow:0 6px 20px rgba(255,120,40,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;user-select:none;touch-action:none}
 .dash-btn.cooling{filter:grayscale(.75) brightness(.72);border-color:rgba(255,255,255,.35);box-shadow:none}
 @keyframes perfectPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,224,102,.85),0 6px 24px rgba(255,214,90,.7)}50%{transform:scale(1.1);box-shadow:0 0 0 12px rgba(255,224,102,0),0 6px 28px rgba(255,214,90,.95)}}
@@ -955,19 +947,34 @@ export function mountWebGame() {
     }
 
     const slots = $('hud-slots');
-    let slotsHtml = '';
+    const eqW: { i: number; lv: number }[] = [];
+    const eqP: { i: number; lv: number }[] = [];
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      const lv = game.weapons[i];
-      if (!lv) continue;
-      const isEvo = lv === 6;
-      slotsHtml += `<div class="slot${isEvo ? ' evo' : ''}">${ico(DISH_ICONS[i], 'ico-sm')} ${isEvo ? packageNames[i] : `${dishes[i]} Lv.${lv}`}</div>`;
+      if (game.weapons[i] > 0) eqW.push({ i, lv: game.weapons[i] });
+      if (game.passives[i] > 0) eqP.push({ i, lv: game.passives[i] });
     }
-    for (let i = 0; i < WEAPON_COUNT; i++) {
-      const lv = game.passives[i];
-      if (!lv) continue;
-      slotsHtml += `<div class="slot">${ico(SPICE_ICONS[i], 'ico-sm')} ${spices[i]} Lv.${lv}</div>`;
+    let wRow = '<div class="equip-row"><span class="equip-tag">主菜</span>';
+    for (let s = 0; s < MAX_SLOTS; s++) {
+      const it = eqW[s];
+      if (!it) {
+        wRow += '<div class="equip-cell empty"></div>';
+      } else {
+        const isEvo = it.lv === 6;
+        wRow += `<div class="equip-cell${isEvo ? ' evo' : ''}" title="${isEvo ? packageNames[it.i] : dishes[it.i]}">${ico(DISH_ICONS[it.i], 'ico-sm')}<span class="equip-lv">${isEvo ? 'MAX' : it.lv}</span></div>`;
+      }
     }
-    slots.innerHTML = slotsHtml;
+    wRow += '</div>';
+    let pRow = '<div class="equip-row"><span class="equip-tag">调料</span>';
+    for (let s = 0; s < MAX_SLOTS; s++) {
+      const it = eqP[s];
+      if (!it) {
+        pRow += '<div class="equip-cell spice empty"></div>';
+      } else {
+        pRow += `<div class="equip-cell spice" title="${spices[it.i]}">${ico(SPICE_ICONS[it.i], 'ico-sm')}<span class="equip-lv">${it.lv}</span></div>`;
+      }
+    }
+    pRow += '</div>';
+    slots.innerHTML = `<div class="equip-grid">${wRow}${pRow}</div>`;
 
     // 2.0 极简羁绊徽章（仅激活 2/3 件套时展示）
     const synEl = $('hud-synergy');
