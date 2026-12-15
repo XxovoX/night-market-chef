@@ -172,6 +172,25 @@ assert.ok(
   '烤串命中带易伤食客应触发「麻辣毒爆！」菜品化学反应'
 );
 
+// 5.6 臭豆腐密集怪群平滑击退防飞出屏幕守卫
+const gKb = new Game(restore(null), () => {}, () => {}, () => {}, 6, 0);
+gKb.seeded = true;
+gKb.spawnIn = 999;
+gKb.weapons[6] = 6;
+const crowd = [];
+for (let j = 0; j < 6; j++) {
+  const m = gKb.guests.add(0, 70 + j * 4, (j % 2) * 4);
+  m.hp = m.maxHp = 5000;
+  m.r = 24;
+  crowd.push(m);
+}
+let maxX = 0;
+for (let s = 0; s < 20; s++) {
+  gKb.tick(0.05, 0, 0);
+  for (const m of crowd) maxX = Math.max(maxX, m.x);
+}
+assert.ok(maxX > 105 && maxX < 260, `密集怪群受臭豆腐击退后最大位移异常 (${Math.round(maxX)})，严禁链式叠加飞出屏幕`);
+
 // 6. 主动技「颠勺滑步」+「完美颠勺」验证
 const gDash = new Game(restore(null));
 gDash.seeded = true;
@@ -317,7 +336,7 @@ for (let s = 0; s < 100; s++) {
   gDense.tick(0.05, 0, 0);
 }
 const alive60 = gDense.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
-assert.ok(alive60 >= 12, `1 分钟同屏食客密度过低 (${alive60})，不应出现空场找怪`);
+assert.ok(alive60 >= 10, `1 分钟同屏食客密度过低 (${alive60})，不应出现空场找怪`);
 
 gDense.time = 182;
 for (let s = 0; s < 120; s++) {

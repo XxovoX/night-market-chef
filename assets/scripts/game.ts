@@ -797,11 +797,18 @@ export class Game {
   }
 
   private knockback(e: Thing, angle: number, distPx: number) {
-    // 丝滑物理冲量击退（取代瞬移）：v0 = distPx * 9.5，按 exp(-9.5 * dt) 在 ~0.24s 内自然滑行刹停
-    const v0 = distPx * 9.5
-    const maxV = 680
-    e.kbx = Math.max(-maxV, Math.min(maxV, e.kbx + Math.cos(angle) * v0))
-    e.kby = Math.max(-maxV, Math.min(maxV, e.kby + Math.sin(angle) * v0))
+    // 丝滑物理冲量击退（严格限速防多源叠加飞出屏幕）：v0 = min(460, distPx * 8.5)，约 0.22s 自然滑行刹停
+    const clampedDist = Math.min(85, Math.max(0, distPx))
+    const v0 = clampedDist * 8.5
+    let nx = e.kbx + Math.cos(angle) * v0
+    let ny = e.kby + Math.sin(angle) * v0
+    const spd = Math.hypot(nx, ny)
+    if (spd > 460) {
+      nx = (nx / spd) * 460
+      ny = (ny / spd) * 460
+    }
+    e.kbx = nx
+    e.kby = ny
     e.squish = Math.max(e.squish, 0.22)
     if (this.passives[6] >= 3) e.kbCrash = true
   }
@@ -2080,6 +2087,11 @@ export class Game {
       if (e.chemCd > 0) e.chemCd = Math.max(0, e.chemCd - dt)
       let kbSliding = false
       if (e.kbx !== 0 || e.kby !== 0) {
+        const kbSpd = Math.hypot(e.kbx, e.kby)
+        if (kbSpd > 460) {
+          e.kbx = (e.kbx / kbSpd) * 460
+          e.kby = (e.kby / kbSpd) * 460
+        }
         const nextX = e.x + e.kbx * dt
         const nextY = e.y + e.kby * dt
         const clampedX = Math.max(-ARENA_HALF_W - 20, Math.min(ARENA_HALF_W + 20, nextX))
@@ -2087,23 +2099,21 @@ export class Game {
         const hitWall = clampedX !== nextX || clampedY !== nextY
         e.x = clampedX
         e.y = clampedY
-        const kbSpd = Math.hypot(e.kbx, e.kby)
         if (kbSpd > 85) {
           kbSliding = true
-          // 滑行中撞到身后食客时自然传递一点多米诺冲量，老坛酸笋满级触发 40 点碰撞伤害
-          this.grid.around(e, e.r + 6, (other) => {
-            if (other === e || other.life <= 0 || other.kind === 8 || other.kind === 7) return
-            other.kbx += e.kbx * 0.22
-            other.kby += e.kby * 0.22
-            if (e.kbCrash) {
+          // 老坛酸笋满级质变：击退滑行中撞墙或撞到其他食客触发 40 点碰撞伤害（不再互相叠加速度防链式飞出）
+          if (e.kbCrash) {
+            if (hitWall && e.life > 0) {
               e.kbCrash = false
-              this.hit(other, 6, 40, true)
-              if (e.life > 0) this.hit(e, 6, 40, true)
+              this.hit(e, 6, 40, true)
+            } else {
+              this.grid.around(e, e.r + 6, (other) => {
+                if (!e.kbCrash || other === e || other.life <= 0 || other.kind === 8 || other.kind === 7) return
+                e.kbCrash = false
+                this.hit(other, 6, 40, true)
+                if (e.life > 0) this.hit(e, 6, 40, true)
+              })
             }
-          })
-          if (hitWall && e.kbCrash && e.life > 0) {
-            e.kbCrash = false
-            this.hit(e, 6, 40, true)
           }
         }
         const decay = Math.exp(-9.5 * dt)
