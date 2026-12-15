@@ -189,8 +189,9 @@ gTime.time = 359.98;
 gTime.tick(0.05, 0, 0);
 assert.equal(gTime.result, '到点打烊');
 
-// 11.5 新爽感机制：开局 8 人热场、连击、免费刷新、棱彩海克斯、博主挑衅与吸金磁铁
-const gFun = new Game(restore(null));
+// 11.5 新爽感机制：开局 8 人热场、连击、三阶海克斯（白银/黄金/棱彩）、刷新、音效事件与磁铁
+const events = [];
+const gFun = new Game(restore(null), (ev) => events.push(ev));
 gFun.tick(0.05, 0, 0);
 assert.ok(gFun.guests.items.length >= 8, '开局第一帧应刷出热场食客群');
 gFun.time = 1.98;
@@ -198,18 +199,32 @@ gFun.tick(0.05, 0, 0);
 assert.ok(gFun.tauntTime > 0 && gFun.tauntBanner.length > 0, '2 秒应触发毒舌博主开局挑衅横幅');
 gFun.xp = gFun.need;
 gFun.offer();
+assert.ok(
+  events.some((e) => String(e).startsWith('hex_reveal_')),
+  '弹出海克斯应触发对应品质出现音效'
+);
 assert.equal(gFun.rerolls, 2);
 assert.equal(gFun.reroll(), true);
 assert.equal(gFun.rerolls, 1);
-gFun.choices = [27, 28, 29];
-gFun.choose(27);
-assert.equal(gFun.hexes[0], true, '应可选择棱彩大强化');
-const mag = gFun.loot.add(3, 0, 0);
+assert.ok(events.includes('hex_reroll'), '刷新应触发刷新音效');
+// 分别验证白银(27)、黄金(31)、棱彩(35)海克斯选择与音效
+gFun.choices = [27, 31, 35];
+assert.equal(gFun.tierOf(27), 'silver');
+assert.equal(gFun.tierOf(31), 'gold');
+assert.equal(gFun.tierOf(35), 'prism');
+gFun.choose(35);
+assert.equal(gFun.hexes[8], true, '应可选择棱彩海克斯');
+assert.ok(events.includes('hex_select_prism'), '选择棱彩海克斯应触发棱彩锁定音效');
+// 拾取经验、金币、磁铁应触发对应拾取音效
+gFun.loot.add(0, 0, 0).power = 5;
+gFun.loot.add(1, 0, 0).power = 5;
+gFun.loot.add(3, 0, 0);
 const distantXp = gFun.loot.add(0, 600, 0);
 distantXp.power = 10;
 gFun.tick(0.05, 0, 0);
 assert.ok(gFun.magnet > 0, '拾取磁铁应触发全屏吸物');
 assert.equal(distantXp.wait, 1, '磁铁期间应吸附远处掉落物');
+assert.ok(events.includes('pickup_xp') && events.includes('pickup_coin') && events.includes('pickup_magnet'));
 
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;

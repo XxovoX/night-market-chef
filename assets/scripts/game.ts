@@ -72,13 +72,35 @@ export const mods = ['炉灶火力', '防滑车轮', '叫卖大喇叭', '招牌�
 export const benefits = ['投喂量 +5%', '移速 +4%', '拾取范围 +15%', '耐心上限 +15']
 export const MOD_COSTS = [30, 80, 150, 260, 400]
 
-export const HEX_NAMES = ['吃饱二次爆香', '飞签一分二', '全街辣味传染', '爆单永动机']
-export const HEX_DESCS = [
-  '食客吃饱原地炸香投喂周围',
-  '投射物命中额外分裂2根追击签',
-  '所有食客吃辣都有概率喷火乱撞',
-  '锅气翻倍 · 爆单降落全屏金币雨',
+export type HexTier = 'silver' | 'gold' | 'prism'
+
+export interface IHexAugment {
+  id: number
+  tier: HexTier
+  name: string
+  desc: string
+}
+
+export const HEX_AUGMENTS: IHexAugment[] = [
+  // 白银海克斯 (27..30)
+  { id: 27, tier: 'silver', name: '轻便小推车', desc: '移速 +15% · 拾取范围 +25%' },
+  { id: 28, tier: 'silver', name: '加量不加价', desc: '全菜品投喂伤害 +18%' },
+  { id: 29, tier: 'silver', name: '备用酸梅汤', desc: '耐心上限 +25 并回血 40' },
+  { id: 30, tier: 'silver', name: '旺火煤气罐', desc: '锅气 +35% · 全攻速 +10%' },
+  // 黄金海克斯 (31..34)
+  { id: 31, tier: 'gold', name: '铁板重击', desc: '暴击率 +20% · 暴击击退顿帧' },
+  { id: 32, tier: 'gold', name: '老顾客回头', desc: '每喂饱 12 人爆 15 金币红包' },
+  { id: 33, tier: 'gold', name: '加辣不手软', desc: '辣味伤害 +35% · 井盖更持久' },
+  { id: 34, tier: 'gold', name: '顺风大磁铁', desc: '每 12 秒自动全屏吸取经验' },
+  // 棱彩海克斯 (35..38)
+  { id: 35, tier: 'prism', name: '吃饱二次爆香', desc: '食客吃饱原地炸香投喂周围' },
+  { id: 36, tier: 'prism', name: '飞签一分二', desc: '投射物命中分裂 2 根追击签' },
+  { id: 37, tier: 'prism', name: '全街辣味传染', desc: '所有食客吃辣都有概率喷火乱撞' },
+  { id: 38, tier: 'prism', name: '爆单永动机', desc: '锅气翻倍 · 爆单降落全屏金币雨' },
 ]
+
+export const HEX_NAMES = HEX_AUGMENTS.map((h) => h.name)
+export const HEX_DESCS = HEX_AUGMENTS.map((h) => h.desc)
 
 const TAUNTS = ['老板快点！', '排这么久？', '就这手艺？', '好饿啊！', '多放点辣！', '先拍个照']
 const PRAISES = ['真香！再来十串！', '绝了！五星好评！', '香迷糊了！', '老板加微信！']
@@ -243,6 +265,32 @@ export function buy(s: Save, i: number) {
 }
 
 export type EffectKind = 'hit' | 'crit' | 'fed' | 'fever' | 'boom' | 'hurt' | 'evo'
+export type SoundEvent =
+  | 'hit_0'
+  | 'hit_1'
+  | 'hit_2'
+  | 'hit_3'
+  | 'hit_4'
+  | 'hit_5'
+  | 'hit_6'
+  | 'hit_7'
+  | 'crit'
+  | 'fed'
+  | 'pickup_xp'
+  | 'pickup_coin'
+  | 'pickup_chest'
+  | 'pickup_magnet'
+  | 'hex_reveal_silver'
+  | 'hex_reveal_gold'
+  | 'hex_reveal_prism'
+  | 'hex_select_silver'
+  | 'hex_select_gold'
+  | 'hex_select_prism'
+  | 'hex_reroll'
+  | 'fever'
+  | 'boom'
+  | 'hurt'
+  | 'finish'
 
 export class Game {
   player = { x: 0, y: 0 }
@@ -274,7 +322,9 @@ export class Game {
   magnet = 0
   rush = 0
   seeded = false
-  hexes = [false, false, false, false]
+  autoMag = 12
+  hitstop = 0
+  hexes = Array.from({ length: 12 }, () => false)
   weapons = [1, 0, 0, 0, 0, 0, 0, 0]
   passives = [0, 0, 0, 0, 0, 0, 0, 0]
   output = [0, 0, 0, 0, 0, 0, 0, 0]
@@ -295,14 +345,24 @@ export class Game {
 
   constructor(
     public save: Save,
-    public sound = (id: number) => {},
+    public sound = (_id: number | SoundEvent) => {},
     public persist = () => {},
-    public onEffect = (_kind: EffectKind, _x: number, _y: number) => {},
+    public onEffect = (_kind: EffectKind, _x: number, _y: number, _weaponIdx?: number) => {},
     starterWeapon = 0
   ) {
     this.max = this.hp = 100 + 15 * save.mods[3]
     const sw = Math.max(0, Math.min(WEAPON_COUNT - 1, starterWeapon | 0))
     this.weapons = Array.from({ length: WEAPON_COUNT }, (_, i) => (i === sw ? 1 : 0))
+  }
+
+  tierOf(cid: number): HexTier {
+    if (cid < WEAPON_COUNT) return 'gold'
+    if (cid < WEAPON_COUNT * 2) return 'silver'
+    if (cid < WEAPON_COUNT * 3) return 'prism'
+    if (cid === WEAPON_COUNT * 3) return 'silver'
+    if (cid === WEAPON_COUNT * 3 + 1) return 'gold'
+    if (cid === WEAPON_COUNT * 3 + 2) return 'prism'
+    return HEX_AUGMENTS[cid - 27]?.tier ?? 'silver'
   }
 
   get need() {
@@ -359,10 +419,17 @@ export class Game {
       if ((this.passives[i] > 0 && this.passives[i] < 3) || (this.passives[i] === 0 && pSlots < MAX_SLOTS))
         options.push(i + WEAPON_COUNT)
     }
-    // 野生棱彩海克斯大强化（Lv.3 / 精英宝箱必出 1 张，其余升级 22% 概率出现）
-    const availHex = [0, 1, 2, 3].filter((h) => !this.hexes[h] && !exclude.includes(27 + h))
-    if (availHex.length && out.length < 3 && (this.chest || this.level === 3 || rand(1) < 0.22)) {
-      out.push(27 + availHex[Math.floor(rand(availHex.length))])
+    // 三阶海克斯强化抽取：Lv.2/4 保底白银/黄金海克斯，Lv.3/精英宝箱必出棱彩海克斯，其余升级按概率出三阶强化
+    const pickHexByTier = (tier: HexTier) => {
+      const avail = HEX_AUGMENTS.filter((h, idx) => h.tier === tier && !this.hexes[idx] && !exclude.includes(h.id))
+      return avail.length ? avail[Math.floor(rand(avail.length))].id : -1
+    }
+    if (out.length < 3) {
+      let hexId = -1
+      if (this.chest || this.level === 3 || rand(1) < 0.18) hexId = pickHexByTier('prism')
+      if (hexId < 0 && (this.level === 4 || rand(1) < 0.32)) hexId = pickHexByTier('gold')
+      if (hexId < 0 && (this.level === 2 || rand(1) < 0.35)) hexId = pickHexByTier('silver')
+      if (hexId >= 0) out.push(hexId)
     }
     const fresh = options.filter((o) => !exclude.includes(o))
     const pool = fresh.length + out.length >= 3 ? fresh : options
@@ -370,6 +437,13 @@ export class Game {
     while (out.length < 3) out.push(...pool.splice(Math.floor(rand(pool.length)), 1))
     out.length = 3
     return out
+  }
+
+  private playRevealSound() {
+    const tiers = this.choices.map((c) => this.tierOf(c))
+    if (tiers.includes('prism')) this.sound('hex_reveal_prism')
+    else if (tiers.includes('gold')) this.sound('hex_reveal_gold')
+    else this.sound('hex_reveal_silver')
   }
 
   offer() {
@@ -382,19 +456,21 @@ export class Game {
       if (this.passives[7] > 0) this.hp = Math.min(this.max, this.hp + 8 * this.passives[7])
     }
     this.choices = this.rollChoices()
-    this.sound(2)
+    this.playRevealSound()
   }
 
   reroll() {
     if (!this.choices.length || this.rerolls <= 0) return false
     this.rerolls--
     this.choices = this.rollChoices(this.choices)
-    this.sound(2)
+    this.sound('hex_reroll')
     return true
   }
 
   choose(i: number) {
     if (!this.choices.includes(i)) return
+    const tier = this.tierOf(i)
+    this.sound(tier === 'prism' ? 'hex_select_prism' : tier === 'gold' ? 'hex_select_gold' : 'hex_select_silver')
     if (i < WEAPON_COUNT) this.weapons[i]++
     else if (i < WEAPON_COUNT * 2) this.passives[i - WEAPON_COUNT]++
     else if (i < WEAPON_COUNT * 3) {
@@ -407,11 +483,16 @@ export class Game {
     } else if (i === WEAPON_COUNT * 3) this.hp = Math.min(this.max, this.hp + 35)
     else if (i === WEAPON_COUNT * 3 + 1) this.coins += 50
     else if (i === WEAPON_COUNT * 3 + 2) this.ignite()
-    else if (i >= 27 && i <= 30) {
+    else if (i >= 27 && i < 27 + HEX_AUGMENTS.length) {
       const h = i - 27
       this.hexes[h] = true
-      this.onEffect('evo', this.player.x, this.player.y)
-      this.say('棱彩强化：' + HEX_NAMES[h] + '！')
+      if (h === 2) {
+        this.max += 25
+        this.hp = Math.min(this.max, this.hp + 40)
+      }
+      this.onEffect(tier === 'prism' ? 'evo' : 'crit', this.player.x, this.player.y)
+      const label = tier === 'prism' ? '棱彩' : tier === 'gold' ? '黄金' : '白银'
+      this.say(`${label}海克斯：${HEX_AUGMENTS[h].name}！`)
     }
     this.choices = []
     this.offer()
@@ -421,9 +502,9 @@ export class Game {
     this.heat = 0
     this.fever = 8
     this.bursts++
-    this.sound(3)
+    this.sound('fever')
     this.onEffect('fever', this.player.x, this.player.y)
-    if (this.hexes[3]) {
+    if (this.hexes[11]) {
       for (let i = 0; i < 12; i++) {
         const a = (TAU * i) / 12
         const c = this.loot.add(1, this.player.x + Math.cos(a) * 140, this.player.y + Math.sin(a) * 140)
@@ -439,7 +520,7 @@ export class Game {
     this.save.coins += this.coins
     if (reason === '夜市销冠') this.save.wins++
     this.persist()
-    this.sound(2)
+    this.sound('finish')
   }
 
   spawn(k: number, a = rand(TAU), offset = 0) {
@@ -494,7 +575,7 @@ export class Game {
       this.rush = 10
       this.say('爆单客流潮！踩井盖辣味翻倍！')
     }
-    if (t % 45 >= 15) this.vents = []
+    if (t % 45 >= (this.hexes[6] ? 28 : 15)) this.vents = []
     this.hot = this.vents.some((v) => dist(v, this.player) <= 78 ** 2)
     this.spawnIn -= dt
     if (this.spawnIn <= 0) {
@@ -513,13 +594,16 @@ export class Game {
     const spicy = i === 0 || i === 2 || i === 6
     const sweet = i === 7
     const match = (spicy && (e.kind === 1 || e.kind === 5)) || (sweet && e.kind === 2)
-    const crit = match || rand(1) < 0.08 * this.passives[3]
+    const critChance = 0.08 * this.passives[3] + (this.hexes[4] ? 0.2 : 0)
+    const crit = match || rand(1) < critChance
     const eliteBonus = e.kind === 5 || e.kind === 7 ? 1 + 0.15 * this.passives[5] + (i === 5 && this.weapons[5] === 6 ? 0.4 : 0) : 1
     const fragileBonus = e.fragile > 0 ? 1.3 : 1
     const dmg =
       value *
       (crit ? 2 : 1) *
       (spicy && this.hot ? 1.5 : 1) *
+      (spicy && this.hexes[6] ? 1.35 : 1) *
+      (this.hexes[1] ? 1.18 : 1) *
       eliteBonus *
       fragileBonus *
       (1 + 0.12 * this.passives[2]) *
@@ -527,11 +611,16 @@ export class Game {
     this.output[i] += Math.min(e.hp, dmg)
     e.hp -= dmg
     e.flash = 0.09
-    this.sound(0)
-    this.onEffect(crit ? 'crit' : 'hit', e.x, e.y)
+    this.sound((`hit_${i}` as SoundEvent))
+    if (crit) {
+      this.sound('crit')
+      if (this.hexes[4] || e.kind === 5 || e.kind === 7) this.hitstop = Math.max(this.hitstop, 0.028)
+      if (this.hexes[4] && e.kind !== 7) move(e, aim(this.player, e), 24)
+    }
+    this.onEffect(crit ? 'crit' : 'hit', e.x, e.y, i)
     if (match) this.popup(e, '对味！')
     if (e.hp > 0) {
-      if ((e.kind === 3 || this.hexes[2]) && spicy && rand(1) < 0.35) {
+      if ((e.kind === 3 || this.hexes[10]) && spicy && rand(1) < 0.35) {
         e.fire = 1.5
         e.angle = rand(TAU)
         e.hits.clear()
@@ -539,8 +628,8 @@ export class Game {
       return
     }
     e.life = 0
-    this.sound(1)
-    this.onEffect('fed', e.x, e.y)
+    this.sound('fed')
+    this.onEffect('fed', e.x, e.y, i)
     if (e.kind === 6) {
       this.gotCat = true
       this.cat = 20
@@ -555,8 +644,12 @@ export class Game {
       this.popup(this.player, `${this.combo} 连喂！`, '#ffd65a')
     }
     this.popup(e, PRAISES[this.fed % PRAISES.length], '#ff99ae', e.kind)
-    if (this.hexes[0] && e.kind !== 7) {
-      this.onEffect('boom', e.x, e.y)
+    if (this.hexes[5] && this.fed % 12 === 0) {
+      this.loot.add(1, e.x, e.y - 16).power = 15
+    }
+    if (this.hexes[8] && e.kind !== 7) {
+      this.sound('boom')
+      this.onEffect('boom', e.x, e.y, i)
       this.grid.around(e, 110, (b) => {
         if (b !== e && b.life > 0) this.hit(b, i, 18)
       })
@@ -571,7 +664,10 @@ export class Game {
     if (e.kind === 5) this.loot.add(2, e.x, e.y - 32)
     else if (this.fed % 24 === 0) this.loot.add(3, e.x, e.y - 24)
     if (this.fever <= 0) {
-      const heatGain = (e.kind === 5 ? 15 : 2) * (1 + 0.2 * this.passives[6]) * (this.hexes[3] ? 2 : 1)
+      const heatGain =
+        (e.kind === 5 ? 15 : 2) *
+        (1 + 0.2 * this.passives[6] + (this.hexes[3] ? 0.35 : 0)) *
+        (this.hexes[11] ? 2 : 1)
       this.heat += heatGain
       if (this.heat >= 100) this.ignite()
     }
@@ -602,7 +698,7 @@ export class Game {
   }
 
   attack(dt: number) {
-    const speed = (this.fever > 0 ? 1.6 : 1) / (1 - 0.08 * this.passives[0])
+    const speed = ((this.fever > 0 ? 1.6 : 1) * (this.hexes[3] ? 1.1 : 1)) / (1 - 0.08 * this.passives[0])
     const p = this.player
     this.spin += dt * speed * (2 + this.weapons[1] * 0.55)
 
@@ -796,7 +892,7 @@ export class Game {
         if (q.life <= 0 || q.hits.has(e) || q.wait > this.time) return
         q.hits.add(e)
         this.hit(e, i, i === 0 ? 18 : 24 * (up ? 1.15 ** q.power : 1))
-        if (this.hexes[1] && q.power < 100) {
+        if (this.hexes[9] && q.power < 100) {
           for (const da of [-0.42, 0.42]) {
             const sub = this.shots.add(0, q.x, q.y, 0.55)
             sub.angle = q.angle + da
@@ -810,9 +906,11 @@ export class Game {
         if (i === 3) {
           q.power++
           if (up && q.power === 5) {
+            this.sound('boom')
+            this.hitstop = Math.max(this.hitstop, 0.045)
             this.grid.around(q, 128, (b) => this.hit(b, 3, 80))
             this.loot.add(1, q.x, q.y).power = 5 * (this.fever > 0 ? 2 : 1)
-            this.onEffect('boom', q.x, q.y)
+            this.onEffect('boom', q.x, q.y, 3)
             this.popup(q, '爆香！')
           }
           const next = this.nearest(q, e)
@@ -829,6 +927,10 @@ export class Game {
 
   tick(dt: number, x = 0, y = 0) {
     if (this.result || this.choices.length) return
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt)
+      return
+    }
     if (!this.seeded && this.time === 0) {
       this.seeded = true
       for (let j = 0; j < 8; j++) {
@@ -853,11 +955,19 @@ export class Game {
       if (this.comboTimer <= 0) this.combo = 0
     }
     this.schedule(dt)
+    if (this.hexes[7]) {
+      this.autoMag -= dt
+      if (this.autoMag <= 0) {
+        this.autoMag = 12
+        this.magnet = Math.max(this.magnet, 1.2)
+        this.sound('pickup_magnet')
+      }
+    }
     const p = this.player
     const s =
       (215 *
         dt *
-        (1 + 0.04 * this.save.mods[1] + 0.05 * this.passives[4]) *
+        (1 + 0.04 * this.save.mods[1] + 0.05 * this.passives[4] + (this.hexes[0] ? 0.15 : 0)) *
         (this.hot ? 1.3 : 1) *
         (this.fever ? 1.2 : 1)) /
       Math.max(1, Math.hypot(x, y))
@@ -914,6 +1024,7 @@ export class Game {
     if (damage && this.hurt <= 0) {
       this.hp -= damage * 0.25
       this.hurt = 0.25
+      this.sound('hurt')
       this.onEffect('hurt', p.x, p.y)
       if (this.hp <= 0) {
         this.hp = 0
@@ -922,18 +1033,24 @@ export class Game {
       }
     }
     this.attack(dt)
-    const pickupR = 145 * (1 + 0.15 * this.save.mods[2] + 0.18 * this.passives[7])
+    const pickupR = 145 * (1 + 0.15 * this.save.mods[2] + 0.18 * this.passives[7] + (this.hexes[0] ? 0.25 : 0))
     for (const q of this.loot.items) {
       const d = dist(q, p)
       if (this.cat > 0 || this.magnet > 0 || d < pickupR ** 2) q.wait = 1
       if (!q.wait) continue
       if (d < 30 ** 2) {
-        if (!q.kind) this.xp += q.power
-        else if (q.kind === 1) this.coins += q.power
-        else if (q.kind === 2) this.boxes++
-        else {
+        if (!q.kind) {
+          this.xp += q.power
+          this.sound('pickup_xp')
+        } else if (q.kind === 1) {
+          this.coins += q.power
+          this.sound('pickup_coin')
+        } else if (q.kind === 2) {
+          this.boxes++
+          this.sound('pickup_chest')
+        } else {
           this.magnet = 1.6
-          this.sound(2)
+          this.sound('pickup_magnet')
           this.say('吸金大磁铁！全屏一键收摊！')
         }
         q.life = 0

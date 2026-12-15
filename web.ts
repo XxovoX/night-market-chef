@@ -1,7 +1,6 @@
 import {
   Game,
-  HEX_DESCS,
-  HEX_NAMES,
+  HEX_AUGMENTS,
   MAX_SLOTS,
   Save,
   TAU,
@@ -20,67 +19,12 @@ import {
   restore,
   spices,
 } from './assets/scripts/game';
-import { DISH_ICONS, FxPool, MOD_ICONS, NightMarketBGM, SPICE_ICONS, UI_ICONS } from './assets/scripts/polish';
+import { DISH_ICONS, FxPool, MOD_ICONS, NightMarketBGM, SPICE_ICONS, SoundEngine, UI_ICONS } from './assets/scripts/polish';
 
 const ico = (src: string, cls = 'ico') => `<img class="${cls}" src="${src}" alt="" />`;
 
 const STORAGE_KEY = 'night_market_chef_save_v1';
 const VIEW_W = 750;
-
-class SoundBox {
-  ctx?: AudioContext;
-  muted = false;
-  last = [0, 0, 0, 0];
-
-  unlock() {
-    if (this.muted) return;
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    if (!this.ctx) this.ctx = new AC();
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-  }
-
-  play(id: number) {
-    if (this.muted) return;
-    const nowMs = performance.now();
-    // 60ms 节流，防止高频命中音频溢出
-    if (nowMs - (this.last[id] || 0) < 60) return;
-    this.last[id] = nowMs;
-    if (!this.ctx) this.unlock();
-    if (!this.ctx || this.ctx.state !== 'running') return;
-
-    const t = this.ctx.currentTime;
-    const tone = (freq: number, endFreq: number, dur: number, type: OscillatorType, gainVal: number, delay = 0) => {
-      if (!this.ctx) return;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, t + delay);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + delay + dur);
-      g.gain.setValueAtTime(gainVal, t + delay);
-      g.gain.exponentialRampToValueAtTime(0.0008, t + delay + dur);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t + delay);
-      osc.stop(t + delay + dur + 0.01);
-    };
-
-    if (id === 0) {
-      tone(340 + Math.random() * 110, 170, 0.055, 'triangle', 0.045);
-    } else if (id === 1) {
-      tone(520, 780, 0.08, 'sine', 0.065, 0);
-      tone(780, 1040, 0.11, 'sine', 0.055, 0.05);
-    } else if (id === 2) {
-      tone(523, 523, 0.11, 'triangle', 0.075, 0);
-      tone(659, 659, 0.11, 'triangle', 0.075, 0.07);
-      tone(784, 1046, 0.18, 'triangle', 0.08, 0.14);
-    } else {
-      tone(392, 587, 0.12, 'sawtooth', 0.065, 0);
-      tone(587, 880, 0.18, 'sawtooth', 0.07, 0.09);
-      tone(880, 1175, 0.24, 'triangle', 0.07, 0.2);
-    }
-  }
-}
 
 function loadSave(): Save {
   try {
@@ -125,7 +69,7 @@ const CHOICE_META = (game: Game, id: number) => {
     ][id];
     return {
       icon: DISH_ICONS[id],
-      badge: lv === 0 ? '新主菜' : `Lv.${lv + 1}`,
+      badge: lv === 0 ? '黄金 · 新菜' : `黄金 · Lv.${lv + 1}`,
       title: dishes[id],
       desc,
       tier: 'gold' as const,
@@ -136,7 +80,7 @@ const CHOICE_META = (game: Game, id: number) => {
     const lv = game.passives[idx];
     return {
       icon: SPICE_ICONS[idx],
-      badge: lv === 0 ? '新调料' : `Lv.${lv + 1}`,
+      badge: lv === 0 ? '白银 · 调料' : `白银 · Lv.${lv + 1}`,
       title: spices[idx],
       desc: effects[idx],
       tier: 'silver' as const,
@@ -156,29 +100,43 @@ const CHOICE_META = (game: Game, id: number) => {
     ][idx];
     return {
       icon: DISH_ICONS[idx],
-      badge: '进化',
+      badge: '棱彩 · 进化',
       title: packageNames[idx],
       desc: shortEvo,
       tier: 'prism' as const,
     };
   }
   if (id === WEAPON_COUNT * 3) {
-    return { icon: UI_ICONS.drink, badge: '补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
+    return { icon: UI_ICONS.drink, badge: '白银 · 补给', title: '酸梅汤', desc: '耐心 +35', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
+    return { icon: UI_ICONS.redpacket, badge: '黄金 · 红包', title: '回头客', desc: '金币 +50', tier: 'gold' as const };
   }
   if (id === WEAPON_COUNT * 3 + 2) {
-    return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
+    return { icon: UI_ICONS.fire, badge: '棱彩 · 爆单', title: '猛火颠勺', desc: '立刻满街飘香', tier: 'prism' as const };
   }
-  const h = id - 27;
-  const hexIcons = [UI_ICONS.fire, DISH_ICONS[0], SPICE_ICONS[2], UI_ICONS.coin];
+  const hex = HEX_AUGMENTS[id - 27];
+  const hexIcons = [
+    MOD_ICONS[1],
+    UI_ICONS.fire,
+    UI_ICONS.drink,
+    MOD_ICONS[3],
+    DISH_ICONS[4],
+    UI_ICONS.redpacket,
+    SPICE_ICONS[2],
+    MOD_ICONS[2],
+    UI_ICONS.fire,
+    DISH_ICONS[0],
+    SPICE_ICONS[0],
+    UI_ICONS.coin,
+  ];
+  const tierLabel = hex?.tier === 'prism' ? '棱彩海克斯' : hex?.tier === 'gold' ? '黄金海克斯' : '白银海克斯';
   return {
-    icon: hexIcons[h] || UI_ICONS.fire,
-    badge: '棱彩',
-    title: HEX_NAMES[h] || '神秘强化',
-    desc: HEX_DESCS[h] || '',
-    tier: 'prism' as const,
+    icon: hexIcons[id - 27] || UI_ICONS.fire,
+    badge: tierLabel,
+    title: hex?.name || '神秘强化',
+    desc: hex?.desc || '',
+    tier: hex?.tier || ('silver' as const),
   };
 };
 
@@ -436,7 +394,7 @@ export function mountWebGame() {
   const stage = document.getElementById('stage') as HTMLDivElement;
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const ctx = canvas.getContext('2d')!;
-  const sound = new SoundBox();
+  const sound = new SoundEngine();
   const fx = new FxPool();
   const bgm = new NightMarketBGM();
 
@@ -574,9 +532,9 @@ export function mountWebGame() {
     save = loadSave();
     game = new Game(
       save,
-      (id) => sound.play(id),
+      (ev) => sound.play(ev),
       () => persistSave(save),
-      (kind, x, y) => fx.trigger(kind, x, y),
+      (kind, x, y, wIdx) => fx.trigger(kind, x, y, wIdx),
       starterIdx
     );
     game.height = viewH;
@@ -872,6 +830,7 @@ export function mountWebGame() {
             <div class="choice-name">${m.title}</div>
             <div class="choice-desc">${m.desc}</div>
           `;
+          card.onmouseenter = () => sound.play('hex_hover');
           card.onclick = () => {
             game?.choose(cid);
             updateHud();
