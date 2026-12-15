@@ -95,7 +95,7 @@ for (let round = 0; round < 10; round++) {
   }
 }
 
-// 5. 8 把武器 2.0 数值平衡与「零进化倒挂」守卫（Lv.1 / Lv.5 / Lv.6 裸装实测）
+// 5. 8 把武器定位互补平衡、零进化倒挂与「严禁 Lv.1 满改一击秒怪」守卫
 function simDps(w, lv, isBoss = false) {
   const gw = new Game(restore(null), () => {}, () => {}, () => {}, w, 0);
   gw.seeded = true;
@@ -103,7 +103,7 @@ function simDps(w, lv, isBoss = false) {
   gw.weapons[w] = lv;
   const dummy = gw.spawn(isBoss ? 7 : 0, 0, 0);
   dummy.hp = dummy.maxHp = 999999;
-  const distX = w === 1 ? 92 : 160;
+  const distX = w === 1 ? 92 : 140;
   for (let s = 0; s < 200; s++) {
     dummy.x = distX;
     dummy.y = 0;
@@ -113,15 +113,45 @@ function simDps(w, lv, isBoss = false) {
   return gw.output[w] / 10;
 }
 
+const AOE_WEAPONS = new Set([1, 2, 6]); // 小笼包/火锅/臭豆腐：AOE 清杂折价定位（强群伤、温和单体）
+const maxMetaSave = restore(JSON.stringify({ mods: [8, 8, 8, 8, 8, 8], book: Array(8).fill(true) }));
 for (let w = 0; w < WEAPON_COUNT; w++) {
   const dps1 = simDps(w, 1);
   const dpsMax = simDps(w, MAX_WEAPON_LV);
   const dps6 = simDps(w, 6);
   const dps6Boss = simDps(w, 6, true);
-  assert.ok(dps1 >= 18 && dps1 <= 50, `武器 ${w} Lv.1 DPS 失衡: ${Math.round(dps1)}`);
-  assert.ok(dpsMax >= 90 && dpsMax <= 185, `武器 ${w} Lv.${MAX_WEAPON_LV} 满级 DPS 失衡: ${Math.round(dpsMax)}`);
-  assert.ok(dps6 > dpsMax * 1.15, `武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
-  assert.ok(dps6Boss >= 180, `武器 ${w} 超武对 Boss 输出过低: ${Math.round(dps6Boss)}`);
+  if (AOE_WEAPONS.has(w)) {
+    assert.ok(dps1 >= 7 && dps1 <= 36, `AOE 武器 ${w} Lv.1 单体过高或过低: ${Math.round(dps1)}`);
+    assert.ok(dpsMax >= 30 && dpsMax <= 105, `AOE 武器 ${w} Lv.${MAX_WEAPON_LV} 单体应低于狙击武器: ${Math.round(dpsMax)}`);
+    assert.ok(dps6 > dpsMax * 1.12, `AOE 武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
+    assert.ok(dps6Boss >= 95, `AOE 武器 ${w} 超武对 Boss 输出过低: ${Math.round(dps6Boss)}`);
+  } else {
+    assert.ok(dps1 >= 15 && dps1 <= 48, `单体武器 ${w} Lv.1 DPS 失衡: ${Math.round(dps1)}`);
+    assert.ok(dpsMax >= 90 && dpsMax <= 190, `单体武器 ${w} Lv.${MAX_WEAPON_LV} 满级 DPS 失衡: ${Math.round(dpsMax)}`);
+    assert.ok(dps6 > dpsMax * 1.12, `单体武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
+    assert.ok(dps6Boss >= 165, `单体武器 ${w} 超武对 Boss 输出过低: ${Math.round(dps6Boss)}`);
+  }
+
+  // 严禁满改造 Lv.1 单次攻击一击秒杀基础怪（大学生 38 HP / 打工人 48 HP）
+  const gOne = new Game(restore(JSON.stringify(maxMetaSave)), () => {}, () => {}, () => {}, w, 0);
+  gOne.seeded = true;
+  gOne.spawnIn = 999;
+  const mob = gOne.spawn(1, 0, 0); // 大学生 38 HP（最脆怪）
+  mob.x = w === 1 ? 92 : 110;
+  mob.y = 0;
+  let firstDmg = 0;
+  for (let s = 0; s < 40; s++) {
+    mob.x = w === 1 ? 92 : 110;
+    mob.y = 0;
+    mob.wait = 999;
+    const before = mob.hp;
+    gOne.tick(0.05, 0, 0);
+    if (mob.hp < before) {
+      firstDmg = before - mob.hp;
+      break;
+    }
+  }
+  assert.ok(firstDmg > 0 && firstDmg < 38, `武器 ${w} 满改造 Lv.1 首击伤害 ${Math.round(firstDmg)} >= 38，会 1 击秒杀基础怪毁掉开局体验`);
 }
 
 // 5.5 群体推挤分离（Crowd Separation）与菜品化学反应（麻辣毒爆）验证
@@ -218,7 +248,7 @@ assert.ok(gRider.loot.items.some((l) => l.kind === 1 && l.power >= 30), '骑手�
 // 11. 三档难度倍率 & 里程碑领奖
 const gHell = new Game(restore(null), () => {}, () => {}, () => {}, 0, 2);
 const hellGuest = gHell.spawn(0, 0, 0);
-assert.equal(hellGuest.hp, 76, '地狱难度血量应为 2.0 倍');
+assert.equal(hellGuest.hp, 96, '地狱难度血量应为 2.0 倍');
 
 // 11.2 经济与发育节奏防通胀守卫（模拟裸装连打 60 秒，严禁 15 秒满级或金币通胀）
 const gPace = new Game(restore(null));
@@ -287,7 +317,7 @@ for (let s = 0; s < 100; s++) {
   gDense.tick(0.05, 0, 0);
 }
 const alive60 = gDense.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
-assert.ok(alive60 >= 18, `1 分钟同屏食客密度过低 (${alive60})，不应出现空场找怪`);
+assert.ok(alive60 >= 12, `1 分钟同屏食客密度过低 (${alive60})，不应出现空场找怪`);
 
 gDense.time = 182;
 for (let s = 0; s < 120; s++) {
@@ -296,7 +326,7 @@ for (let s = 0; s < 120; s++) {
   gDense.tick(0.05, 0, 0);
 }
 const alive180 = gDense.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
-assert.ok(alive180 >= 45, `3 分钟网红打卡潮同屏食客密度过低 (${alive180})`);
+assert.ok(alive180 >= 26, `3 分钟网红打卡潮同屏食客密度过低 (${alive180})`);
 const selfie180 = gDense.guests.items.filter((e) => e.life > 0 && e.kind === 2).length;
 assert.ok(selfie180 <= 5, `高密度人海下远程打卡拍客过多 (${selfie180})，会造成弹幕地狱`);
 const flash180 = gDense.enemyBullets.filter((b) => b.kind === 'flash').length;
