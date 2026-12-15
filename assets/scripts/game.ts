@@ -25,7 +25,7 @@ export const WEAPON_UNLOCK_HINTS = [
   '单局触发 2 次「满街飘香」解锁',
   '单局达成 30 连喂解锁',
   '初始开放',
-  '单局击败 1 只深夜大胃王解锁',
+  '单局喂饱 1 只深夜大胃王解锁',
   '累计喂饱 200 名食客解锁',
   '点亮任意 1 道招牌套餐图鉴解锁',
 ]
@@ -125,7 +125,7 @@ export const spices = [
 export const effects = [
   '冷却缩短 8%（满级：15%焦香回锅气）',
   '投喂范围 +12%（满级：对减速 +15% 伤）',
-  '投喂量 +12%（满级：辣味斩杀残血）',
+  '投喂量 +12%（满级：残血一口喂饱）',
   '暴击 +8% · 弹速 +10%（满级：暴击弹丸）',
   '穿透 +1 · 移速 +5%（满级：颠勺冷却 -20%）',
   '暴伤 +15% · 打Boss +15%（满级：Boss暴伤+30%）',
@@ -183,7 +183,7 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 34, tier: 'gold', name: '招财猫巡街', desc: '每 15 秒全屏吸物 · 经验金币 +20%' },
   // 棱彩海克斯 (35..38, 40)
   { id: 35, tier: 'prism', name: '吃饱二次爆香', desc: '食客吃饱原地炸香投喂周围' },
-  { id: 36, tier: 'prism', name: '飞签一分二', desc: '任意暴击或击杀分裂 2 根追踪签' },
+  { id: 36, tier: 'prism', name: '飞签一分二', desc: '任意暴击或喂饱分裂 2 根追踪签' },
   { id: 37, tier: 'prism', name: '全街辣味传染', desc: '所有食客吃辣都有概率喷火乱撞', requireTag: 'spicy' },
   { id: 38, tier: 'prism', name: '爆单永动机', desc: '锅气翻倍 · 爆单降落全屏金币雨' },
   // 2.0 新增海克斯 (39..40)
@@ -340,6 +340,8 @@ export class Thing {
   color = ''
   power = 0
   id = 0
+  /** 吃饱离场剩余秒数：>0 表示已喂饱、正开心地走向场外，不再受击/碰撞/伤害玩家 */
+  leave = 0
 }
 
 class Pool {
@@ -385,6 +387,7 @@ class Pool {
         0
     p.returning = false
     p.kbCrash = false
+    p.leave = 0
     p.lockTarget = undefined
     p.hits.clear()
     p.label = ''
@@ -421,7 +424,7 @@ class SpatialGrid {
     for (let y = Math.floor((p.y - b) / 120); y <= Math.floor((p.y + b) / 120); y++)
       for (let x = Math.floor((p.x - b) / 120); x <= Math.floor((p.x + b) / 120); x++) {
         const a = this.cells.get(y * 10000 + x)
-        if (a) for (const e of a) if (e.life > 0 && dist(p, e) <= (r + e.r) ** 2) fn(e)
+        if (a) for (const e of a) if (e.life > 0 && e.leave <= 0 && dist(p, e) <= (r + e.r) ** 2) fn(e)
       }
   }
 }
@@ -489,7 +492,7 @@ export function buy(s: Save, i: number) {
   return true
 }
 
-export type EffectKind = 'hit' | 'crit' | 'fed' | 'fever' | 'boom' | 'hurt' | 'evo' | 'dash'
+export type EffectKind = 'hit' | 'crit' | 'fed' | 'fever' | 'boom' | 'hurt' | 'evo' | 'dash' | 'pickup_xp' | 'pickup_coin'
 export type SoundEvent =
   | 'hit_0'
   | 'hit_1'
@@ -516,7 +519,18 @@ export type SoundEvent =
   | 'boom'
   | 'hurt'
   | 'finish'
+  | 'victory'
   | 'dash'
+
+export interface IDamageReportItem {
+  id: number
+  name: string
+  lv: number
+  isEvo: boolean
+  damage: number
+  share: number
+  isAce: boolean
+}
 
 export interface IBanquetEvent {
   x: number
@@ -610,8 +624,6 @@ export class Game {
   flashGlobalCd = 0 // 远程拍客全局开火节拍令牌（参考土豆兄弟/哈迪斯：防多只远程同帧齐射封路）
   // 2.0 地面残留（臭豆腐毒雾 / 糖丝减速带）
   hazards: { kind: 'tofu' | 'sugar'; x: number; y: number; r: number; life: number; tick: number }[] = []
-  // 2.5 吃饱欢呼蹦跳演出队列 & 完美颠勺脉冲预警 & 镜头缩放脉冲
-  fedPops: { kind: number; x: number; y: number; r: number; age: number; dur: number }[] = []
   canPerfectDash = false
   camZoomPulse = 0
   evoFlash = 0
@@ -734,6 +746,35 @@ export class Game {
     const i = this.output.indexOf(Math.max(...this.output))
     return this.weapons[i] > 5 ? packageNames[i] : dishes[i]
   }
+  get totalDamage() {
+    let sum = 0
+    for (let i = 0; i < WEAPON_COUNT; i++) sum += Math.max(0, this.output[i] || 0)
+    return Math.round(sum)
+  }
+  getDamageReport(): IDamageReportItem[] {
+    const rows: { id: number; name: string; lv: number; isEvo: boolean; damage: number }[] = []
+    let sum = 0
+    for (let i = 0; i < WEAPON_COUNT; i++) {
+      const dmg = Math.round(Math.max(0, this.output[i] || 0))
+      const lv = this.weapons[i] || 0
+      if (lv > 0 || dmg > 0) {
+        sum += dmg
+        rows.push({
+          id: i,
+          name: lv > 5 ? packageNames[i] : dishes[i],
+          lv,
+          isEvo: lv > 5,
+          damage: dmg,
+        })
+      }
+    }
+    rows.sort((a, b) => b.damage - a.damage || a.id - b.id)
+    return rows.map((r, idx) => ({
+      ...r,
+      share: sum > 0 ? Math.round((r.damage / sum) * 1000) / 10 : 0,
+      isAce: idx === 0 && r.damage > 0,
+    }))
+  }
   get title() {
     if (this.result === '夜市销冠' && this.difficulty === 2) return '黑金夜市传奇'
     if (this.result === '夜市销冠' && this.difficulty === 1) return '黄金周销冠'
@@ -790,7 +831,7 @@ export class Game {
 
     let perfect = false
     for (const e of this.guests.items) {
-      if (e.life <= 0) continue
+      if (e.life <= 0 || e.leave > 0) continue
       const isDanger =
         (e.kind === 4 && e.wait <= 0) ||
         (e.kind === 7 && e.dash > 0) ||
@@ -1146,7 +1187,7 @@ export class Game {
 
   private countKind(k: number): number {
     let n = 0
-    for (const e of this.guests.items) if (e.life > 0 && e.kind === k) n++
+    for (const e of this.guests.items) if (e.life > 0 && e.leave <= 0 && e.kind === k) n++
     return n
   }
 
@@ -1263,7 +1304,7 @@ export class Game {
     if (this.spawnIn <= 0) {
       this.spawnIn += cfg.interval * (inRush ? 0.65 : 1)
       let activeMobs = 0
-      for (const e of this.guests.items) if (e.life > 0 && e.kind < 5) activeMobs++
+      for (const e of this.guests.items) if (e.life > 0 && e.leave <= 0 && e.kind < 5) activeMobs++
 
       if (activeMobs < minQuota) {
         // 低于最低同屏底线：按本波次 batch 上限平滑补齐，既绝不空场找怪，又不因清屏过快引发无限刷怪雪球
@@ -1340,7 +1381,7 @@ export class Game {
   }
 
   hit(e: Thing, i: number, value: number, isSecondary = false) {
-    if (e.life <= 0 || this.result) return
+    if (e.life <= 0 || e.leave > 0 || this.result) return
     if (e.kind === 7 && this.bossInvuln > 0) return
     const spicy = i === 0 || i === 2 || i === 6
     const fresh = i === 1 || i === 3 || i === 5
@@ -1381,7 +1422,7 @@ export class Game {
 
     let dmg = value * addDmgPool * critMul * matchMul * eliteBonus * fragileBonus
 
-    // 二荆条干辣椒满级：辣味命中残血（<25% HP，非 Boss/油桶）直接斩杀
+    // 二荆条干辣椒满级：辣味命中残血（<25% HP，非 Boss/油桶）直接一口喂饱
     if (spicy && this.passives[2] >= 3 && e.kind !== 7 && e.kind !== 8 && e.maxHp > 0 && e.hp / e.maxHp < 0.25) {
       dmg = Math.max(dmg, e.hp + 1)
     }
@@ -1491,17 +1532,27 @@ export class Game {
       return
     }
 
-    e.life = 0
     if (e.kind === 8) {
+      e.life = 0
       this.detonateBarrel(e, false)
       return
     }
 
+    // 喂饱食客：不再原地“死亡消散”，而是保持吃饱状态开心蹦跳离场（离场途中免疫攻击/碰撞/伤害）
+    e.leave = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95
+    e.angle = aim(this.player, e)
+    e.fire = 0
+    e.slow = 0
+    e.fragile = 0
+    e.fragileMul = 0
+    e.wait = 0
+    e.dash = 0
+    e.kbx = 0
+    e.kby = 0
+    e.taunt = ''
+
     this.sound('fed')
     this.onEffect('fed', e.x, e.y, i)
-    if (this.fedPops.length < 36) {
-      this.fedPops.push({ kind: e.kind, x: e.x, y: e.y, r: e.r, age: 0, dur: 0.28 })
-    }
     if (e.kind === 6) {
       this.gotCat = true
       this.cat = 20
@@ -1534,7 +1585,7 @@ export class Game {
     if (this.synergyLevel('fresh') >= 2 && this.fed % 10 === 0) {
       this.heal(3)
     }
-    // 棱彩「飞签一分二」2.0 击杀触发
+    // 棱彩「飞签一分二」2.0 喂饱触发
     if (!isSecondary && this.hexes[9]) this.spawnSplitSkewers(e, e)
 
     this.popup(e, PRAISES[this.fed % PRAISES.length], '#ff99ae', e.kind)
@@ -1606,7 +1657,7 @@ export class Game {
     let d = Infinity
     let target: Thing | undefined
     for (const e of this.guests.items) {
-      if (e === skip || e.life <= 0) continue
+      if (e === skip || e.life <= 0 || e.leave > 0) continue
       const r = dist(p, e)
       if (r < d) {
         target = e
@@ -1616,11 +1667,22 @@ export class Game {
     return target
   }
 
+  private randomActiveGuest(): Thing | undefined {
+    let count = 0
+    let pick: Thing | undefined
+    for (const e of this.guests.items) {
+      if (e.life <= 0 || e.leave > 0) continue
+      count++
+      if (rand(1) < 1 / count) pick = e
+    }
+    return pick
+  }
+
   highestHpTarget(): Thing | undefined {
     let best: Thing | undefined
     let bestHp = -1
     for (const e of this.guests.items) {
-      if (e.life <= 0 || e.kind === 8) continue
+      if (e.life <= 0 || e.leave > 0 || e.kind === 8) continue
       if (e.hp > bestHp) {
         bestHp = e.hp
         best = e
@@ -1798,7 +1860,7 @@ export class Game {
             : (14 + l * 1.2) * this.range
 
         if (i === 2) {
-          const b = up ? p : j === 0 && target ? target : this.guests.items[Math.floor(rand(this.guests.items.length))]
+          const b = up ? p : j === 0 && target ? target : this.randomActiveGuest() ?? target ?? p
           q.sx = p.x
           q.sy = p.y
           q.tx = b.x + (up ? ((j % 3) - 1) * 155 : j === 0 ? 0 : rand(90) - 45)
@@ -1922,7 +1984,7 @@ export class Game {
           const ey = p.y + Math.sin(q.angle) * q.r
           const halfW = up ? 28 : 19
           for (const e of this.guests.items) {
-            if (e.life <= 0) continue
+            if (e.life <= 0 || e.leave > 0) continue
             if (pointSegDistSq(e.x, e.y, p.x, p.y, ex, ey) <= (halfW + e.r) ** 2) {
               this.hit(e, 5, up ? 34 : 12 + (l - 1) * 4.2)
             }
@@ -2094,10 +2156,6 @@ export class Game {
     this.bossSecDmg = Math.max(0, this.bossSecDmg - 500 * dt)
     this.camZoomPulse = Math.max(0, this.camZoomPulse - dt * 0.28)
     this.evoFlash = Math.max(0, this.evoFlash - dt)
-    for (let idx = this.fedPops.length - 1; idx >= 0; idx--) {
-      this.fedPops[idx].age += dt
-      if (this.fedPops[idx].age >= this.fedPops[idx].dur) this.fedPops.splice(idx, 1)
-    }
     for (const q of this.shots.items) {
       if (q.chemCd > 0) q.chemCd -= dt
     }
@@ -2197,6 +2255,14 @@ export class Game {
 
     for (const e of this.guests.items) {
       if (e.life <= 0) continue
+      // 吃饱离场：不再像“阵亡”一样原地消失，而是心满意足地蹦跳离场，走出场外自然淡出
+      if (e.leave > 0) {
+        e.age += dt
+        e.leave -= dt
+        if (e.kind !== 7) move(e, e.angle, dt * (e.kind === 9 ? 240 : 185))
+        if (e.leave <= 0) e.life = 0
+        continue
+      }
       const k = e.kind
       const d = dist(e, p)
       e.age += dt
@@ -2489,7 +2555,7 @@ export class Game {
     this.canPerfectDash = false
     if (this.dashCd <= 0) {
       for (const e of this.guests.items) {
-        if (e.life <= 0) continue
+        if (e.life <= 0 || e.leave > 0) continue
         const isDanger = (e.kind === 4 && e.wait <= 0) || (e.kind === 7 && e.dash > 0) || e.kind === 8
         if (isDanger && dist(e, p) <= 215 ** 2) {
           this.canPerfectDash = true
@@ -2535,10 +2601,12 @@ export class Game {
         if (!q.kind) {
           this.xp += q.power * xpMul
           this.sound('pickup_xp')
+          this.onEffect('pickup_xp', p.x, p.y)
           if (this.passives[7] >= 3) this.pickupSpeedBuff = 1.5
         } else if (q.kind === 1) {
           this.coins += Math.max(1, Math.round(q.power * magCoinMul))
           this.sound('pickup_coin')
+          this.onEffect('pickup_coin', p.x, p.y)
           if (this.passives[7] >= 3) this.pickupSpeedBuff = 1.5
         } else if (q.kind === 2) {
           this.boxes++

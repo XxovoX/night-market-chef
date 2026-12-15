@@ -438,6 +438,7 @@ for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'asset
 
 // 13. UI/UX 与真机发布守卫：线上禁测试清空存档按钮、禁运行时 ctx.filter、小票长按预览、触屏引导、弹窗固定关闭、无障碍标签与防误触
 const webSrc = readFileSync('web.ts', 'utf8');
+const polishSrc = readFileSync('assets/scripts/polish.ts', 'utf8');
 assert.ok(!webSrc.includes('btn-reset-save') && !webSrc.includes('reset-confirm-box'), 'web.ts 线上版不得暴露测试用的清空全部存档按钮');
 assert.ok(!/ctx\.filter\s*=/.test(webSrc), 'web.ts 渲染循环禁止使用 ctx.filter，需用离线预烘贴图变体以保证真机满帧与旧版 iOS 兼容');
 assert.ok(webSrc.includes('id="receipt-preview-overlay"') && webSrc.includes('id="receipt-preview-img"'), 'web.ts 保存小票必须提供高清图长按保存预览层以适配小红书/微信内置网页');
@@ -452,5 +453,48 @@ assert.ok(webSrc.includes('visibilitychange') && webSrc.includes('autoPauseIfPla
 assert.ok(webSrc.includes('choiceUnlockAt'), 'web.ts 升级选卡弹出必须保留短时防误触保护');
 assert.ok(webSrc.includes('grid-template-columns:repeat(3,minmax(0,1fr))') && !webSrc.includes('slot-reroll-btn'), 'web.ts 三选一必须保持金铲铲/云顶之弈横向三列并排且仅保留全局刷新');
 assert.ok(webSrc.includes('id="txt-xp"') && webSrc.includes('id="xp-strip"'), 'web.ts 顶部经验条必须醒目展示当前等级与经验进度');
+assert.ok(webSrc.includes('id="btn-toggle-damage"') && webSrc.includes('id="rc-damage-panel"'), 'web.ts 结算小票必须支持查看各菜品输出数值与占比明细');
+assert.ok(webSrc.includes('id="victory-overlay"'), 'web.ts 喂服关底博主必须包含慢镜烟花终结演出横幅');
+assert.ok(webSrc.includes('各菜品投喂输出') && webSrc.includes('总输出 ${formatDamageNum'), '导出小票 PNG 必须同步绘制各菜品输出明细与总输出');
+assert.ok(webSrc.includes('const pulling') && webSrc.includes('尾迹') && polishSrc.includes("kind === 'pickup_xp'") && polishSrc.includes("kind === 'pickup_coin'"), '拾取回吸必须保留连珠音效、拾取粒子与流星尾迹收割反馈');
+
+// 14. 结算菜品输出明细统计守卫
+const gRep = new Game(restore(null));
+gRep.weapons = [3, 0, 6, 0, 0, 0, 0, 0];
+gRep.output = [1200, 0, 2800, 0, 0, 0, 0, 0];
+const rep = gRep.getDamageReport();
+assert.equal(rep.length, 2);
+assert.equal(rep[0].id, 2, '输出明细应按伤害降序排列');
+assert.equal(rep[0].isAce, true);
+assert.equal(rep[0].isEvo, true);
+assert.equal(rep[0].share, 70);
+assert.equal(rep[1].share, 30);
+assert.equal(gRep.totalDamage, 4000);
+
+// 15. 喂饱离场守卫：食客吃饱后不再“原地死掉消失”，而是开心蹦跳离场（不可再被选中/受击/伤害玩家），随后自然淡出
+const gLeave = new Game(restore(null));
+gLeave.seeded = true;
+gLeave.spawnIn = 999;
+const gl = gLeave.spawn(0, 0, 0);
+gl.x = 10;
+gl.y = 0;
+gLeave.hit(gl, 0, 999);
+assert.equal(gLeave.fed, 1);
+assert.ok(gl.life > 0 && gl.leave > 0, '被喂饱的食客应进入吃饱离场状态而非直接消失');
+assert.notEqual(gLeave.nearest({ x: 0, y: 0 }), gl, '离场食客不可再被武器选为目标');
+assert.notEqual(gLeave.highestHpTarget(), gl, '离场食客不可被死锁茶柱锁定');
+const outBefore = gLeave.output[0];
+gLeave.hit(gl, 0, 999);
+assert.equal(gLeave.fed, 1, '离场食客不应被重复喂饱或重复计数');
+assert.equal(gLeave.output[0], outBefore, '离场食客不应再受到任何投喂输出');
+const hpBefore = gLeave.hp;
+gLeave.hurt = 0;
+for (let i = 0; i < 4; i++) gLeave.tick(0.05, 0, 0);
+assert.equal(gLeave.hp, hpBefore, '离场食客贴脸也不应再伤害玩家耐心');
+assert.ok(gl.x > 10, '离场食客应朝远离摊车的方向开心走开');
+for (let i = 0; i < 24; i++) gLeave.tick(0.05, 0, 0);
+assert.ok(!gLeave.guests.items.includes(gl), '离场演出播完后食客应自然淡出并回收对象池');
+assert.ok(webSrc.includes("e.leave > 0") && webSrc.includes('吃饱啦'), 'web.ts 必须渲染吃饱开心离场动画与满足气泡');
+assert.ok(!webSrc.includes('fedPops'), 'web.ts 不得退回旧的原地消失式 fedPops 演出');
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯）通过！`);

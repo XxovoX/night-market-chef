@@ -141,20 +141,35 @@ export class FxPool {
         this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.32, 6, '#ffe066', 'spark');
       }
     } else if (kind === 'fed') {
-      for (let i = 0; i < 4; i++) {
-        const vx = (Math.random() - 0.5) * 90;
-        const vy = -65 - Math.random() * 75;
+      this.spawn(x, y - 4, 0, 0, 0.24, 30, 'rgba(255, 214, 102, 0.72)', 'ring');
+      for (let i = 0; i < 5; i++) {
+        const vx = (Math.random() - 0.5) * 105;
+        const vy = -72 - Math.random() * 82;
         this.spawn(
           x + (Math.random() - 0.5) * 18,
           y - 8,
           vx,
           vy,
           0.62,
-          i === 0 ? 9 : 6,
+          i === 0 ? 9.5 : 6,
           i % 2 === 0 ? '#ff7aa2' : '#ffd65a',
           i === 0 ? 'heart' : 'spark',
           -20
         );
+      }
+    } else if (kind === 'pickup_xp') {
+      this.spawn(x, y, 0, 0, 0.16, 28, 'rgba(125, 211, 252, 0.62)', 'ring');
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * TAU;
+        const sp = 55 + Math.random() * 65;
+        this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 18, 0.24, 4.5, '#7dd3fc', 'spark');
+      }
+    } else if (kind === 'pickup_coin') {
+      this.spawn(x, y, 0, 0, 0.18, 32, 'rgba(255, 214, 90, 0.78)', 'ring');
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * TAU;
+        const sp = 65 + Math.random() * 75;
+        this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 24, 0.28, 5, '#ffe066', 'spark');
       }
     } else if (kind === 'boom') {
       this.shake = Math.max(this.shake, 7.8);
@@ -213,6 +228,18 @@ export class FxPool {
       Math.random() < 0.5 ? '#ff5722' : '#ffd65a',
       'dot'
     );
+  }
+
+  emitFirework(x: number, y: number, palette = ['#ffe066', '#ff7aa2', '#7dd3fc', '#ff8a3d']) {
+    this.shake = Math.max(this.shake, 5.5);
+    const ringCol = palette[Math.floor(Math.random() * palette.length)];
+    this.spawn(x, y, 0, 0, 0.55, 135, ringCol, 'ring');
+    for (let i = 0; i < 20; i++) {
+      const a = (TAU * i) / 20 + (Math.random() - 0.5) * 0.14;
+      const sp = 110 + Math.random() * 195;
+      const col = palette[i % palette.length];
+      this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 28, 0.72 + Math.random() * 0.25, 6.5 + Math.random() * 3, col, i % 4 === 0 ? 'heart' : 'spark', 120);
+    }
   }
 
   update(dt: number) {
@@ -299,9 +326,13 @@ export class SoundEngine {
   private lastXpMs = 0;
   private coinStreak = 0;
   private lastCoinMs = 0;
+  private fedStreak = 0;
+  private lastFedMs = 0;
   private rerollStreak = 0;
   private lastRerollMs = 0;
-  private readonly xpScale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
+  private readonly xpScale = [
+    523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093.0, 2349.32, 2637.02,
+  ];
 
   unlock() {
     if (this.muted) return;
@@ -516,8 +547,17 @@ export class SoundEngine {
     if (this.muted) return;
     const key = typeof ev === 'number' ? (ev === 0 ? 'hit_0' : ev === 1 ? 'fed' : ev === 2 ? 'hex_reveal_gold' : 'fever') : ev;
     const nowMs = performance.now();
-    // 高频命中与拾取 60ms 节流（海克斯仪式音效不丢音）
-    const throttle = key.startsWith('hex_') || key === 'fever' || key === 'finish' ? 18 : 60;
+    // 精细分流节流：吸豆/吸金/连杀保持连珠炮解压节奏，海克斯与胜利仪式绝不丢音
+    const throttle =
+      key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory'
+        ? 18
+        : key === 'pickup_xp'
+          ? 36
+          : key === 'pickup_coin'
+            ? 42
+            : key === 'fed'
+              ? 45
+              : 60;
     if (nowMs - (this.lastPlayed.get(key) || 0) < throttle) return;
     this.lastPlayed.set(key, nowMs);
 
@@ -561,24 +601,42 @@ export class SoundEngine {
       case 'crit': // 暴击清脆裂响
         this.tone(880 * jit(), 1320, 0.065, 'triangle', 0.055);
         break;
-      case 'fed': // 食客满足上升双音
-        this.tone(540 * jit(), 760, 0.07, 'sine', 0.055, 0);
-        this.tone(760 * jit(), 1020, 0.09, 'sine', 0.048, 0.045);
+      case 'fed': {
+        // 连续喂饱解压反馈：750ms 内连杀逐级攀升音高，叠加极脆的气泡“啵”声
+        this.fedStreak = nowMs - this.lastFedMs < 750 ? Math.min(10, this.fedStreak + 1) : 0;
+        this.lastFedMs = nowMs;
+        const mul = 1 + this.fedStreak * 0.042;
+        const pan = ((this.fedStreak % 3) - 1) * 0.22;
+        this.tone(520 * mul * jit(), 760 * mul, 0.065, 'sine', 0.058, 0, pan, false);
+        this.tone(780 * mul * jit(), 1080 * mul, 0.085, 'triangle', 0.048, 0.036, pan, this.fedStreak >= 5);
+        if (this.fedStreak >= 4) {
+          this.fmBell(1320 * mul, 2.0, 0.8, 0.075, 0.035, 0.01, pan, false);
+        }
         break;
+      }
       case 'pickup_xp': {
-        // Vampire Survivors 式五声音阶递增
-        this.xpStreak = nowMs - this.lastXpMs < 550 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
+        // Vampire Survivors 式 13 阶五声音阶连珠爬升 + 水晶高泛音（越吸越上头）
+        this.xpStreak = nowMs - this.lastXpMs < 580 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
         this.lastXpMs = nowMs;
         const f = this.xpScale[this.xpStreak];
-        this.tone(f, f * 1.06, 0.075, 'sine', 0.052);
+        const wet = this.xpStreak >= 6;
+        const pan = Math.sin(this.xpStreak * 0.85) * 0.28;
+        this.tone(f, f * 1.045, 0.078, 'sine', 0.068, 0, pan, wet);
+        this.tone(f * 1.5, f * 1.54, 0.055, 'triangle', 0.026, 0.008, pan, wet);
+        if (this.xpStreak === this.xpScale.length - 1) {
+          this.fmBell(f * 1.25, 2.5, 0.9, 0.14, 0.045, 0.01, 0, true);
+        }
         break;
       }
       case 'pickup_coin': {
-        this.coinStreak = nowMs - this.lastCoinMs < 600 ? Math.min(6, this.coinStreak + 1) : 0;
+        // 清脆收银金币连响：音高连升 10 档 + 金属泛音
+        this.coinStreak = nowMs - this.lastCoinMs < 620 ? Math.min(9, this.coinStreak + 1) : 0;
         this.lastCoinMs = nowMs;
-        const mul = 1 + this.coinStreak * 0.05;
-        this.tone(987.77 * mul, 987.77 * mul, 0.055, 'triangle', 0.05, 0);
-        this.tone(1318.5 * mul, 1318.5 * mul, 0.09, 'sine', 0.055, 0.045);
+        const mul = 1 + this.coinStreak * 0.052;
+        const pan = Math.sin(this.coinStreak * 1.1) * 0.3;
+        this.tone(987.77 * mul, 1046.5 * mul, 0.055, 'triangle', 0.062, 0, pan, false);
+        this.tone(1318.51 * mul, 1396.91 * mul, 0.1, 'sine', 0.068, 0.038, pan, this.coinStreak >= 4);
+        this.fmBell(2637.02 * mul, 2.756, 0.7, 0.08, 0.032, 0.04, pan, false);
         break;
       }
       case 'pickup_chest':
@@ -693,6 +751,17 @@ export class SoundEngine {
         this.tone(523, 523, 0.12, 'triangle', 0.075, 0);
         this.tone(659, 659, 0.12, 'triangle', 0.075, 0.08);
         this.tone(784, 1046, 0.24, 'triangle', 0.085, 0.16);
+        break;
+      case 'victory':
+        // 喂服 500 万粉毒舌博主专属终结胜利大号角：低音重锤 + 宏大铜管大三和弦 + 左右声道烟花金钟
+        this.tone(110, 46, 0.55, 'sine', 0.3, 0, 0, true);
+        this.brassSwell([261.63, 329.63, 392.0, 523.25], 1.15, 0.13, 0.03, 520, 4400);
+        this.fmBell(523.25, 2.756, 2.0, 0.45, 0.16, 0.02, -0.6, true);
+        this.fmBell(659.25, 2.756, 1.9, 0.52, 0.17, 0.12, 0.6, true);
+        this.fmBell(783.99, 2.756, 1.8, 0.65, 0.18, 0.22, -0.35, true);
+        this.fmBell(1046.5, 3.41, 1.4, 1.1, 0.22, 0.34, 0, true);
+        this.fmBell(1567.98, 3.41, 1.2, 0.95, 0.14, 0.48, 0.45, true);
+        this.fmBell(2093.0, 3.41, 1.0, 0.85, 0.1, 0.62, -0.45, true);
         break;
     }
   }

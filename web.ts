@@ -129,10 +129,23 @@ function receiptHeading(result: string): string {
   return '夜市打烊小票';
 }
 
+function formatDamageNum(n: number): string {
+  const v = Math.max(0, Math.round(n));
+  if (v >= 100000) return `${(v / 10000).toFixed(1)}万`;
+  return v.toLocaleString('zh-CN');
+}
+
+function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  if (w <= 0) return;
+  g.beginPath();
+  g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+  g.fill();
+}
+
 const SPICE_SHORT_DESC = [
   '冷却 -8%\n满级：焦香回锅气',
   '范围 +12%\n满级：减速增伤15%',
-  '伤害 +12%\n满级：残血斩杀',
+  '投喂量 +12%\n满级：残血一口喂饱',
   '暴击+8% · 弹速+10%\n满级：暴击弹丸',
   '穿透+1 · 移速+5%\n满级：颠勺冷却-20%',
   '暴伤+15% · Boss+15%\n满级：Boss暴伤+30%',
@@ -553,6 +566,38 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .receipt-preview-tip{background:rgba(28,18,36,.92);border:1.5px solid rgba(255,214,90,.6);color:#fff5d6;font-size:13px;font-weight:800;padding:7px 16px;border-radius:999px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .receipt-preview-frame{width:100%;flex:1;min-height:0;overflow-y:auto;display:flex;justify-content:center;padding:4px 0}
 .receipt-preview-img{width:100%;max-width:320px;height:auto;border-radius:6px;box-shadow:0 18px 46px rgba(0,0,0,.72);-webkit-touch-callout:default;user-select:auto;display:block}
+/* 结算小票内嵌：可折叠菜品输出明细与占比 */
+.r-dmg-toggle{width:100%;margin:6px 0 4px;padding:7px 10px;border-radius:8px;border:1.5px dashed rgba(157,143,128,.85);background:rgba(34,28,24,.06);color:#3a2f27;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;transition:background .15s,border-color .15s}
+.r-dmg-toggle:hover{background:rgba(34,28,24,.11)}
+.receipt.black-gold .r-dmg-toggle{border-color:rgba(255,214,90,.48);background:rgba(255,214,90,.1);color:#fde8b2}
+.r-dmg-arrow{font-size:11px;opacity:.85;transition:transform .2s}
+.r-dmg-toggle.open .r-dmg-arrow{transform:rotate(180deg)}
+.r-dmg-panel{margin:4px 0 8px;padding:9px 10px;border-radius:8px;background:rgba(34,28,24,.055);border:1px solid rgba(34,28,24,.14);display:flex;flex-direction:column;gap:7px}
+.receipt.black-gold .r-dmg-panel{background:rgba(255,214,90,.07);border-color:rgba(255,214,90,.28)}
+.r-dmg-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:#6e6258;padding-bottom:4px;border-bottom:1px dashed rgba(157,143,128,.55)}
+.receipt.black-gold .r-dmg-head{color:#d4bc84;border-bottom-color:rgba(255,214,90,.3)}
+.r-dmg-item{display:flex;flex-direction:column;gap:3px}
+.r-dmg-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;font-weight:800}
+.r-dmg-name{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r-dmg-tag{font-size:9.5px;font-weight:900;padding:0 5px;border-radius:4px;background:#c9372c;color:#fff8dc;flex-shrink:0}
+.r-dmg-tag.evo{background:#b45309;color:#fff7d6}
+.receipt.black-gold .r-dmg-tag{background:#ffd65a;color:#24140a}
+.r-dmg-val{font-size:11.5px;font-weight:900;white-space:nowrap;color:#221c18}
+.receipt.black-gold .r-dmg-val{color:#fff4d6}
+.r-dmg-pct{font-size:11px;font-weight:800;color:#c9372c;margin-left:4px}
+.receipt.black-gold .r-dmg-pct{color:#ffd65a}
+.r-dmg-track{width:100%;height:6px;border-radius:999px;background:rgba(34,28,24,.12);overflow:hidden}
+.receipt.black-gold .r-dmg-track{background:rgba(255,255,255,.12)}
+.r-dmg-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#e07a3d,#c9372c);transition:width .25s ease}
+.r-dmg-fill.ace{background:linear-gradient(90deg,#f59e0b,#dc2626)}
+.receipt.black-gold .r-dmg-fill{background:linear-gradient(90deg,#f59e0b,#ffd65a)}
+/* 关底博主喂服慢镜烟花终结演出横幅 */
+@keyframes victoryPop{0%{opacity:0;transform:scale(.76) translateY(14px)}55%{opacity:1;transform:scale(1.04) translateY(0)}100%{opacity:1;transform:scale(1) translateY(0)}}
+.victory-overlay{position:absolute;inset:0;z-index:19;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:22%;pointer-events:auto;cursor:pointer;background:radial-gradient(circle at 50% 45%,rgba(255,196,72,.16),rgba(12,8,18,.28) 72%)}
+.victory-plaque{padding:14px 28px;border-radius:18px;text-align:center;background:linear-gradient(180deg,rgba(56,22,20,.92),rgba(26,10,16,.94));border:2.5px solid #ffd65a;box-shadow:0 0 36px rgba(255,180,58,.65),0 12px 30px rgba(0,0,0,.55);animation:victoryPop .42s cubic-bezier(.22,1,.36,1) both}
+.victory-title{font-size:28px;font-weight:900;letter-spacing:.1em;color:#fff7d6;text-shadow:0 0 18px rgba(255,204,72,.85),0 3px 0 #9a2414}
+.victory-sub{margin-top:5px;font-size:13px;font-weight:800;color:#ffe29a;letter-spacing:.06em}
+.victory-skip{margin-top:10px;font-size:11px;font-weight:700;color:rgba(255,244,214,.76);background:rgba(16,10,22,.62);padding:3px 10px;border-radius:999px}
 `;
 
 export function mountWebGame() {
@@ -718,6 +763,14 @@ export function mountWebGame() {
         </div>
       </div>
 
+      <div id="victory-overlay" class="victory-overlay hidden">
+        <div class="victory-plaque">
+          <div class="victory-title">今夜夜市销冠！</div>
+          <div class="victory-sub">500万粉毒舌博主已被彻底喂服 · 全场五星好评</div>
+        </div>
+        <div class="victory-skip">轻触屏幕直接看销冠小票</div>
+      </div>
+
       <div id="receipt-overlay" class="overlay hidden">
         <div class="receipt-shell">
           <div class="receipt" id="receipt-card">
@@ -736,6 +789,11 @@ export function mountWebGame() {
             <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
             <div class="sep"></div>
             <div class="r-loadout" id="rc-loadout"></div>
+            <button class="r-dmg-toggle" id="btn-toggle-damage" type="button" aria-expanded="false">
+              <span id="rc-dmg-summary">查看各菜品输出明细</span>
+              <span class="r-dmg-arrow">▼</span>
+            </button>
+            <div class="r-dmg-panel hidden" id="rc-damage-panel"></div>
             <div class="stamp" id="rc-title">夜市新锐摊主</div>
             <div class="barcode"></div>
             <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
@@ -872,6 +930,10 @@ export function mountWebGame() {
   let lastSlotKey = '';
   let choiceUnlockAt = 0;
   let receiptShown = false;
+  let victoryPhase: 'idle' | 'playing' | 'done' = 'idle';
+  let victoryTimer = 0;
+  let victoryFxAccum = 0;
+  let victoryPopIdx = 0;
   let steamAccum = 0;
   let starterIdx = prefs.starterIdx;
   let difficultyIdx = prefs.difficultyIdx;
@@ -1006,6 +1068,7 @@ export function mountWebGame() {
   const menuOverlay = $('menu-overlay');
   const levelOverlay = $('level-overlay');
   const pauseOverlay = $('pause-overlay');
+  const victoryOverlay = $('victory-overlay');
   const receiptOverlay = $('receipt-overlay');
   const receiptPreviewOverlay = $('receipt-preview-overlay');
   const shopOverlay = $('shop-overlay');
@@ -1372,6 +1435,10 @@ export function mountWebGame() {
     lastSlotKey = '';
     choiceUnlockAt = 0;
     receiptShown = false;
+    victoryPhase = 'idle';
+    victoryTimer = 0;
+    victoryFxAccum = 0;
+    victoryPopIdx = 0;
     movedInRun = false;
     dashedInRun = false;
     hintDismissed = false;
@@ -1388,6 +1455,7 @@ export function mountWebGame() {
     shopOverlay.classList.add('hidden');
     bookOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
+    victoryOverlay.classList.add('hidden');
     receiptOverlay.classList.add('hidden');
     receiptPreviewOverlay.classList.add('hidden');
     reviveOverlay.classList.add('hidden');
@@ -1399,12 +1467,15 @@ export function mountWebGame() {
   function goHome(openShopAfter = false) {
     game = null;
     paused = false;
+    victoryPhase = 'idle';
+    victoryTimer = 0;
     keys.clear();
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
     hud.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
+    victoryOverlay.classList.add('hidden');
     receiptOverlay.classList.add('hidden');
     receiptPreviewOverlay.classList.add('hidden');
     reviveOverlay.classList.add('hidden');
@@ -1418,9 +1489,14 @@ export function mountWebGame() {
     if (!game) return null;
     const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
     const heading = receiptHeading(game.result);
+    const dmgReport = game.getDamageReport();
+    const dmgRows = dmgReport.filter((r) => r.damage > 0);
+    const tableTop = 592;
+    const tableEnd = tableTop + 72 + Math.max(1, dmgRows.length) * 32 + 10;
+    const canvasHeight = Math.max(900, tableEnd + 224);
     const c = document.createElement('canvas');
     c.width = 560;
-    c.height = 900;
+    c.height = canvasHeight;
     const g = c.getContext('2d')!;
     const bg = isBlackGold ? '#17121b' : '#faf5e8';
     g.fillStyle = '#0d0912';
@@ -1488,12 +1564,12 @@ export function mountWebGame() {
       g.fillText(v, 502, y);
     });
 
-    // 底部阵容速览
+    // 各菜品投喂输出明细（数值 + 占比 + 比例条）：完整导出到晒单小票，和结算页可展开面板一致
     g.strokeStyle = isBlackGold ? '#8a6d3b' : '#9d8f80';
     g.setLineDash([8, 6]);
     g.beginPath();
-    g.moveTo(54, 608);
-    g.lineTo(506, 608);
+    g.moveTo(54, tableTop);
+    g.lineTo(506, tableTop);
     g.stroke();
     g.setLineDash([]);
 
@@ -1504,13 +1580,45 @@ export function mountWebGame() {
     if (loadout) {
       g.fillStyle = isBlackGold ? '#f5dca0' : '#4e433a';
       g.textAlign = 'center';
-      g.font = 'bold 17px "PingFang SC", sans-serif';
-      g.fillText(`本局阵容：${loadout}`, 280, 646);
+      g.font = 'bold 15px "PingFang SC", sans-serif';
+      g.fillText(`本局阵容：${loadout}`, 280, tableTop + 30);
     }
 
+    const detailHeadY = tableTop + 60;
+    g.fillStyle = isBlackGold ? '#ffd65a' : '#8a2b1d';
+    g.textAlign = 'left';
+    g.font = 'bold 14px "PingFang SC", sans-serif';
+    g.fillText('各菜品投喂输出', 58, detailHeadY);
+    g.textAlign = 'right';
+    g.fillText(`总输出 ${formatDamageNum(game.totalDamage)}`, 502, detailHeadY);
+    if (dmgRows.length === 0) {
+      g.fillStyle = isBlackGold ? '#d4bc84' : '#6e6258';
+      g.textAlign = 'center';
+      g.font = '14px "PingFang SC", sans-serif';
+      g.fillText('本局尚未造成投喂输出', 280, detailHeadY + 32);
+    }
+    dmgRows.forEach((r, idx) => {
+      const y = detailHeadY + 30 + idx * 32;
+      const barY = y + 6;
+      g.textAlign = 'left';
+      g.fillStyle = isBlackGold ? '#fff4d6' : '#221c18';
+      g.font = 'bold 14px "PingFang SC", sans-serif';
+      const tag = r.isAce ? '  [王牌]' : r.isEvo ? '  [招牌]' : '';
+      g.fillText(`${r.name}${tag}`, 58, y);
+      g.textAlign = 'right';
+      g.fillStyle = isBlackGold ? '#ffd65a' : '#c9372c';
+      g.fillText(`${formatDamageNum(r.damage)} · ${r.share.toFixed(1).replace(/\.0$/, '')}%`, 502, y);
+      // 占比条
+      g.fillStyle = isBlackGold ? 'rgba(255,255,255,0.12)' : 'rgba(34,28,24,0.12)';
+      drawRoundBar(g, 58, barY, 444, 5, 2.5);
+      g.fillStyle = isBlackGold ? '#ffd65a' : r.isAce ? '#dc2626' : '#e07a3d';
+      drawRoundBar(g, 58, barY, Math.max(r.damage > 0 ? 10 : 0, (444 * Math.min(100, r.share)) / 100), 5, 2.5);
+    });
+
     // 称号红印章
+    const stampY = tableEnd + 38;
     g.save();
-    g.translate(280, 718);
+    g.translate(280, stampY);
     g.rotate(-0.04);
     g.strokeStyle = isBlackGold ? '#ffd65a' : '#c9372c';
     g.lineWidth = 4;
@@ -1525,15 +1633,16 @@ export function mountWebGame() {
     g.fillStyle = isBlackGold ? '#ffd65a' : '#221c18';
     const bars = [2, 3, 4, 2, 1, 3, 2, 5, 2, 2, 3, 1, 4, 2, 2, 3, 1, 4, 2, 3, 2, 2, 5, 1, 3, 2, 4, 2, 1, 3, 2, 4];
     let bx = 94;
+    const barTop = stampY + 56;
     bars.forEach((w, idx) => {
-      if (idx % 2 === 0) g.fillRect(bx, 774, w * 4, 34);
+      if (idx % 2 === 0) g.fillRect(bx, barTop, w * 4, 34);
       bx += w * 4 + 3;
     });
 
     g.fillStyle = isBlackGold ? '#d4bc84' : '#7c6f64';
     g.textAlign = 'center';
     g.font = '17px "PingFang SC", sans-serif';
-    g.fillText('夜市颠勺王 · 欢迎明天继续来吃', 280, 846);
+    g.fillText('夜市颠勺王 · 欢迎明天继续来吃', 280, barTop + 72);
 
     return {
       dataUrl: c.toDataURL('image/png'),
@@ -1572,6 +1681,22 @@ export function mountWebGame() {
   $('btn-again').onclick = startRun;
   $('btn-home-receipt').onclick = () => goHome(false);
   $('btn-upgrade-receipt').onclick = () => goHome(true);
+  $('btn-toggle-damage').onclick = () => {
+    const panel = $('rc-damage-panel');
+    const btn = $('btn-toggle-damage');
+    const willOpen = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !willOpen);
+    btn.classList.toggle('open', willOpen);
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  };
+  victoryOverlay.onclick = () => {
+    if (victoryPhase === 'playing') {
+      victoryPhase = 'done';
+      victoryTimer = 0;
+      victoryOverlay.classList.add('hidden');
+      updateHud();
+    }
+  };
   function renderRank() {
     const list = $('rank-list');
     const records = platform.loadLocalRank();
@@ -2069,8 +2194,26 @@ export function mountWebGame() {
     // 倒地复活挽留弹窗
     reviveOverlay.classList.toggle('hidden', !game.pendingRevive);
 
-    if (game.result && !receiptShown) {
+    // 喂服 500 万粉毒舌博主：先放 1.35 秒慢镜烟花终结演出，再顺滑拉出夜市销冠小票
+    if (game.result === '夜市销冠' && victoryPhase === 'idle' && !receiptShown) {
+      victoryPhase = 'playing';
+      victoryTimer = 1.35;
+      victoryFxAccum = 0;
+      victoryPopIdx = 0;
+      game.camZoomPulse = 0.085;
+      sound.play('victory');
+      const bx = game.boss ? game.boss.x : game.player.x;
+      const by = game.boss ? game.boss.y : game.player.y - 60;
+      fx.emitFirework(bx, by);
+      fx.emitFirework(game.player.x - 110, game.player.y - 90);
+      fx.emitFirework(game.player.x + 110, game.player.y - 90);
+      game.popup({ x: bx, y: by - 20 }, '真香封神！五星好评！', '#ffe066', -3);
+      victoryOverlay.classList.remove('hidden');
+    }
+
+    if (game.result && !receiptShown && victoryPhase !== 'playing') {
       receiptShown = true;
+      victoryOverlay.classList.add('hidden');
       reviveOverlay.classList.add('hidden');
       platform.reportScore({
         fed: game.fed,
@@ -2115,6 +2258,51 @@ export function mountWebGame() {
         chip.className = 'r-dish-chip';
         chip.innerHTML = `${ico(SPICE_ICONS[i], 'ico-xs')} ${spices[i]} Lv.${lv}`;
         loadoutEl.appendChild(chip);
+      }
+
+      // 菜品输出明细与占比（默认折叠保小票清爽，一键展开复盘各菜真实贡献）
+      const dmgReport = game.getDamageReport();
+      const totalDmg = game.totalDamage;
+      const dmgPanel = $('rc-damage-panel');
+      const dmgToggle = $('btn-toggle-damage');
+      const dmgSummary = $('rc-dmg-summary');
+      dmgPanel.classList.add('hidden');
+      dmgToggle.classList.remove('open');
+      dmgToggle.setAttribute('aria-expanded', 'false');
+      const topRow = dmgReport[0];
+      if (topRow && totalDmg > 0) {
+        dmgSummary.textContent = `查看菜品输出明细 · ${DISH_SHORT_NAMES[topRow.id]} ${Math.round(topRow.share)}%`;
+      } else {
+        dmgSummary.textContent = '查看菜品输出明细';
+      }
+      if (dmgReport.length > 0) {
+        const itemsHtml = dmgReport
+          .map((r) => {
+            const pctStr = totalDmg > 0 ? `${r.share.toFixed(1).replace(/\.0$/, '')}%` : '0%';
+            const barW = totalDmg > 0 ? Math.max(r.damage > 0 ? 4 : 0, Math.min(100, r.share)) : 0;
+            const badge = r.isAce
+              ? '<span class="r-dmg-tag">王牌</span>'
+              : r.isEvo
+                ? '<span class="r-dmg-tag evo">招牌</span>'
+                : '';
+            return `
+              <div class="r-dmg-item">
+                <div class="r-dmg-top">
+                  <span class="r-dmg-name">${ico(DISH_ICONS[r.id], 'ico-xs')}<span>${r.name}</span>${badge}</span>
+                  <span class="r-dmg-val">${formatDamageNum(r.damage)}<span class="r-dmg-pct">${pctStr}</span></span>
+                </div>
+                <div class="r-dmg-track"><div class="r-dmg-fill${r.isAce ? ' ace' : ''}" style="width:${barW}%"></div></div>
+              </div>
+            `;
+          })
+          .join('');
+        dmgPanel.innerHTML = `
+          <div class="r-dmg-head"><span>各菜品投喂输出明细</span><span>总输出 ${formatDamageNum(totalDmg)}</span></div>
+          ${itemsHtml}
+        `;
+        dmgToggle.classList.remove('hidden');
+      } else {
+        dmgToggle.classList.add('hidden');
       }
 
       // 新点亮图鉴 / 首通喜报徽章
@@ -2438,9 +2626,35 @@ export function mountWebGame() {
       }
     }
 
-    // 3. 掉落物（经验球、金币、热搜宝箱）
+    // 3. 掉落物（经验球、金币、热搜宝箱；回吸时附带流星流光尾迹，拉满收割解压感）
     for (const q of game.loot.items) {
-      const bob = Math.sin(now * 0.008 + q.id) * 3;
+      const pulling = q.wait === 1 && q.pullDelay <= 0 && (q.kind === 0 || q.kind === 1);
+      if (pulling) {
+        const dx = q.x - game.player.x;
+        const dy = q.y - game.player.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const tail = Math.min(34, 14 + len * 0.08);
+        const tx = q.x + (dx / len) * tail;
+        const ty = q.y + (dy / len) * tail;
+        ctx.save();
+        const grad = ctx.createLinearGradient(q.x, q.y, tx, ty);
+        if (q.kind === 0) {
+          grad.addColorStop(0, 'rgba(125, 211, 252, 0.85)');
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(255, 224, 102, 0.92)');
+          grad.addColorStop(1, 'rgba(255, 180, 48, 0)');
+        }
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = q.kind === 0 ? 6 : 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(q.x, q.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const bob = pulling ? 0 : Math.sin(now * 0.008 + q.id) * 3;
       ctx.save();
       ctx.translate(q.x, q.y + bob);
       if (q.kind === 0) {
@@ -2492,8 +2706,94 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 4. 食客渲染（含预警线、拍客闪光扇区、Q弹动画、血条）
+    // 4. 食客渲染（含预警线、拍客闪光扇区、Q弹动画、血条、吃饱开心离场）
     for (const e of game.guests.items) {
+      // 4.0 已喂饱食客：不倒地、不凭空消失，而是暖光爱心环绕、蹦蹦跳跳走向场外并淡出
+      if (e.leave > 0) {
+        const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
+        const elapsed = total - Math.max(0, e.leave);
+        const hop = Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
+        const alpha = Math.min(1, e.leave / 0.3);
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.globalAlpha = alpha;
+        // 暖金满足光晕
+        if (e.kind >= 5 || e.id % 3 === 0) {
+          const glow = ctx.createRadialGradient(0, -hop, e.r * 0.3, 0, -hop, e.r * 2.05);
+          glow.addColorStop(0, e.kind === 7 ? 'rgba(255, 224, 102, 0.46)' : 'rgba(255, 214, 102, 0.3)');
+          glow.addColorStop(1, 'rgba(255, 214, 102, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, -hop, e.r * 2.05, 0, TAU);
+          ctx.fill();
+        }
+        // 地面影子
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(0, e.r * 0.84, e.r * 0.82, e.r * 0.32, 0, 0, TAU);
+        ctx.fill();
+        // 吃饱开心提亮贴图 + 轻快摇摆蹦跳
+        ctx.save();
+        ctx.translate(0, -hop);
+        ctx.rotate(Math.sin(e.age * 12 + e.id) * 0.08);
+        const pack = guestPacks[e.kind];
+        const sp = guestSprites[e.kind];
+        if (sp && sp.complete && sp.naturalWidth > 0) {
+          const size = e.r * 2.55;
+          if (Math.cos(e.angle) < 0) ctx.scale(-1, 1);
+          ctx.drawImage(pack?.fed ?? sp, -size / 2, -size / 2, size, size);
+        } else {
+          ctx.fillStyle = '#fde68a';
+          ctx.strokeStyle = '#241218';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 0.88, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+        // 爱心泡泡：随蹦跳持续上飘
+        for (let h = 0; h < 2; h++) {
+          const hp = (e.age * 1.25 + h * 0.5 + (e.id % 7) * 0.11) % 1;
+          const hx = (h === 0 ? -1 : 1) * (e.r * 0.62 + hp * 14);
+          const hy = -e.r * 0.82 - hop - hp * 30;
+          const hs = 6.2 + (1 - hp) * 3.6;
+          ctx.globalAlpha = alpha * (1 - hp) * 0.96;
+          ctx.fillStyle = h === 0 ? '#ff8ab4' : '#ffd65a';
+          ctx.beginPath();
+          ctx.moveTo(hx, hy + hs * 0.55);
+          ctx.bezierCurveTo(hx - hs, hy - hs * 0.15, hx - hs * 0.65, hy - hs, hx, hy - hs * 0.35);
+          ctx.bezierCurveTo(hx + hs * 0.65, hy - hs, hx + hs, hy - hs * 0.15, hx, hy + hs * 0.55);
+          ctx.fill();
+        }
+        // 满足气泡：「嗝~ 吃饱啦」/ 精英与 Boss 专属好评横幅
+        ctx.globalAlpha = alpha;
+        ctx.textAlign = 'center';
+        let bubble: string | null = null;
+        if (e.kind === 7) bubble = '彻底喂服 · 五星好评！';
+        else if (e.kind === 5) bubble = '大胃王吃饱啦！';
+        else if (e.kind === 9) bubble = '探子：真香！';
+        else if (e.kind === 6) bubble = '喵~ 吃饱了';
+        else if (e.leave > total - 0.52 && e.id % 2 === 0) bubble = '嗝~ 吃饱啦';
+        if (bubble) {
+          ctx.font = e.kind >= 5 ? 'bold 12px "PingFang SC", sans-serif' : 'bold 10.5px "PingFang SC", sans-serif';
+          const tw = ctx.measureText(bubble).width + 14;
+          const bubbleY = -e.r * 1.2 - hop - 14 - Math.min(16, elapsed * 26);
+          const floatFade = e.kind >= 5 ? 1 : Math.max(0, Math.min(1, (e.leave - (total - 0.52)) / 0.16));
+          ctx.globalAlpha = alpha * floatFade;
+          ctx.fillStyle = e.kind === 7 ? 'rgba(255, 224, 102, 0.96)' : 'rgba(255, 250, 240, 0.94)';
+          ctx.strokeStyle = '#2d1814';
+          ctx.lineWidth = 2;
+          drawRoundedRect(-tw / 2, bubbleY, tw, 19, 9);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#2d1814';
+          ctx.fillText(bubble, 0, bubbleY + 13.5);
+        }
+        ctx.restore();
+        continue;
+      }
+
       // 骑手/Boss 冲锋预警红线
       if ((e.kind === 4 || e.kind === 7) && e.wait > 0) {
         ctx.save();
@@ -2633,23 +2933,6 @@ export function mountWebGame() {
         ctx.fillText(e.taunt, e.x, by + 14);
         ctx.restore();
       }
-    }
-
-    // 4.5 吃饱食客欢呼蹦跳消散动画（不再凭空消失）
-    for (const fp of game.fedPops) {
-      const u = fp.age / fp.dur;
-      const pack = guestPacks[fp.kind];
-      const sp = guestSprites[fp.kind];
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - u);
-      ctx.translate(fp.x, fp.y - Math.sin(u * Math.PI) * 34);
-      const sc = 1 + u * 0.28;
-      ctx.scale(sc, sc);
-      if (sp && sp.complete && sp.naturalWidth > 0) {
-        const size = fp.r * 2.55;
-        ctx.drawImage(pack?.fed ?? sp, -size / 2, -size / 2, size, size);
-      }
-      ctx.restore();
     }
 
     // 5. 跟随中的流浪橘猫伙伴
@@ -3028,7 +3311,38 @@ export function mountWebGame() {
         }
       }
     }
-    fx.update(dt);
+    if (victoryPhase === 'playing' && game) {
+      victoryTimer -= dt;
+      victoryFxAccum += dt;
+      game.camZoomPulse = Math.max(0.02, game.camZoomPulse - dt * 0.05);
+      // 慢镜头烟花连放与五星好评祝福飘字
+      if (victoryFxAccum >= 0.22) {
+        victoryFxAccum = 0;
+        const ox = (Math.random() - 0.5) * 360;
+        const oy = -60 + (Math.random() - 0.5) * 260;
+        fx.emitFirework(game.player.x + ox, game.player.y + oy);
+        const cheers = ['五星好评！', '老板封神！', '毒舌博主服了！', '全街真香！', '直播间炸了！'];
+        game.popup(
+          { x: game.player.x + ox * 0.8, y: game.player.y + oy * 0.6 },
+          cheers[victoryPopIdx++ % cheers.length],
+          victoryPopIdx % 2 === 0 ? '#ffe066' : '#ff8ab4',
+          -3
+        );
+      }
+      for (const t of game.texts.items) {
+        t.life -= dt * 0.45;
+        t.y -= dt * 36;
+      }
+      game.texts.sweep();
+      fx.update(dt * 0.55);
+      if (victoryTimer <= 0) {
+        victoryPhase = 'done';
+        victoryOverlay.classList.add('hidden');
+        updateHud();
+      }
+    } else {
+      fx.update(dt);
+    }
     bgm.tick(dt, sound.ctx, playing, sound.muted, !!(game && game.fever > 0));
 
     drawScene(now);
