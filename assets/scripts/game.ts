@@ -16,6 +16,26 @@ export const dishes = [
   '糖画转盘',
 ]
 
+/** 方案 A：初始开放三大流派各 1 把主菜，其余 5 把靠局内趣味成就逐步解锁 */
+export const DEFAULT_UNLOCKED_WEAPONS = [0, 1, 4]
+
+export const WEAPON_UNLOCK_HINTS = [
+  '初始开放',
+  '初始开放',
+  '单局触发 2 次「满街飘香」解锁',
+  '单局达成 30 连喂解锁',
+  '初始开放',
+  '单局击败 1 只深夜大胃王解锁',
+  '累计喂饱 200 名食客解锁',
+  '点亮任意 1 道招牌套餐图鉴解锁',
+]
+
+export const DIFF_UNLOCK_HINTS = [
+  '初始开放',
+  '通关「夜市试营业」解锁',
+  '通关「周末黄金周」解锁',
+]
+
 /** 8 把主菜开局专属微型特质 */
 export const starterTraits = [
   '起手锅气获取 +10%',
@@ -416,20 +436,35 @@ export function restore(raw: string | null) {
   const bookData = Array.isArray(data.book) ? data.book : []
   const claimedData = Array.isArray(data.claimed) ? data.claimed : []
   const clearsData = Array.isArray(data.clears) ? data.clears : []
+  const unlockedData = Array.isArray(data.unlocked) ? data.unlocked : []
   const num = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0)
+  const book = Array.from({ length: WEAPON_COUNT }, (_, i) => bookData[i] === true)
+  const unlocked = Array.from(
+    { length: WEAPON_COUNT },
+    (_, i) => DEFAULT_UNLOCKED_WEAPONS.includes(i) || unlockedData[i] === true || book[i] === true
+  )
   return {
     coins: num(data.coins),
     wins: num(data.wins),
     totalFed: num(data.totalFed),
     totalBursts: num(data.totalBursts),
     mods: Array.from({ length: mods.length }, (_, i) => Math.min(MAX_MOD_LEVEL, Math.max(0, Number(modsData[i]) | 0))),
-    book: Array.from({ length: WEAPON_COUNT }, (_, i) => bookData[i] === true),
+    book,
+    unlocked,
     claimed: [0, 1, 2, 3].map((i) => claimedData[i] === true),
     clears: [0, 1, 2].map((i) => clearsData[i] === true),
   }
 }
 
 export type Save = ReturnType<typeof restore>
+export function isWeaponUnlocked(s: Save, i: number): boolean {
+  return DEFAULT_UNLOCKED_WEAPONS.includes(i) || s.unlocked[i] === true || s.book[i] === true
+}
+export function isDifficultyUnlocked(s: Save, diffId: number): boolean {
+  if (diffId <= 0) return true
+  if (diffId === 1) return s.clears[0] === true
+  return s.clears[1] === true
+}
 export function claimMilestone(s: Save, i: number) {
   const m = MILESTONES[i]
   if (!m || s.claimed[i] || m.progress(s) < m.target) return false
@@ -576,6 +611,14 @@ export class Game {
   evoFlash = 0
   moveVx = 0
   moveVy = 0
+  // 2.6 微信生态激励与渐进解锁状态
+  enableRevivePrompt = false
+  pendingRevive = false
+  revivesLeft = 1
+  adRerollsLeft = 2
+  doubleClaimed = false
+  elitesFed = 0
+  newlyUnlocked: number[] = []
 
   hexes = Array.from({ length: HEX_AUGMENTS.length }, () => false)
   weapons = [1, 0, 0, 0, 0, 0, 0, 0]
@@ -853,16 +896,17 @@ export class Game {
       if (hexOut.length === 3) return hexOut
     }
 
-    // 3. 普通升级与精英宝箱：智能构筑保底
+    // 3. 普通升级与精英宝箱：智能构筑保底（方案 A：仅从未锁定主菜池中抽新菜，防止刷出未解锁武器）
     const priority: number[] = []
     const normal: number[] = []
     for (let i = 0; i < WEAPON_COUNT; i++) {
+      const unlocked = isWeaponUnlocked(this.save, i)
       if (this.weapons[i] > 0 && this.weapons[i] < MAX_WEAPON_LV) priority.push(i)
-      else if (this.weapons[i] === 0 && wSlots < MAX_SLOTS) normal.push(i)
+      else if (this.weapons[i] === 0 && unlocked && wSlots < MAX_SLOTS) normal.push(i)
 
       const isPartner = this.weapons[i] > 0
       if (this.passives[i] > 0 && this.passives[i] < 3) priority.push(i + WEAPON_COUNT)
-      else if (this.passives[i] === 0 && pSlots < MAX_SLOTS) (isPartner ? priority : normal).push(i + WEAPON_COUNT)
+      else if (this.passives[i] === 0 && unlocked && pSlots < MAX_SLOTS) (isPartner ? priority : normal).push(i + WEAPON_COUNT)
     }
 
     if (this.chest && out.length < 3) {
@@ -910,6 +954,70 @@ export class Game {
     this.playRevealSound()
   }
 
+  private unlockWeapon(w: number) {
+    if (isWeaponUnlocked(this.save, w)) return
+    this.save.unlocked[w] = true
+    this.newlyUnlocked.push(w)
+    this.persist()
+    this.sound('hex_reveal_gold')
+    this.onEffect('evo', this.player.x, this.player.y)
+    this.say(`解锁新主菜：${dishes[w]}！（已加入卡池）`)
+  }
+
+  checkWeaponUnlocks() {
+    if (this.bursts >= 2) this.unlockWeapon(2) // 牛油火锅汤勺
+    if (this.maxCombo >= 30) this.unlockWeapon(3) // 手打牛肉丸
+    if (this.elitesFed >= 1) this.unlockWeapon(5) // 长嘴壶工夫茶
+    if (this.save.totalFed + this.fed >= 200) this.unlockWeapon(6) // 臭豆腐螺蛳粉
+    if (this.save.book.some(Boolean)) this.unlockWeapon(7) // 糖画转盘
+  }
+
+  grantAdReroll(): boolean {
+    if (!this.choices.length || this.adRerollsLeft <= 0) return false
+    this.adRerollsLeft--
+    this.rerolls++
+    return this.reroll()
+  }
+
+  revive(): boolean {
+    if (!this.pendingRevive || this.revivesLeft <= 0) return false
+    this.pendingRevive = false
+    this.revivesLeft--
+    this.hp = this.max
+    this.dashInvuln = 3.0
+    this.hurt = 0.5
+    this.enemyBullets.length = 0
+    this.camZoomPulse = 0.08
+    this.evoFlash = 0.4
+    this.sound('fever')
+    this.onEffect('evo', this.player.x, this.player.y)
+    // 强力震飞周围 260px 内所有食客，给足安全空间
+    this.grid.around(this.player, 260, (e) => {
+      if (e.life > 0 && e.kind !== 8) {
+        this.knockback(e, aim(this.player, e), e.kind === 7 ? 35 : 85)
+      }
+    })
+    this.say('满血复活！3 秒无敌护体！')
+    return true
+  }
+
+  declineRevive() {
+    if (!this.pendingRevive) return
+    this.pendingRevive = false
+    this.finish('爆单崩溃')
+  }
+
+  claimDoubleCoins(): boolean {
+    if (!this.result || this.doubleClaimed || this.coins <= 0) return false
+    this.doubleClaimed = true
+    const bonus = this.coins
+    this.coins += bonus
+    this.save.coins += bonus
+    this.persist()
+    this.sound('pickup_chest')
+    return true
+  }
+
   reroll() {
     if (!this.choices.length || this.rerolls <= 0) return false
     this.rerolls--
@@ -928,6 +1036,7 @@ export class Game {
       const idx = i - WEAPON_COUNT * 2
       this.weapons[idx] = 6
       this.save.book[idx] = true
+      this.checkWeaponUnlocks()
       this.persist()
       this.evoFlash = 0.45
       this.camZoomPulse = 0.08
@@ -959,6 +1068,7 @@ export class Game {
     this.heat = 0
     this.fever = Math.max(this.fever, duration)
     this.bursts++
+    this.checkWeaponUnlocks()
     this.sound('fever')
     this.onEffect('fever', this.player.x, this.player.y)
     if (this.hexes[11]) {
@@ -1402,9 +1512,11 @@ export class Game {
     }
 
     this.fed++
+    if (e.kind === 5) this.elitesFed++
     this.combo++
     this.comboTimer = this.synergyLevel('street') >= 2 ? 4.8 : 3.2
     if (this.combo > this.maxCombo) this.maxCombo = this.combo
+    this.checkWeaponUnlocks()
     if (this.combo === 10 || this.combo === 25 || this.combo === 50 || this.combo === 100) {
       this.popup(this.player, `${this.combo} 连喂！`, '#ffd65a', -3)
     }
@@ -1922,13 +2034,17 @@ export class Game {
       this.onEffect('hurt', this.player.x, this.player.y)
       if (this.hp <= 0) {
         this.hp = 0
-        this.finish('爆单崩溃')
+        if (this.enableRevivePrompt && this.revivesLeft > 0) {
+          this.pendingRevive = true
+        } else {
+          this.finish('爆单崩溃')
+        }
       }
     }
   }
 
   tick(dt: number, x = 0, y = 0) {
-    if (this.result || this.choices.length) return
+    if (this.result || this.choices.length || this.pendingRevive) return
     if (this.hitstop > 0) {
       this.hitstop = Math.max(0, this.hitstop - dt)
       return
@@ -1937,8 +2053,8 @@ export class Game {
       this.seeded = true
       for (let j = 0; j < 6; j++) {
         const a = (TAU * j) / 6 + rand(0.2)
-        const r = 235 + (j % 2) * 55
-        const e = this.guests.add(j % 3 === 0 ? 1 : 0, this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r)
+        const r = 310 + (j % 2) * 60
+        const e = this.guests.add(0, this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r)
         e.hp = e.maxHp = Math.round(stats[e.kind][0] * this.diffCfg.hpMul)
         e.r = stats[e.kind][5]
         e.angle = aim(e, this.player)
@@ -2068,8 +2184,9 @@ export class Game {
       }
     }
 
-    // 2.0 敌我移速随波次递增（每分钟 +8%，上限 +32%）
-    const waveSpeedScale = (1 + Math.min(0.32, Math.floor(this.time / 60) * 0.08)) * this.diffCfg.spdMul
+    // 2.0 敌我移速随波次递增（每分钟 +8%，上限 +32%）；开局前 10 秒柔和缓冲，给新手看界面和摸摇杆的反应时间
+    const openingSpeedScale = this.time < 10 ? 0.56 + 0.44 * (this.time / 10) : 1
+    const waveSpeedScale = (1 + Math.min(0.32, Math.floor(this.time / 60) * 0.08)) * this.diffCfg.spdMul * openingSpeedScale
     let damage = 0
 
     for (const e of this.guests.items) {
@@ -2355,7 +2472,8 @@ export class Game {
 
     if (damage && this.hurt <= 0 && this.dashInvuln <= 0) {
       this.hurt = 0.25
-      this.damagePlayer(damage * 0.34)
+      const openingDmgScale = this.time < 10 ? 0.55 : 1
+      this.damagePlayer(damage * 0.34 * openingDmgScale)
       if (this.result) return
     }
 

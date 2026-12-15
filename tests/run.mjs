@@ -17,6 +17,8 @@ const {
   restore,
   buy,
   claimMilestone,
+  isWeaponUnlocked,
+  isDifficultyUnlocked,
   packageNames,
   WEAPON_COUNT,
   MAX_SLOTS,
@@ -297,7 +299,7 @@ assert.equal(claimMilestone(sMile, 0), true);
 assert.equal(sMile.coins, 60);
 assert.equal(claimMilestone(sMile, 0), false);
 
-// 11.4 8 把主菜全量防挂机红线：0 改造全程站桩（0 走位）不得存活超过 180 秒
+// 11.4 8 把主菜全量防挂机与开局新手保护红线：前 15 秒原地不动不得直接暴毙；0 改造全程站桩不得存活超过 180 秒
 for (let w = 0; w < WEAPON_COUNT; w++) {
   const gZero = new Game(restore(null), () => {}, () => {}, () => {}, w, 0);
   for (let s = 0; s < 3600; s++) {
@@ -305,6 +307,7 @@ for (let w = 0; w < WEAPON_COUNT; w++) {
     gZero.tick(0.05, 0, 0);
     if (gZero.result) break;
   }
+  assert.ok(gZero.time >= 15, `武器 ${w} 开局前 15 秒原地不动直接暴毙 (${gZero.time.toFixed(1)}s)，新手容错不足`);
   assert.ok(gZero.result === '爆单崩溃' && gZero.time <= 180, `武器 ${w} 站桩挂机存活过久 (${gZero.time.toFixed(1)}s, ${gZero.result})`);
 }
 
@@ -319,6 +322,7 @@ assert.ok(gKillBoss.boss);
 let bossSec = 0;
 for (let s = 0; s < 1200; s++) {
   gKillBoss.hp = gKillBoss.max;
+  gKillBoss.choices = [];
   gKillBoss.tick(0.05, 0, 0);
   bossSec += 0.05;
   if (gKillBoss.result === '夜市销冠') break;
@@ -360,10 +364,68 @@ assert.ok(
   '颠勺滑步起跳气浪应震碎周围敌方弹幕'
 );
 
+// 11.7 方案 A 渐进解锁（武器 + 难度阶梯）与微信激励闭环（复活/金币翻倍/额外刷新）测试
+const freshSave = restore(null);
+assert.equal(isWeaponUnlocked(freshSave, 0), true);
+assert.equal(isWeaponUnlocked(freshSave, 1), true);
+assert.equal(isWeaponUnlocked(freshSave, 4), true);
+assert.equal(isWeaponUnlocked(freshSave, 2), false, '新档牛油火锅应默认锁定');
+assert.equal(isWeaponUnlocked(freshSave, 7), false, '新档糖画转盘应默认锁定');
+assert.equal(isDifficultyUnlocked(freshSave, 0), true);
+assert.equal(isDifficultyUnlocked(freshSave, 1), false, '新档进阶难度应默认锁定');
+assert.equal(isDifficultyUnlocked(freshSave, 2), false, '新档地狱难度应默认锁定');
+
+const gProg = new Game(freshSave);
+gProg.enableRevivePrompt = true;
+// 升级不应刷出未解锁主菜(2/3/5/6/7)
+gProg.level = 3;
+gProg.xp = gProg.need;
+gProg.offer();
+for (const cid of gProg.choices) {
+  if (cid < WEAPON_COUNT) assert.ok(isWeaponUnlocked(freshSave, cid), `未解锁主菜 ${cid} 不应出现在新档升级池中`);
+}
+// 激励额外刷新测试
+gProg.rerolls = 0;
+assert.equal(gProg.grantAdReroll(), true, '免费刷新用完后应支持激励额外刷新');
+assert.equal(gProg.adRerollsLeft, 1);
+
+// 成就自动解锁：2 次爆单解锁火锅(2)、30 连喂解锁牛肉丸(3)、击败大胃王解锁工夫茶(5)
+gProg.choices = [];
+gProg.ignite();
+gProg.ignite();
+assert.equal(isWeaponUnlocked(freshSave, 2), true, '单局触发 2 次满街飘香应解锁牛油火锅');
+gProg.maxCombo = 30;
+gProg.elitesFed = 1;
+gProg.checkWeaponUnlocks();
+assert.equal(isWeaponUnlocked(freshSave, 3), true, '单局达成 30 连喂应解锁手打牛肉丸');
+assert.equal(isWeaponUnlocked(freshSave, 5), true, '击败深夜大胃王应解锁工夫茶');
+
+// 倒地触发复活弹窗 -> 复活满血 + 3 秒无敌
+gProg.hp = 1;
+gProg.dashInvuln = 0;
+gProg.hurt = 0;
+const kMob = gProg.spawn(0, 0, 0);
+kMob.x = gProg.player.x;
+kMob.y = gProg.player.y;
+gProg.tick(0.05, 0, 0);
+assert.equal(gProg.pendingRevive, true, '开启复活提示时 0 血应先弹出复活挽留而非直接结束');
+assert.equal(gProg.result, '');
+assert.equal(gProg.revive(), true, '执行复活应成功');
+assert.equal(gProg.hp, gProg.max, '复活应满血');
+assert.ok(gProg.dashInvuln >= 2.9, '复活应附带 3 秒无敌护体');
+
+// 通关普通难度解锁进阶难度 + 结算金币翻倍
+gProg.coins = 120;
+gProg.finish('夜市销冠');
+assert.equal(isDifficultyUnlocked(freshSave, 1), true, '通关夜市试营业应解锁周末黄金周');
+assert.equal(gProg.claimDoubleCoins(), true, '结算页应可领取一次本局金币翻倍');
+assert.equal(gProg.coins, 240);
+assert.equal(gProg.claimDoubleCoins(), false, '金币翻倍不可重复领取');
+
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标、校验全部贴图存在
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 const spriteRefPat = /\.\/sprites\/[a-zA-Z0-9_./-]+\.(?:png|jpg)/g;
-for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'web.ts', 'assets/scripts/NightMarket.ts']) {
+for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'assets/scripts/platform.ts', 'web.ts', 'assets/scripts/NightMarket.ts']) {
   const src = readFileSync(file, 'utf8');
   assert.ok(!/box2d/i.test(src), `${file} 不允许引入 Box2D 物理引擎`);
   assert.ok(!/https?:\/\//i.test(src), `${file} 不允许硬编码外部网络链接，需保持纯离线可运行`);
@@ -374,9 +436,12 @@ for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'web.t
   }
 }
 
-// 13. UI/UX 体验守卫：清空存档二次确认、弹窗固定关闭、无障碍标签、选卡防误触与切后台自动暂停
+// 13. UI/UX 与真机发布守卫：线上禁测试清空存档按钮、禁运行时 ctx.filter、小票长按预览、触屏引导、弹窗固定关闭、无障碍标签与防误触
 const webSrc = readFileSync('web.ts', 'utf8');
-assert.ok(webSrc.includes('id="reset-confirm-box"'), 'web.ts 清空存档必须使用独立二次确认区，不能直接覆盖或与返回并排');
+assert.ok(!webSrc.includes('btn-reset-save') && !webSrc.includes('reset-confirm-box'), 'web.ts 线上版不得暴露测试用的清空全部存档按钮');
+assert.ok(!/ctx\.filter\s*=/.test(webSrc), 'web.ts 渲染循环禁止使用 ctx.filter，需用离线预烘贴图变体以保证真机满帧与旧版 iOS 兼容');
+assert.ok(webSrc.includes('id="receipt-preview-overlay"') && webSrc.includes('id="receipt-preview-img"'), 'web.ts 保存小票必须提供高清图长按保存预览层以适配小红书/微信内置网页');
+assert.ok(webSrc.includes('id="touch-guide"'), 'web.ts 手机端开局必须提供滑动走位轻引导');
 assert.ok(!webSrc.includes('id="pause-confirm-box"') && !webSrc.includes('pause-danger-note'), 'web.ts 暂停菜单放弃操作保持干脆直达，不堆多余确认说明');
 assert.ok(
   webSrc.includes('id="btn-close-shop-x"') && webSrc.includes('id="btn-close-book-x"') && webSrc.includes('id="btn-close-pause"'),

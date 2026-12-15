@@ -2,6 +2,7 @@ import {
   BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
   DIFFICULTIES,
+  DIFF_UNLOCK_HINTS,
   Game,
   HEX_AUGMENTS,
   MAX_MOD_LEVEL,
@@ -12,10 +13,13 @@ import {
   SynergyId,
   TAU,
   WEAPON_COUNT,
+  WEAPON_UNLOCK_HINTS,
   buy,
   claimMilestone,
   dishes,
   effects,
+  isDifficultyUnlocked,
+  isWeaponUnlocked,
   lore,
   modCost,
   mods,
@@ -27,6 +31,7 @@ import {
   starterTraits,
 } from './assets/scripts/game';
 import { DISH_ICONS, FxPool, MOD_ICONS, NightMarketBGM, SPICE_ICONS, SoundEngine, UI_ICONS } from './assets/scripts/polish';
+import { platform } from './assets/scripts/platform';
 
 const ico = (src: string, cls = 'ico') => `<img class="${cls}" src="${src}" alt="" />`;
 
@@ -267,7 +272,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .xp-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;pointer-events:none}
 .xp-lv{font-size:11.5px;font-weight:900;color:#fff;letter-spacing:.03em;text-shadow:0 1px 3px rgba(0,0,0,.95);background:rgba(12,24,48,.58);border:1px solid rgba(125,211,252,.55);border-radius:999px;padding:0 7px;line-height:15px}
 .xp-num{font-size:11px;font-weight:900;color:#f0f9ff;text-shadow:0 1px 3px rgba(0,0,0,.98);letter-spacing:.02em}
-.hud-top{display:flex;flex-direction:column;gap:5px;padding:6px 10px 0}
+.hud-top{display:flex;flex-direction:column;gap:5px;padding:6px 10px 8px;background:linear-gradient(180deg,rgba(12,8,20,.78) 0%,rgba(12,8,20,.42) 68%,rgba(12,8,20,0) 100%)}
 .hud-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .hud-left-group{display:flex;align-items:center;gap:5px;min-width:0}
 .lv-chip{background:linear-gradient(180deg,#38bdf8,#4f46e5);color:#fff;font-size:11px;font-weight:900;padding:3px 7px;border-radius:7px;box-shadow:0 2px 8px rgba(56,189,248,.35);flex-shrink:0}
@@ -308,6 +313,14 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .danmaku-item{position:absolute;white-space:nowrap;font-size:12.5px;font-weight:900;color:#fff7d6;text-shadow:0 1px 4px rgba(0,0,0,.95)}
 .hint-foot{align-self:center;font-size:11.5px;font-weight:700;color:#fff4e2;background:rgba(16,10,22,.68);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 12px;margin-bottom:4px;transition:opacity .45s ease,transform .45s ease}
 .hint-foot.fade-out{opacity:0;transform:translateY(8px)}
+@keyframes glideThumb{0%,100%{transform:translate(-18px,0)}50%{transform:translate(18px,0)}}
+@keyframes guidePulse{0%,100%{transform:scale(1);opacity:.72}50%{transform:scale(1.12);opacity:.38}}
+.touch-guide{position:absolute;left:50%;bottom:calc(124px + env(safe-area-inset-bottom, 0px));transform:translateX(-50%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;transition:opacity .35s ease,transform .35s ease;z-index:11}
+.touch-guide.fade-out{opacity:0;transform:translateX(-50%) translateY(10px)}
+.touch-guide-ring{position:relative;width:72px;height:40px;border-radius:999px;border:1.5px dashed rgba(255,214,90,.72);background:rgba(16,10,24,.45);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.touch-guide-ring::after{content:"";position:absolute;inset:-6px;border-radius:999px;border:1.5px solid rgba(255,214,90,.35);animation:guidePulse 1.5s ease-in-out infinite}
+.touch-guide-dot{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff5c2,#ff8a3d);box-shadow:0 0 12px rgba(255,168,72,.85);animation:glideThumb 1.5s ease-in-out infinite}
+.touch-guide-label{font-size:12px;font-weight:900;color:#fff6db;background:rgba(16,10,24,.78);border:1px solid rgba(255,214,90,.42);border-radius:999px;padding:4px 12px;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9)}
 
 /* 颠勺滑步主按钮 + 环形冷却环 */
 .dash-btn{pointer-events:auto;position:absolute;right:16px;bottom:calc(28px + env(safe-area-inset-bottom, 0px));width:76px;height:76px;border-radius:50%;border:none;background:radial-gradient(circle at 30% 30%,#ff9b42,#c43131);color:#fff7e6;font-weight:900;font-size:15px;box-shadow:0 6px 20px rgba(255,120,40,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;user-select:none;touch-action:none;transition:transform .1s,filter .15s}
@@ -347,6 +360,17 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .diff-chip{border:1.5px solid rgba(255,255,255,.16);background:rgba(24,15,28,.82);color:#d9c8d8;border-radius:11px;padding:6px 4px;cursor:pointer;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px;transition:transform .1s,border-color .15s,background .15s}
 .diff-chip:active{transform:scale(.96)}
 .diff-chip.on{border-color:#ffaa4c;background:linear-gradient(180deg,rgba(255,123,59,.36),rgba(196,49,49,.3));color:#fff7e6;box-shadow:0 0 12px rgba(255,130,52,.28)}
+.diff-chip.locked,.starter-chip.locked{opacity:.52;filter:grayscale(.6);border-style:dashed}
+.starter-lock{position:absolute;top:4px;right:4px;width:13px;height:13px;opacity:.92}
+.menu-top{width:100%;padding:calc(12px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px)) calc(14px + var(--wx-right, 0px)) 0 14px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.hud-top{padding-top:calc(var(--wx-top, 0px) + env(safe-area-inset-top, 0px));padding-right:var(--wx-right, 0px)}
+.age-badge{border:1.5px solid #4ade80;background:rgba(16,42,28,.85);color:#bbf7d0;border-radius:8px;padding:3px 7px;font-size:10.5px;font-weight:900;cursor:pointer;line-height:1.2}
+.health-advice{font-size:9.5px;line-height:1.35;color:rgba(225,212,232,.62);text-align:center;padding:2px 4px 0}
+.reroll-btn.ad-reroll{border-color:#4ade80;box-shadow:0 0 0 3px rgba(10,18,30,.72),0 0 16px rgba(74,222,128,.45)}
+.reroll-btn.ad-reroll .reroll-count{background:linear-gradient(180deg,#86efac,#22c55e);color:#052e16}
+.btn-reward{background:linear-gradient(180deg,#4ade80,#16a34a);color:#052e16;box-shadow:0 4px 0 #14532d,0 10px 20px rgba(34,197,94,.32)}
+.rank-item{background:var(--panel-light);border:1px solid rgba(255,214,120,.22);border-radius:12px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.rank-idx{width:22px;height:22px;border-radius:50%;background:rgba(255,214,90,.18);color:#ffd65a;font-weight:900;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .diff-name{font-size:12px;font-weight:900;display:inline-flex;align-items:center;gap:4px}
 .diff-sub{font-size:10px;font-weight:700;opacity:.82}
 .diff-clear{font-size:9.5px;font-weight:900;background:rgba(74,222,128,.2);color:#86efac;border:1px solid rgba(74,222,128,.45);border-radius:999px;padding:0 5px}
@@ -381,7 +405,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .modal-close{width:32px;height:32px;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#f3e8ff;font-size:19px;font-weight:700;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,transform .1s}
 .modal-close:hover{background:rgba(255,255,255,.16);border-color:rgba(255,214,90,.55)}
 .modal-close:active{transform:scale(.92)}
-.modal-body{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:rgba(255,214,90,.35) transparent}
+.modal-body{position:relative;flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:rgba(255,214,90,.35) transparent}
+.modal-body.has-fade{mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 22px),transparent 100%);-webkit-mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 22px),transparent 100%);padding-bottom:26px}
 .modal-body::-webkit-scrollbar{width:6px}
 .modal-body::-webkit-scrollbar-track{background:transparent}
 .modal-body::-webkit-scrollbar-thumb{background:rgba(255,214,90,.32);border-radius:999px}
@@ -404,8 +429,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .hex-sub-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
 .hex-lv-tag{font-size:11px;font-weight:900;color:#f0d28a;background:rgba(12,22,36,.85);border:1px solid rgba(200,155,60,.62);padding:2px 9px;border-radius:4px;letter-spacing:.06em}
 .hex-loadout{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
-.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
-.choice-card{position:relative;overflow:hidden;width:100%;min-height:242px;padding:18px 8px 14px;border:none;border-radius:4px;color:#f0e6d2;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .16s ease,filter .18s;animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(180deg,#122238 0%,#0a1320 55%,#060b14 100%)}
+.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
+.choice-card{position:relative;overflow:hidden;width:100%;min-height:248px;padding:18px 5px 14px;border:none;border-radius:4px;color:#f0e6d2;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .16s ease,filter .18s;animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(180deg,#122238 0%,#0a1320 55%,#060b14 100%)}
 .choice-card:nth-child(2){animation-delay:.05s}
 .choice-card:nth-child(3){animation-delay:.1s}
 /* 双层海克斯金属内描边 + 顶部能量冠带 */
@@ -436,7 +461,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .choice-ico{position:relative;width:58px;height:58px;border-radius:50%;border:2px solid #9fb3c8;background:radial-gradient(circle at 50% 35%,rgba(148,163,184,.24),rgba(7,13,22,.96));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 3px rgba(7,13,22,.9)}
 .tier-gold .choice-ico{border-color:#e8b949;background:radial-gradient(circle at 50% 35%,rgba(232,185,73,.3),rgba(18,14,12,.96))}
 .tier-prism .choice-ico{border-color:#f0abfc;background:radial-gradient(circle at 50% 35%,rgba(192,132,252,.36),rgba(18,14,34,.96))}
-.choice-name{position:relative;z-index:2;font-size:13.5px;font-weight:900;line-height:1.25;color:#f5ebd6;letter-spacing:.01em}
+.choice-name{position:relative;z-index:2;font-size:14px;font-weight:900;line-height:1.25;color:#fff7e6;letter-spacing:.01em}
 .tier-gold .choice-name{color:#fde8b2}
 .tier-prism .choice-name{color:#fff7e6}
 /* 经典云顶/金铲铲菱形星芒分割线 */
@@ -446,9 +471,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .tier-gold .card-rule::after{background:#f5d88e;box-shadow:0 0 6px rgba(245,216,142,.9)}
 .tier-prism .card-rule{background:linear-gradient(90deg,transparent,#7dd3fc,#f472b6,transparent)}
 .tier-prism .card-rule::after{background:#fff5d6;box-shadow:0 0 8px #f472b6}
-.choice-desc{position:relative;z-index:2;font-size:11.5px;color:#b8c7d9;line-height:1.48;font-weight:600;white-space:pre-line;flex:1;display:flex;align-items:center;justify-content:center}
-.tier-gold .choice-desc{color:#e2d2b2}
-.tier-prism .choice-desc{color:#e7dcfb}
+.choice-desc{position:relative;z-index:2;font-size:12.5px;color:#d6e4f4;line-height:1.45;font-weight:700;white-space:pre-line;flex:1;display:flex;align-items:center;justify-content:center}
+.tier-gold .choice-desc{color:#f5e5c2}
+.tier-prism .choice-desc{color:#f4ebff}
 .key-cap{font-size:10px;font-weight:900;min-width:17px;height:17px;padding:0 4px;border-radius:4px;background:rgba(12,18,30,.85);border:1px solid rgba(200,155,60,.45);color:#f0d28a;display:inline-flex;align-items:center;justify-content:center}
 .card-key-corner{position:absolute;right:7px;top:7px;z-index:2}
 .reroll-bar{display:flex;align-items:center;justify-content:center}
@@ -470,11 +495,6 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .buy-btn:active{transform:scale(.95)}
 .buy-btn:disabled{background:#3c3247;color:#a599b2;cursor:not-allowed}
 .buy-btn.maxed{background:rgba(74,222,128,.16);color:#86efac;border:1px solid rgba(74,222,128,.35)}
-.danger-zone{margin-top:6px;padding-top:12px;border-top:1px dashed rgba(248,113,113,.28);display:flex;flex-direction:column;gap:8px}
-.danger-trigger{align-self:center;background:transparent;border:none;color:rgba(252,165,165,.78);font-size:12px;font-weight:700;padding:4px 10px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.danger-trigger:hover{color:#fca5a5}
-.danger-confirm{background:rgba(120,24,32,.26);border:1.5px solid rgba(248,113,113,.45);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;text-align:center}
-.danger-confirm-txt{font-size:12px;color:#fecaca;font-weight:700;line-height:1.4}
 
 .book-banner{font-size:12px;color:#ffe6a8;background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.28);border-radius:10px;padding:7px 10px;text-align:center;font-weight:700}
 .book-item{flex-direction:column;align-items:stretch;gap:6px}
@@ -528,6 +548,11 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .receipt.black-gold .stamp{color:#ffd65a;border-color:#ffd65a}
 .grade-badge{display:inline-block;padding:2px 9px;border-radius:999px;background:#c9372c;color:#fff8dc;font-weight:900;font-size:12.5px;margin-left:6px;vertical-align:middle}
 .receipt.black-gold .grade-badge{background:#ffd65a;color:#24140a}
+/* 小票高清长按保存预览层（适配小红书/微信手机端长按存相册 + 桌面快捷下载） */
+.receipt-preview-box{width:100%;max-width:360px;max-height:94%;display:flex;flex-direction:column;align-items:center;gap:12px}
+.receipt-preview-tip{background:rgba(28,18,36,.92);border:1.5px solid rgba(255,214,90,.6);color:#fff5d6;font-size:13px;font-weight:800;padding:7px 16px;border-radius:999px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.receipt-preview-frame{width:100%;flex:1;min-height:0;overflow-y:auto;display:flex;justify-content:center;padding:4px 0}
+.receipt-preview-img{width:100%;max-width:320px;height:auto;border-radius:6px;box-shadow:0 18px 46px rgba(0,0,0,.72);-webkit-touch-callout:default;user-select:auto;display:block}
 `;
 
 export function mountWebGame() {
@@ -591,6 +616,10 @@ export function mountWebGame() {
           </div>
           <div class="danmaku-bar hidden" id="boss-danmaku"></div>
         </div>
+        <div class="touch-guide hidden" id="touch-guide">
+          <div class="touch-guide-ring"><div class="touch-guide-dot"></div></div>
+          <div class="touch-guide-label">任意滑动屏幕移动摊车</div>
+        </div>
         <button class="dash-btn" id="btn-dash" type="button" aria-label="颠勺滑步">
           <svg class="dash-ring" viewBox="0 0 84 84" aria-hidden="true">
             <circle class="dash-ring-bg" cx="42" cy="42" r="39"></circle>
@@ -599,14 +628,20 @@ export function mountWebGame() {
           <span>颠勺</span>
           <span class="dash-sub" id="dash-sub">就绪</span>
         </button>
-        <div class="hint-foot" id="hud-hint">滑动屏幕走位 · 点右下角按钮颠勺滑步</div>
+        <div class="hint-foot" id="hud-hint">任意滑动屏幕走位 · 点右下角按钮颠勺滑步</div>
       </div>
 
       <div id="menu-overlay" class="overlay menu-overlay">
         <div class="menu-top">
           <div class="menu-bar">
-            <button class="menu-pill clickable" id="menu-coins" type="button" title="点击去改造小吃车">${ico(UI_ICONS.coin)} 金币 0</button>
-            <button class="icon-btn" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="menu-pill clickable" id="menu-coins" type="button" title="点击去改造小吃车">${ico(UI_ICONS.coin)} 金币 0</button>
+              <button class="age-badge" id="btn-age-tip" type="button" title="适龄提示">8+</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="menu-pill clickable" id="btn-rank" type="button" title="销冠排行榜">销冠榜</button>
+              <button class="icon-btn" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
+            </div>
           </div>
           <div class="brand-plaque">
             <h1 class="brand-title">夜市颠勺王</h1>
@@ -626,6 +661,7 @@ export function mountWebGame() {
             <button class="btn btn-secondary btn-badge" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-md')} 小吃车改造<span class="dot-new hidden" id="shop-dot">可升级</span></button>
             <button class="btn btn-secondary" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-md')} 夜市图鉴 <span class="btn-sub-pill" id="menu-book-count">0/8</span></button>
           </div>
+          <div class="health-advice">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
         </div>
       </div>
 
@@ -705,12 +741,72 @@ export function mountWebGame() {
             <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
           </div>
           <div class="receipt-actions">
+            <button class="btn btn-reward hidden" id="btn-double-coins" type="button">${ico(UI_ICONS.coin, 'ico-md')} 分享/看视频 · 本局金币 ×2</button>
             <button class="btn btn-primary" id="btn-again" type="button">${ico(UI_ICONS.fire, 'ico-md')} 再来一摊</button>
             <button class="btn btn-secondary btn-badge hidden" id="btn-upgrade-receipt" type="button">${ico(UI_ICONS.cart, 'ico-md')} 金币够了，去改造摊车<span class="dot-new">可升级</span></button>
             <div class="btn-row">
-              <button class="btn btn-secondary" id="btn-save-receipt" type="button">保存小票</button>
+              <button class="btn btn-secondary" id="btn-save-receipt" type="button">晒单/保存小票</button>
               <button class="btn btn-secondary" id="btn-home-receipt" type="button">返回首页</button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="revive-overlay" class="overlay hidden" style="z-index:32">
+        <div class="modal-box" style="max-width:340px">
+          <div class="modal-head">
+            <h2 class="modal-title">摊位差点爆单！</h2>
+            <span class="pill" id="revive-hint">本局可续命 1 次</span>
+          </div>
+          <div class="modal-body" style="text-align:center">
+            <div style="font-size:14px;color:#fff4dc;font-weight:800;line-height:1.6">看一段短片或分享给好友，立刻<strong>满血原地复活</strong>，附带 3 秒无敌护体并震飞全场食客！</div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-reward" id="btn-revive-go" type="button">${ico(UI_ICONS.fire, 'ico-md')} 免费满血复活</button>
+            <button class="btn btn-ghost" id="btn-revive-skip" type="button">不用了，直接打烊结算</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="rank-overlay" class="overlay hidden" style="z-index:32">
+        <div class="modal-box">
+          <div class="modal-head">
+            <h2 class="modal-title">夜市销冠排行榜</h2>
+            <button class="modal-close" id="btn-close-rank-x" type="button" aria-label="关闭排行榜">×</button>
+          </div>
+          <div class="modal-body" id="rank-list"></div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" id="btn-close-rank" type="button">返回</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="age-overlay" class="overlay hidden" style="z-index:34">
+        <div class="modal-box" style="max-width:360px">
+          <div class="modal-head">
+            <h2 class="modal-title">适龄提示（8+）</h2>
+            <button class="modal-close" id="btn-close-age-x" type="button" aria-label="关闭适龄提示">×</button>
+          </div>
+          <div class="modal-body" style="font-size:13px;line-height:1.65;color:#e5d8ec">
+            <p style="margin:0">1. 本游戏是一款以中华夜市美食文化为主题的休闲动作生存小游戏，适用于年满 8 周岁及以上的用户，建议未成年人在家长监护下使用游戏产品。</p>
+            <p style="margin:0">2. 本游戏画面采用 Q 版手绘卡通风格，不包含暴力、恐怖、赌博等不良内容，玩法积极健康，有助于了解地方美食文化。</p>
+            <p style="margin:0">3. 本游戏无需账号登录，纯单机本地存档，不含任何实名外链或强制消费功能。</p>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" id="btn-close-age" type="button">我知道了</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="receipt-preview-overlay" class="overlay hidden" style="z-index:35">
+        <div class="receipt-preview-box">
+          <div class="receipt-preview-tip" id="receipt-preview-tip">长按下方小票图片保存到相册，发小红书晒单</div>
+          <div class="receipt-preview-frame">
+            <img id="receipt-preview-img" class="receipt-preview-img" alt="夜市结算小票" />
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-download-receipt" type="button">直接下载图片</button>
+            <button class="btn btn-secondary" id="btn-close-receipt-preview" type="button">返回结算</button>
           </div>
         </div>
       </div>
@@ -728,16 +824,6 @@ export function mountWebGame() {
           </div>
           <div class="modal-body">
             <div id="shop-list" style="display:flex;flex-direction:column;gap:9px"></div>
-            <div class="danger-zone">
-              <button class="danger-trigger" id="btn-reset-save" type="button">清空全部存档数据</button>
-              <div class="danger-confirm hidden" id="reset-confirm-box">
-                <div class="danger-confirm-txt">将清空全部金币、摊车改造与图鉴进度，此操作无法恢复</div>
-                <div class="btn-row">
-                  <button class="btn btn-ghost" id="btn-reset-cancel" type="button">取消</button>
-                  <button class="btn btn-danger-solid" id="btn-reset-confirm" type="button">确认清空</button>
-                </div>
-              </div>
-            </div>
           </div>
           <div class="modal-foot">
             <button class="btn btn-secondary" id="btn-close-shop" type="button">完成并返回</button>
@@ -756,7 +842,7 @@ export function mountWebGame() {
               <button class="modal-close" id="btn-close-book-x" type="button" aria-label="关闭图鉴弹窗">×</button>
             </div>
           </div>
-          <div class="modal-body">
+          <div class="modal-body has-fade">
             <div class="book-banner" id="book-banner">局内合成招牌套餐即可点亮图鉴，每道永久增伤 +2%</div>
             <div id="book-list" style="display:flex;flex-direction:column;gap:9px"></div>
           </div>
@@ -796,8 +882,84 @@ export function mountWebGame() {
   let hintDismissed = false;
   let toastTimer = 0;
 
-  let inputMode: 'touch' | 'keyboard' =
-    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+  const isLikelyTouch =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches ||
+      'ontouchstart' in window ||
+      (navigator.maxTouchPoints ?? 0) > 0 ||
+      window.innerWidth <= 820);
+  let inputMode: 'touch' | 'keyboard' = isLikelyTouch ? 'touch' : 'keyboard';
+
+  // 离线预烘贴图状态变体（零运行时 ctx.filter 开销，苹果/安卓手机自带网页均满帧且 100% 还原闪白/喷火/减速/吃饱提亮）
+  type TintMode = 'flash' | 'fire' | 'slow' | 'fed';
+  interface SpritePack {
+    base: HTMLImageElement;
+    flash?: HTMLCanvasElement;
+    fire?: HTMLCanvasElement;
+    slow?: HTMLCanvasElement;
+    fed?: HTMLCanvasElement;
+  }
+
+  function bakeSpriteVariant(img: HTMLImageElement, mode: TintMode): HTMLCanvasElement | undefined {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (!w || !h) return undefined;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    if (!g) return undefined;
+    g.drawImage(img, 0, 0, w, h);
+    try {
+      const data = g.getImageData(0, 0, w, h);
+      const px = data.data;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 8) continue;
+        const r = px[i];
+        const gr = px[i + 1];
+        const b = px[i + 2];
+        if (mode === 'flash') {
+          // 锐利暖白受击高亮：保留暗部线条层次同时瞬间闪亮，打击感比滤镜更清晰
+          px[i] = Math.min(255, Math.round(r * 0.42 + 195));
+          px[i + 1] = Math.min(255, Math.round(gr * 0.42 + 188));
+          px[i + 2] = Math.min(255, Math.round(b * 0.42 + 170));
+        } else if (mode === 'fire') {
+          // 吃辣喷火高饱和红橙色调
+          const lum = r * 0.35 + gr * 0.45 + b * 0.2;
+          px[i] = Math.min(255, Math.round(r * 0.85 + lum * 0.42 + 78));
+          px[i + 1] = Math.min(255, Math.round(gr * 0.56 + 22));
+          px[i + 2] = Math.min(255, Math.round(b * 0.24));
+        } else if (mode === 'slow') {
+          // 醋汁/糖丝冰蓝清透减速色调
+          const lum = r * 0.3 + gr * 0.55 + b * 0.15;
+          px[i] = Math.min(255, Math.round(r * 0.38 + 30));
+          px[i + 1] = Math.min(255, Math.round(gr * 0.72 + lum * 0.26 + 38));
+          px[i + 2] = Math.min(255, Math.round(b * 0.75 + lum * 0.42 + 86));
+        } else {
+          // 吃饱开心暖光提亮
+          px[i] = Math.min(255, Math.round(r * 1.32 + 30));
+          px[i + 1] = Math.min(255, Math.round(gr * 1.28 + 26));
+          px[i + 2] = Math.min(255, Math.round(b * 1.2 + 18));
+        }
+      }
+      g.putImageData(data, 0, 0);
+      return c;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function loadSpritePack(src: string, modes: TintMode[]): SpritePack {
+    const base = new Image();
+    const pack: SpritePack = { base };
+    const bakeAll = () => {
+      for (const m of modes) pack[m] = bakeSpriteVariant(base, m);
+    };
+    base.onload = bakeAll;
+    base.src = src;
+    if (base.complete && base.naturalWidth > 0) bakeAll();
+    return pack;
+  }
 
   // 预加载手绘美术贴图（离线本地相对路径）
   const loadImg = (src: string) => {
@@ -805,7 +967,8 @@ export function mountWebGame() {
     img.src = src;
     return img;
   };
-  const cartSprite = loadImg('./sprites/cart.png');
+  const cartPack = loadSpritePack('./sprites/cart.png', ['flash']);
+  const cartSprite = cartPack.base;
   const plazaMap = loadImg('./sprites/plaza_map.jpg');
   const drinkSprite = loadImg('./sprites/icons/ui_drink.png');
   const propSprites = [
@@ -820,18 +983,20 @@ export function mountWebGame() {
   const beefballSprite = dishSprites[3];
   const noodleSprite = dishSprites[4];
   const dragonSprite = dishSprites[7];
-  const catSprite = loadImg('./sprites/guest_cat.png');
-  const guestSprites: (HTMLImageElement | null)[] = [
-    loadImg('./sprites/guest_worker.png'),
-    loadImg('./sprites/guest_student.png'),
-    loadImg('./sprites/guest_selfie.png'),
-    loadImg('./sprites/guest_mild.png'),
-    loadImg('./sprites/guest_rider.png'),
-    loadImg('./sprites/guest_elite.png'),
-    catSprite,
-    loadImg('./sprites/guest_boss.png'),
-    loadImg('./sprites/prop_barrel.png'),
+  const catPack = loadSpritePack('./sprites/guest_cat.png', ['flash', 'fire', 'slow', 'fed']);
+  const catSprite = catPack.base;
+  const guestPacks: (SpritePack | null)[] = [
+    loadSpritePack('./sprites/guest_worker.png', ['flash', 'fire', 'slow', 'fed']),
+    loadSpritePack('./sprites/guest_student.png', ['flash', 'fire', 'slow', 'fed']),
+    loadSpritePack('./sprites/guest_selfie.png', ['flash', 'fire', 'slow', 'fed']),
+    loadSpritePack('./sprites/guest_mild.png', ['flash', 'fire', 'slow', 'fed']),
+    loadSpritePack('./sprites/guest_rider.png', ['flash', 'fire', 'slow', 'fed']),
+    loadSpritePack('./sprites/guest_elite.png', ['flash', 'fire', 'slow', 'fed']),
+    catPack,
+    loadSpritePack('./sprites/guest_boss.png', ['flash', 'fire', 'slow', 'fed']),
+    loadSpritePack('./sprites/prop_barrel.png', ['flash']),
   ];
+  const guestSprites: (HTMLImageElement | null)[] = guestPacks.map((p) => (p ? p.base : null));
 
   const keys = new Set<string>();
   const joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0 };
@@ -842,8 +1007,20 @@ export function mountWebGame() {
   const levelOverlay = $('level-overlay');
   const pauseOverlay = $('pause-overlay');
   const receiptOverlay = $('receipt-overlay');
+  const receiptPreviewOverlay = $('receipt-preview-overlay');
   const shopOverlay = $('shop-overlay');
   const bookOverlay = $('book-overlay');
+  const reviveOverlay = $('revive-overlay');
+  const rankOverlay = $('rank-overlay');
+  const ageOverlay = $('age-overlay');
+  let lastReceiptDataUrl = '';
+  let lastReceiptName = '夜市小票.png';
+
+  // 微信小游戏初始化 & 顶部胶囊按钮安全区避让
+  platform.init();
+  const wxInsets = platform.getCapsuleInsets();
+  if (wxInsets.top > 0) stage.style.setProperty('--wx-top', `${wxInsets.top}px`);
+  if (wxInsets.right > 0) stage.style.setProperty('--wx-right', `${wxInsets.right}px`);
 
   function showToast(msg: string) {
     const el = $('toast');
@@ -889,7 +1066,9 @@ export function mountWebGame() {
     el.textContent =
       inputMode === 'keyboard'
         ? 'WASD / 方向键走位 · 空格颠勺滑步 · Esc 暂停'
-        : '滑动屏幕走位 · 点右下角按钮颠勺滑步';
+        : '任意滑动屏幕走位 · 点右下角按钮颠勺滑步';
+    const guide = $('touch-guide');
+    if (inputMode !== 'touch') guide.classList.add('hidden');
   }
 
   function hasAffordableUpgrade(): boolean {
@@ -907,16 +1086,12 @@ export function mountWebGame() {
   }
 
   function openShop() {
-    $('reset-confirm-box').classList.add('hidden');
-    $('btn-reset-save').classList.remove('hidden');
     renderShop();
     shopOverlay.classList.remove('hidden');
   }
 
   function closeShop() {
     shopOverlay.classList.add('hidden');
-    $('reset-confirm-box').classList.add('hidden');
-    $('btn-reset-save').classList.remove('hidden');
   }
 
   function openBook() {
@@ -1036,18 +1211,26 @@ export function mountWebGame() {
       goalEl.textContent = `已称霸夜市 ${save.wins} 次 · 图鉴永久增伤 +${unlocked * 2}%`;
     }
 
-    // 三档夜市难度选择（完整档位名 + 收益倍率，绝不截断）
+    // 三档夜市难度选择（逐步解锁阶梯：普通 -> 通关解锁进阶 -> 通关解锁地狱）
+    if (!isDifficultyUnlocked(save, difficultyIdx)) difficultyIdx = 0;
     const diffBar = $('diff-bar');
     diffBar.innerHTML = '';
     for (const d of DIFFICULTIES) {
+      const unlockedDiff = isDifficultyUnlocked(save, d.id);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `diff-chip${difficultyIdx === d.id ? ' on' : ''}`;
+      btn.className = `diff-chip${difficultyIdx === d.id ? ' on' : ''}${unlockedDiff ? '' : ' locked'}`;
       const info = DIFF_SHORT[d.id] || { label: d.badge, sub: '' };
       const clearTag = save.clears[d.id] ? '<span class="diff-clear">已通</span>' : '';
-      btn.innerHTML = `<span class="diff-name">${info.label}${clearTag}</span><span class="diff-sub">${info.sub}</span>`;
-      btn.title = `${d.name}：${d.desc}`;
+      const lockIco = unlockedDiff ? '' : ico(UI_ICONS.lock, 'ico-xs');
+      btn.innerHTML = `<span class="diff-name">${lockIco}${info.label}${clearTag}</span><span class="diff-sub">${unlockedDiff ? info.sub : '待解锁'}</span>`;
+      btn.title = unlockedDiff ? `${d.name}：${d.desc}` : DIFF_UNLOCK_HINTS[d.id];
       btn.onclick = () => {
+        if (!unlockedDiff) {
+          sound.play('hex_hover');
+          showToast(DIFF_UNLOCK_HINTS[d.id]);
+          return;
+        }
         difficultyIdx = d.id;
         prefs.difficultyIdx = d.id;
         persistPrefs(prefs);
@@ -1057,20 +1240,33 @@ export function mountWebGame() {
       diffBar.appendChild(btn);
     }
 
-    // 8 把初始主菜自选 + 清晰定位与特质分栏展示
+    // 方案 A：8 把初始主菜渐进解锁（默认开放 3 把，其余 5 把靠趣味局内成就逐步解锁）
+    if (!isWeaponUnlocked(save, starterIdx)) starterIdx = 0;
     const bar = $('starter-bar');
     bar.innerHTML = '';
     for (let i = 0; i < WEAPON_COUNT; i++) {
+      const unlockedW = isWeaponUnlocked(save, i);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `starter-chip${starterIdx === i ? ' on' : ''}`;
-      const dot = starterIdx === i ? '<span class="starter-check"></span>' : '';
-      btn.innerHTML = `${dot}${ico(DISH_ICONS[i], 'ico-lg')}${DISH_SHORT_NAMES[i]}`;
+      btn.className = `starter-chip${starterIdx === i ? ' on' : ''}${unlockedW ? '' : ' locked'}`;
+      const badge = unlockedW
+        ? starterIdx === i
+          ? '<span class="starter-check"></span>'
+          : ''
+        : `<img class="starter-lock" src="${UI_ICONS.lock}" alt="" />`;
+      btn.innerHTML = `${badge}${ico(DISH_ICONS[i], 'ico-lg')}${DISH_SHORT_NAMES[i]}`;
       btn.onclick = () => {
+        sound.play('hex_hover');
+        if (!unlockedW) {
+          const extra = i === 6 ? `（累计 ${Math.min(200, save.totalFed)}/200）` : '';
+          $('starter-desc').textContent = `${dishes[i]}（未解锁）`;
+          $('starter-trait').textContent = `${WEAPON_UNLOCK_HINTS[i]}${extra}`;
+          showToast(`${dishes[i]}：${WEAPON_UNLOCK_HINTS[i]}${extra}`);
+          return;
+        }
         starterIdx = i;
         prefs.starterIdx = i;
         persistPrefs(prefs);
-        sound.play('hex_hover');
         refreshMenu();
       };
       bar.appendChild(btn);
@@ -1170,6 +1366,7 @@ export function mountWebGame() {
       difficultyIdx
     );
     game.height = viewH;
+    game.enableRevivePrompt = true;
     paused = false;
     lastChoicesKey = '';
     lastSlotKey = '';
@@ -1184,11 +1381,16 @@ export function mountWebGame() {
     keys.clear();
     updateHintText();
     $('hud-hint').classList.remove('fade-out', 'hidden');
+    const guide = $('touch-guide');
+    guide.classList.remove('fade-out');
+    guide.classList.toggle('hidden', inputMode !== 'touch');
     menuOverlay.classList.add('hidden');
     shopOverlay.classList.add('hidden');
     bookOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     receiptOverlay.classList.add('hidden');
+    receiptPreviewOverlay.classList.add('hidden');
+    reviveOverlay.classList.add('hidden');
     levelOverlay.classList.add('hidden');
     hud.classList.remove('hidden');
     updateHud();
@@ -1204,40 +1406,63 @@ export function mountWebGame() {
     hud.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     receiptOverlay.classList.add('hidden');
+    receiptPreviewOverlay.classList.add('hidden');
+    reviveOverlay.classList.add('hidden');
     levelOverlay.classList.add('hidden');
     menuOverlay.classList.remove('hidden');
     refreshMenu();
     if (openShopAfter) openShop();
   }
 
-  function downloadReceipt() {
-    if (!game) return;
+  function buildReceiptDataUrl(): { dataUrl: string; filename: string } | null {
+    if (!game) return null;
     const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
     const heading = receiptHeading(game.result);
     const c = document.createElement('canvas');
     c.width = 560;
-    c.height = 840;
+    c.height = 900;
     const g = c.getContext('2d')!;
-    g.fillStyle = isBlackGold ? '#17121b' : '#faf5e8';
+    const bg = isBlackGold ? '#17121b' : '#faf5e8';
+    g.fillStyle = '#0d0912';
     g.fillRect(0, 0, c.width, c.height);
+
+    // 锯齿热敏纸底板
+    const tooth = 14;
+    g.fillStyle = bg;
+    g.beginPath();
+    g.moveTo(16, 20);
+    for (let x = 16; x < c.width - 16; x += tooth) {
+      g.lineTo(x + tooth / 2, 10);
+      g.lineTo(Math.min(c.width - 16, x + tooth), 20);
+    }
+    g.lineTo(c.width - 16, c.height - 20);
+    for (let x = c.width - 16; x > 16; x -= tooth) {
+      g.lineTo(x - tooth / 2, c.height - 10);
+      g.lineTo(Math.max(16, x - tooth), c.height - 20);
+    }
+    g.closePath();
+    g.fill();
+
     if (isBlackGold) {
       g.strokeStyle = '#ffd65a';
-      g.lineWidth = 6;
-      g.strokeRect(12, 12, c.width - 24, c.height - 24);
+      g.lineWidth = 5;
+      g.strokeRect(24, 28, c.width - 48, c.height - 56);
     }
+
     g.fillStyle = isBlackGold ? '#f7e2a8' : '#221c18';
     g.textAlign = 'center';
     g.font = 'bold 34px "PingFang SC", sans-serif';
-    g.fillText(`${heading} [${game.grade}]`, 280, 74);
+    g.fillText(`${heading} [${game.grade}]`, 280, 82);
     g.fillStyle = isBlackGold ? '#d4bc84' : '#6e6258';
     g.font = '18px monospace';
-    g.fillText(`营业时刻 ${formatNightClock(game.time)} · 单局结算`, 280, 112);
+    g.fillText(`营业时刻 ${formatNightClock(game.time)} · 夜市单局结算`, 280, 118);
 
     g.strokeStyle = isBlackGold ? '#8a6d3b' : '#9d8f80';
+    g.lineWidth = 2;
     g.setLineDash([8, 6]);
     g.beginPath();
-    g.moveTo(48, 140);
-    g.lineTo(512, 140);
+    g.moveTo(54, 146);
+    g.lineTo(506, 146);
     g.stroke();
 
     const rows: [string, string][] = [
@@ -1254,50 +1479,193 @@ export function mountWebGame() {
     g.setLineDash([]);
     g.font = 'bold 21px "PingFang SC", sans-serif';
     rows.forEach(([k, v], idx) => {
-      const y = 192 + idx * 49;
+      const y = 194 + idx * 46;
       g.fillStyle = isBlackGold ? '#d4bc84' : '#4e433a';
       g.textAlign = 'left';
-      g.fillText(k, 56, y);
+      g.fillText(k, 58, y);
       g.fillStyle = isBlackGold ? '#fff4d6' : '#1b1410';
       g.textAlign = 'right';
-      g.fillText(v, 504, y);
+      g.fillText(v, 502, y);
     });
 
+    // 底部阵容速览
+    g.strokeStyle = isBlackGold ? '#8a6d3b' : '#9d8f80';
+    g.setLineDash([8, 6]);
+    g.beginPath();
+    g.moveTo(54, 608);
+    g.lineTo(506, 608);
+    g.stroke();
+    g.setLineDash([]);
+
+    const loadout = game.weapons
+      .map((lv, i) => (lv > 0 ? (lv === 6 ? `${packageNames[i]}` : `${DISH_SHORT_NAMES[i]}Lv.${lv}`) : ''))
+      .filter(Boolean)
+      .join(' · ');
+    if (loadout) {
+      g.fillStyle = isBlackGold ? '#f5dca0' : '#4e433a';
+      g.textAlign = 'center';
+      g.font = 'bold 17px "PingFang SC", sans-serif';
+      g.fillText(`本局阵容：${loadout}`, 280, 646);
+    }
+
+    // 称号红印章
     g.save();
-    g.translate(280, 688);
+    g.translate(280, 718);
     g.rotate(-0.04);
     g.strokeStyle = isBlackGold ? '#ffd65a' : '#c9372c';
     g.lineWidth = 4;
-    g.strokeRect(-156, -32, 312, 64);
+    g.strokeRect(-162, -32, 324, 64);
     g.fillStyle = isBlackGold ? '#ffd65a' : '#c9372c';
     g.textAlign = 'center';
     g.font = 'bold 27px "PingFang SC", sans-serif';
     g.fillText(game.title, 0, 10);
     g.restore();
 
+    // 底部条形码
+    g.fillStyle = isBlackGold ? '#ffd65a' : '#221c18';
+    const bars = [2, 3, 4, 2, 1, 3, 2, 5, 2, 2, 3, 1, 4, 2, 2, 3, 1, 4, 2, 3, 2, 2, 5, 1, 3, 2, 4, 2, 1, 3, 2, 4];
+    let bx = 94;
+    bars.forEach((w, idx) => {
+      if (idx % 2 === 0) g.fillRect(bx, 774, w * 4, 34);
+      bx += w * 4 + 3;
+    });
+
     g.fillStyle = isBlackGold ? '#d4bc84' : '#7c6f64';
     g.textAlign = 'center';
     g.font = '17px "PingFang SC", sans-serif';
-    g.fillText('感谢光临 · 欢迎明天继续来吃', 280, 782);
+    g.fillText('夜市颠勺王 · 欢迎明天继续来吃', 280, 846);
 
+    return {
+      dataUrl: c.toDataURL('image/png'),
+      filename: `${heading}-${Date.now()}.png`,
+    };
+  }
+
+  function openReceiptPreview() {
+    const built = buildReceiptDataUrl();
+    if (!built) return;
+    lastReceiptDataUrl = built.dataUrl;
+    lastReceiptName = built.filename;
+    const img = $('receipt-preview-img') as HTMLImageElement;
+    img.src = built.dataUrl;
+    $('receipt-preview-tip').textContent =
+      inputMode === 'touch'
+        ? '长按下方小票图片保存到相册，发小红书晒单'
+        : '右键图片或点下方按钮保存高清小票';
+    receiptPreviewOverlay.classList.remove('hidden');
+  }
+
+  function closeReceiptPreview() {
+    receiptPreviewOverlay.classList.add('hidden');
+  }
+
+  function triggerDirectDownload() {
+    if (!lastReceiptDataUrl) return;
     const a = document.createElement('a');
-    a.href = c.toDataURL('image/png');
-    a.download = `${heading}-${Date.now()}.png`;
+    a.href = lastReceiptDataUrl;
+    a.download = lastReceiptName;
     a.click();
-
-    const btn = $('btn-save-receipt');
-    btn.textContent = '已保存小票';
-    showToast('热敏小票已保存到本地');
-    window.setTimeout(() => {
-      btn.textContent = '保存小票';
-    }, 2000);
+    showToast(inputMode === 'touch' ? '若未自动保存，请长按上方小票图片存相册' : '高清热敏小票已保存到本地');
   }
 
   $('btn-start').onclick = startRun;
   $('btn-again').onclick = startRun;
   $('btn-home-receipt').onclick = () => goHome(false);
   $('btn-upgrade-receipt').onclick = () => goHome(true);
-  $('btn-save-receipt').onclick = downloadReceipt;
+  function renderRank() {
+    const list = $('rank-list');
+    const records = platform.loadLocalRank();
+    const wxNote = platform.isWechat()
+      ? '<div class="book-banner">已同步微信好友排行榜 · 本机历史巅峰记录</div>'
+      : '<div class="book-banner">历史巅峰销冠榜 · 微信小游戏环境自动同步好友排行</div>';
+    if (!records.length) {
+      list.innerHTML = `${wxNote}<div style="text-align:center;color:#c9b8cf;font-size:13px;padding:24px 0">还没有营业记录，快出摊抢占夜市榜首！</div>`;
+      return;
+    }
+    list.innerHTML =
+      wxNote +
+      records
+        .map(
+          (r, idx) => `
+      <div class="rank-item">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="rank-idx">${idx + 1}</span>
+          <div>
+            <div style="font-weight:900;color:#fff4dc">${r.title} <span style="color:#ffd65a;font-size:11px">${r.grade}</span></div>
+            <div style="font-size:11px;color:#c9b8cf">${DIFFICULTIES[r.difficulty]?.name ?? '夜市试营业'}</div>
+          </div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-weight:900;color:#ffd65a">喂饱 ${r.fed} 人</div>
+          <div style="font-size:11px;color:#c9b8cf">${r.coins} 金币</div>
+        </div>
+      </div>`
+        )
+        .join('');
+  }
+
+  $('btn-rank').onclick = () => {
+    renderRank();
+    rankOverlay.classList.remove('hidden');
+  };
+  const closeRank = () => rankOverlay.classList.add('hidden');
+  $('btn-close-rank').onclick = closeRank;
+  $('btn-close-rank-x').onclick = closeRank;
+  rankOverlay.addEventListener('click', (e) => {
+    if (e.target === rankOverlay) closeRank();
+  });
+
+  $('btn-age-tip').onclick = () => ageOverlay.classList.remove('hidden');
+  const closeAge = () => ageOverlay.classList.add('hidden');
+  $('btn-close-age').onclick = closeAge;
+  $('btn-close-age-x').onclick = closeAge;
+  ageOverlay.addEventListener('click', (e) => {
+    if (e.target === ageOverlay) closeAge();
+  });
+
+  $('btn-revive-go').onclick = () => {
+    if (!game || !game.pendingRevive) return;
+    sound.unlock();
+    platform.requestReward('revive', '我快在《夜市颠勺王》顶不住了，快来帮我加把火满血复活！', () => {
+      if (game && game.revive()) {
+        reviveOverlay.classList.add('hidden');
+        showToast('满血复活！3 秒无敌护体！');
+        updateHud();
+      }
+    });
+  };
+  $('btn-revive-skip').onclick = () => {
+    if (!game || !game.pendingRevive) return;
+    reviveOverlay.classList.add('hidden');
+    game.declineRevive();
+    updateHud();
+  };
+
+  $('btn-double-coins').onclick = () => {
+    if (!game || game.doubleClaimed || game.coins <= 0) return;
+    sound.unlock();
+    const baseCoins = game.coins;
+    platform.requestReward('double_coins', `我在《夜市颠勺王》一局喂饱 ${game.fed} 人，帮我翻倍今夜营业额！`, () => {
+      if (game && game.claimDoubleCoins()) {
+        $('rc-coins').textContent = `${game.coins} 金币 (×2)`;
+        $('btn-double-coins').classList.add('hidden');
+        $('btn-upgrade-receipt').classList.toggle('hidden', !hasAffordableUpgrade());
+        showToast(`营业额翻倍！额外入账 +${baseCoins} 金币`);
+      }
+    });
+  };
+
+  $('btn-save-receipt').onclick = () => {
+    if (game && platform.isWechat()) {
+      platform.shareResult(`我在《夜市颠勺王》荣获「${game.title}」(${game.grade})，一局喂饱 ${game.fed} 人！`);
+    }
+    openReceiptPreview();
+  };
+  $('btn-download-receipt').onclick = triggerDirectDownload;
+  $('btn-close-receipt-preview').onclick = closeReceiptPreview;
+  receiptPreviewOverlay.addEventListener('click', (e) => {
+    if (e.target === receiptPreviewOverlay) closeReceiptPreview();
+  });
   $('menu-coins').onclick = openShop;
   $('btn-shop').onclick = openShop;
   $('btn-close-shop').onclick = closeShop;
@@ -1305,28 +1673,6 @@ export function mountWebGame() {
   shopOverlay.addEventListener('click', (e) => {
     if (e.target === shopOverlay) closeShop();
   });
-
-  $('btn-reset-save').onclick = () => {
-    $('btn-reset-save').classList.add('hidden');
-    const box = $('reset-confirm-box');
-    box.classList.remove('hidden');
-    window.requestAnimationFrame(() => {
-      box.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    });
-  };
-  $('btn-reset-cancel').onclick = () => {
-    $('reset-confirm-box').classList.add('hidden');
-    $('btn-reset-save').classList.remove('hidden');
-  };
-  $('btn-reset-confirm').onclick = () => {
-    save = restore(null);
-    persistSave(save);
-    $('reset-confirm-box').classList.add('hidden');
-    $('btn-reset-save').classList.remove('hidden');
-    renderShop();
-    refreshMenu();
-    showToast('已清空全部存档数据');
-  };
 
   $('btn-book').onclick = openBook;
   $('btn-close-book').onclick = closeBook;
@@ -1353,7 +1699,8 @@ export function mountWebGame() {
   function doReroll() {
     if (!game || !game.choices.length || performance.now() < choiceUnlockAt) return;
     sound.unlock();
-    if (game.reroll()) {
+    const afterReroll = () => {
+      if (!game) return;
       const tiers = game.choices.map((c) => game!.tierOf(c));
       if (tiers.includes('prism')) {
         setTimeout(() => sound.play('hex_reveal_prism'), 160);
@@ -1362,6 +1709,18 @@ export function mountWebGame() {
       }
       lastChoicesKey = '';
       updateHud();
+    };
+    if (game.rerolls > 0) {
+      if (game.reroll()) afterReroll();
+      return;
+    }
+    if (game.adRerollsLeft > 0) {
+      platform.requestReward('reroll', '来《夜市颠勺王》帮我刷新一手招牌神装！', () => {
+        if (game && game.grantAdReroll()) {
+          showToast('激励刷新成功！');
+          afterReroll();
+        }
+      });
     }
   }
   $('btn-reroll').onclick = doReroll;
@@ -1415,7 +1774,9 @@ export function mountWebGame() {
       }
     }
     if (k === 'escape') {
-      if (!shopOverlay.classList.contains('hidden')) {
+      if (!receiptPreviewOverlay.classList.contains('hidden')) {
+        closeReceiptPreview();
+      } else if (!shopOverlay.classList.contains('hidden')) {
         closeShop();
       } else if (!bookOverlay.classList.contains('hidden')) {
         closeBook();
@@ -1593,6 +1954,14 @@ export function mountWebGame() {
       ringFg.setAttribute('stroke-dashoffset', '0');
     }
 
+    // 触屏开局轻引导：手指一滑动就立刻优雅消失
+    const touchGuide = $('touch-guide');
+    if (inputMode !== 'touch' || movedInRun || game.time > 6 || game.choices.length > 0 || game.result) {
+      touchGuide.classList.add('fade-out');
+    } else {
+      touchGuide.classList.remove('hidden', 'fade-out');
+    }
+
     // 底部操作提示在上手后自动淡出，把底部视野还给战场
     if (!hintDismissed && ((movedInRun && dashedInRun) || (movedInRun && game.time > 5) || game.time > 9)) {
       hintDismissed = true;
@@ -1637,7 +2006,7 @@ export function mountWebGame() {
       rival.classList.add('hidden');
     }
 
-    const choicesKey = `${game.choices.join(',')}|${game.rerolls}|${inputMode}`;
+    const choicesKey = `${game.choices.join(',')}|${game.rerolls}|${game.adRerollsLeft}|${inputMode}`;
     if (choicesKey !== lastChoicesKey) {
       const wasHidden = levelOverlay.classList.contains('hidden');
       lastChoicesKey = choicesKey;
@@ -1651,11 +2020,17 @@ export function mountWebGame() {
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>';
         const rerollBtn = $('btn-reroll') as HTMLButtonElement;
         if (game.rerolls > 0) {
-          rerollBtn.classList.remove('hidden');
+          rerollBtn.classList.remove('hidden', 'ad-reroll');
           rerollBtn.innerHTML = `${rerollSvg}<span class="reroll-count">${game.rerolls}</span>`;
           rerollBtn.setAttribute('aria-label', `刷新强化，剩余 ${game.rerolls} 次`);
+        } else if (game.adRerollsLeft > 0) {
+          rerollBtn.classList.remove('hidden');
+          rerollBtn.classList.add('ad-reroll');
+          rerollBtn.innerHTML = `${rerollSvg}<span class="reroll-count">赠</span>`;
+          rerollBtn.setAttribute('aria-label', `看视频或分享免费再刷 1 次（剩 ${game.adRerollsLeft} 次）`);
         } else {
           rerollBtn.classList.add('hidden');
+          rerollBtn.classList.remove('ad-reroll');
         }
 
         const list = $('choice-list');
@@ -1691,8 +2066,19 @@ export function mountWebGame() {
       }
     }
 
+    // 倒地复活挽留弹窗
+    reviveOverlay.classList.toggle('hidden', !game.pendingRevive);
+
     if (game.result && !receiptShown) {
       receiptShown = true;
+      reviveOverlay.classList.add('hidden');
+      platform.reportScore({
+        fed: game.fed,
+        coins: game.coins,
+        grade: game.grade,
+        difficulty: game.difficulty,
+        title: game.title,
+      });
       const card = $('receipt-card');
       const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
       card.classList.toggle('black-gold', isBlackGold);
@@ -1737,6 +2123,7 @@ export function mountWebGame() {
       const bonusTags: string[] = [];
       if (firstClear) bonusTags.push(`首通${game.diffCfg.badge}档`);
       if (newBooks > 0) bonusTags.push(`新点亮 ${newBooks} 道图鉴`);
+      for (const nw of game.newlyUnlocked) bonusTags.push(`解锁新主菜：${DISH_SHORT_NAMES[nw]}`);
       const bonusEl = $('rc-bonuses');
       if (bonusTags.length) {
         bonusEl.innerHTML = bonusTags.map((t) => `<span class="r-bonus-tag">${t}</span>`).join('');
@@ -1745,7 +2132,8 @@ export function mountWebGame() {
         bonusEl.classList.add('hidden');
       }
 
-      // 若金币够升级，结算页直接给「去改造摊车」直达按钮
+      // 结算金币翻倍激励入口 & 去改造直达按钮
+      $('btn-double-coins').classList.toggle('hidden', game.coins <= 0 || game.doubleClaimed);
       $('btn-upgrade-receipt').classList.toggle('hidden', !hasAffordableUpgrade());
 
       const allBook = save.book.every(Boolean);
@@ -2147,15 +2535,21 @@ export function mountWebGame() {
       ctx.ellipse(0, e.r * 0.84, e.r * 0.85, e.r * 0.34, 0, 0, TAU);
       ctx.fill();
 
+      const pack = guestPacks[e.kind];
       const sp = guestSprites[e.kind];
       if (sp && sp.complete && sp.naturalWidth > 0) {
         const size = e.r * 2.55;
+        const imgSrc: CanvasImageSource =
+          e.flash > 0
+            ? (pack?.flash ?? sp)
+            : e.fire > 0
+              ? (pack?.fire ?? sp)
+              : e.slow > 0
+                ? (pack?.slow ?? sp)
+                : sp;
         ctx.save();
         if (game.player.x < e.x) ctx.scale(-1, 1);
-        if (e.flash > 0) ctx.filter = 'brightness(2.4)';
-        else if (e.fire > 0) ctx.filter = 'saturate(2) hue-rotate(-25deg)';
-        else if (e.slow > 0) ctx.filter = 'hue-rotate(175deg)';
-        ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+        ctx.drawImage(imgSrc, -size / 2, -size / 2, size, size);
         ctx.restore();
       } else {
         // 橘猫（无贴图回退/手绘风）
@@ -2244,6 +2638,7 @@ export function mountWebGame() {
     // 4.5 吃饱食客欢呼蹦跳消散动画（不再凭空消失）
     for (const fp of game.fedPops) {
       const u = fp.age / fp.dur;
+      const pack = guestPacks[fp.kind];
       const sp = guestSprites[fp.kind];
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - u);
@@ -2252,8 +2647,7 @@ export function mountWebGame() {
       ctx.scale(sc, sc);
       if (sp && sp.complete && sp.naturalWidth > 0) {
         const size = fp.r * 2.55;
-        ctx.filter = 'brightness(1.45)';
-        ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+        ctx.drawImage(pack?.fed ?? sp, -size / 2, -size / 2, size, size);
       }
       ctx.restore();
     }
@@ -2339,9 +2733,8 @@ export function mountWebGame() {
     const wob = Math.sin(now * 0.012) * 0.035 + game.moveVx * 0.14;
     ctx.rotate(wob);
     if (cartSprite.complete && cartSprite.naturalWidth > 0) {
-      if (game.hurt > 0.12) ctx.filter = 'brightness(2.2)';
-      ctx.drawImage(cartSprite, -58, -58, 116, 116);
-      ctx.filter = 'none';
+      const cartImg: CanvasImageSource = game.hurt > 0.12 ? (cartPack.flash ?? cartSprite) : cartSprite;
+      ctx.drawImage(cartImg, -58, -58, 116, 116);
     } else {
       ctx.fillStyle = game.hurt > 0.12 ? '#ffffff' : '#fff3db';
       ctx.strokeStyle = '#241218';
