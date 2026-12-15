@@ -564,6 +564,7 @@ export class Game {
   spotlights: ISpotlight[] = []
   enemyBullets: IEnemyBullet[] = []
   spotlightDmgCd = 0
+  flashGlobalCd = 0 // 远程拍客全局开火节拍令牌（参考土豆兄弟/哈迪斯：防多只远程同帧齐射封路）
   // 2.0 地面残留（臭豆腐毒雾 / 糖丝减速带）
   hazards: { kind: 'tofu' | 'sugar'; x: number; y: number; r: number; life: number; tick: number }[] = []
   // 2.5 吃饱欢呼蹦跳演出队列 & 完美颠勺脉冲预警 & 镜头缩放脉冲
@@ -759,12 +760,15 @@ export class Game {
       }
     }
 
-    // 2. 起跳点释放「颠勺锅气浪」
+    // 2. 起跳点释放「颠勺锅气浪」（同时震碎周围敌方弹幕，防止被弹幕封死）
     const waveR = 130 * (this.hexes[12] ? 1.3 : 1)
     this.sound('dash')
     this.onEffect('dash', this.player.x, this.player.y)
     const wave = this.shots.add(8, this.player.x, this.player.y, 0.28)
     wave.r = waveR
+    for (const b of this.enemyBullets) {
+      if (dist(b, this.dashStart) <= (waveR + 24) ** 2) b.life = 0
+    }
     this.grid.around(this.player, waveR, (e) => {
       if (e.life <= 0) return
       const push = e.kind === 7 ? 20 : 80
@@ -1029,12 +1033,26 @@ export class Game {
     }
   }
 
+  private countKind(k: number): number {
+    let n = 0
+    for (const e of this.guests.items) if (e.life > 0 && e.kind === k) n++
+    return n
+  }
+
   private pickMobKind(t: number): number {
     const n = rand(1)
-    if (t < 35) return n < 0.72 ? 0 : 1
-    if (t < 55) return n < 0.44 ? 0 : n < 0.72 ? 1 : 2 // 0:35 起引入远程打卡拍客限制挂机
-    if (t < 110) return n < 0.32 ? 0 : n < 0.56 ? 1 : n < 0.76 ? 2 : n < 0.88 ? 3 : 4 // 0:55 起引入霸体冲锋骑手
-    return n < 0.26 ? 0 : n < 0.48 ? 1 : n < 0.68 ? 2 : n < 0.82 ? 3 : 4
+    let k = 0
+    if (t < 35) k = n < 0.72 ? 0 : 1
+    else if (t < 55) k = n < 0.48 ? 0 : n < 0.78 ? 1 : 2
+    else if (t < 110) k = n < 0.36 ? 0 : n < 0.62 ? 1 : n < 0.76 ? 2 : n < 0.9 ? 3 : 4
+    else k = n < 0.32 ? 0 : n < 0.56 ? 1 : n < 0.7 ? 2 : n < 0.86 ? 3 : 4
+
+    // 安全阀 1（参考土豆兄弟/弹壳特攻队）：远程拍客与冲锋骑手独立同屏上限，超上限自动降级为近战杂兵保证割草爽感
+    const maxSelfie = t < 90 ? 2 : t < 180 ? 3 : 4
+    const maxRider = t < 150 ? 2 : 3
+    if (k === 2 && this.countKind(2) >= maxSelfie) return n < 0.5 ? 0 : 1
+    if (k === 4 && this.countKind(4) >= maxRider) return n < 0.5 ? 1 : 3
+    return k
   }
 
   private startBanquet() {
@@ -1069,7 +1087,8 @@ export class Game {
       this.say('大学生夜宵团包场来袭！')
     }
     if (at(105) || at(150) || at(225)) {
-      this.spawnRingSwarm(t >= 150 ? 2 : 0, t >= 220 ? 22 : 16, cap)
+      // 合围圈用近战打工人/特种兵，不批量刷 16 只远程拍客造成弹幕地狱
+      this.spawnRingSwarm(t >= 150 ? 1 : 0, t >= 220 ? 22 : 16, cap)
       this.say('食客合围！善用颠勺滑步破围！')
     }
     if (at(75) || at(240) || (this.difficulty >= 1 && at(135))) {
@@ -1090,7 +1109,7 @@ export class Game {
       this.nextCat += 100 + rand(40)
     }
     if (at(180)) {
-      this.spawnRingSwarm(2, 16, cap)
+      this.spawnRingSwarm(1, 16, cap)
       this.say('网红打卡潮 · 20 秒人海来袭！')
       this.rivalSay('直播间 50 万人在看，今天谁能接住我的流量？')
       if (this.difficulty === 2) {
@@ -1938,6 +1957,7 @@ export class Game {
     this.splitCd = Math.max(0, this.splitCd - dt)
     this.satayCd = Math.max(0, this.satayCd - dt)
     this.spotlightDmgCd = Math.max(0, this.spotlightDmgCd - dt)
+    this.flashGlobalCd = Math.max(0, this.flashGlobalCd - dt)
     this.bossInvuln = Math.max(0, this.bossInvuln - dt)
     this.bossSecDmg = Math.max(0, this.bossSecDmg - 500 * dt)
     this.camZoomPulse = Math.max(0, this.camZoomPulse - dt * 0.28)
@@ -2117,13 +2137,16 @@ export class Game {
           ]
           this.bossBarrelCd = 2.0
         }
-        // 冲锋 + 召唤 4 名打卡拍客
+        // 冲锋 + 召唤随从（限制远程拍客总量不超过 3 只，避免 Boss 战弹幕塞满屏幕）
         if (e.age >= e.next) {
           e.next += this.bossPhase === 2 ? 6.0 : 7.0
           e.wait = 0.85
           e.dash = 0.8
           e.angle = aim(e, p)
-          for (let j = 0; j < 4; j++) this.spawn(2, (j * TAU) / 4)
+          for (let j = 0; j < 4; j++) {
+            const mobK = this.countKind(2) < 3 ? 2 : 1
+            this.spawn(mobK, (j * TAU) / 4)
+          }
         }
         // 差评三连弹幕
         this.bossBulletCd -= dt
@@ -2180,23 +2203,35 @@ export class Game {
         }
       }
 
-      // 打卡拍客（远程反挂机怪）：进入 320px 射程停下举自拍杆，定时朝玩家发射高亮闪光弹（穿蒸笼，站桩必挨打！）
-      if (k === 2 && d <= 320 ** 2 && e.age >= (e.next || 1.2)) {
-        e.next = e.age + 3.6
-        e.wait = 1.6
-        e.angle = aim(e, p)
-        if (this.enemyBullets.length < 36) {
-          const spd = 215
-          this.enemyBullets.push({
-            x: e.x,
-            y: e.y,
-            vx: Math.cos(e.angle) * spd,
-            vy: Math.sin(e.angle) * spd,
-            r: 11,
-            life: 2.6,
-            dmg: 9,
-            kind: 'flash',
-          })
+      // 打卡拍客（安全阀 2：全局开火节拍令牌 + 0.7s 举自拍杆蓄力预警 + 同屏闪光弹硬上限 4 颗）
+      if (k === 2 && d <= 320 ** 2) {
+        if (e.dash > 0) {
+          e.dash -= dt
+          if (e.dash <= 0) {
+            const flashCount = this.enemyBullets.filter((b) => b.kind === 'flash').length
+            if (flashCount < 4) {
+              const spd = 205
+              this.enemyBullets.push({
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(e.angle) * spd,
+                vy: Math.sin(e.angle) * spd,
+                r: 11,
+                life: 2.5,
+                dmg: 9,
+                kind: 'flash',
+              })
+            }
+          }
+        } else if (e.age >= (e.next || 1.2) && this.flashGlobalCd <= 0) {
+          const flashCount = this.enemyBullets.filter((b) => b.kind === 'flash').length
+          if (flashCount < 4) {
+            e.next = e.age + 4.5
+            e.wait = 1.4
+            e.dash = 0.65 // 先举杆蓄力 0.65 秒再发射，给玩家清晰走位反应时间
+            e.angle = aim(e, p)
+            this.flashGlobalCd = 1.6 // 全局开火节拍：同屏绝不齐射封路
+          }
         }
       }
       if (k === 2 && e.wait > 0 && d <= 155 ** 2 && angleDiff(aim(e, p), e.angle) <= 0.62) {
@@ -2213,7 +2248,7 @@ export class Game {
           }
         })
       } else if (e.wait <= 0) {
-        if (k === 4 || e.dash > 0) {
+        if (k === 4 || (k === 7 && e.dash > 0)) {
           move(e, e.angle, dt * (k === 4 ? 525 : 680))
           e.dash -= dt
           if (k === 4) {

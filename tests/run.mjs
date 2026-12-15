@@ -297,6 +297,19 @@ for (let s = 0; s < 120; s++) {
 }
 const alive180 = gDense.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
 assert.ok(alive180 >= 45, `3 分钟网红打卡潮同屏食客密度过低 (${alive180})`);
+const selfie180 = gDense.guests.items.filter((e) => e.life > 0 && e.kind === 2).length;
+assert.ok(selfie180 <= 5, `高密度人海下远程打卡拍客过多 (${selfie180})，会造成弹幕地狱`);
+const flash180 = gDense.enemyBullets.filter((b) => b.kind === 'flash').length;
+assert.ok(flash180 <= 4, `同屏闪光弹幕超出可躲避上限 (${flash180})`);
+
+// 验证颠勺滑步气浪可震碎周围敌方弹幕
+gDense.dashCd = 0;
+gDense.enemyBullets.push({ x: gDense.player.x + 60, y: gDense.player.y, vx: -100, vy: 0, r: 11, life: 2, dmg: 9, kind: 'flash' });
+gDense.dash(1, 0);
+assert.ok(
+  gDense.enemyBullets.every((b) => b.life <= 0 || (b.x - gDense.dashStart.x) ** 2 + (b.y - gDense.dashStart.y) ** 2 > 130 ** 2),
+  '颠勺滑步起跳气浪应震碎周围敌方弹幕'
+);
 
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标、校验全部贴图存在
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
