@@ -30,6 +30,7 @@ if (existsSync(audioSrc)) {
   cpSync(audioSrc, audioDist, { recursive: true });
 }
 
+const buildVer = Date.now().toString(36);
 const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -40,7 +41,7 @@ const html = `<!doctype html>
 </head>
 <body>
   <div id="app"></div>
-  <script src="./app.js"></script>
+  <script src="./app.js?v=${buildVer}"></script>
 </body>
 </html>
 `;

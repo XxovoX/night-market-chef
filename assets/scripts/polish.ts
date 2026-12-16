@@ -644,7 +644,7 @@ export class SoundEngine {
       key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory'
         ? 18
         : key === 'pickup_xp'
-          ? 32
+          ? 36
           : key === 'pickup_coin'
             ? 42
             : 60;
@@ -715,23 +715,17 @@ export class SoundEngine {
         break;
       }
       case 'pickup_xp': {
-        // 还原经典《吸血鬼幸存者》逐层飙高五声音阶：13 阶两个多八度 + 750ms 连吸不断档 + 直通输出不被打击音压缩器压低
-        this.xpStreak = nowMs - this.lastXpMs < 750 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
+        // 严格还原 97a944d 版 Vampire Survivors 式 13 阶五声音阶连珠爬升 + 五度水晶泛音 + 冲顶水晶钟（等比提升响度防被打击音掩盖）
+        this.xpStreak = nowMs - this.lastXpMs < 580 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
         this.lastXpMs = nowMs;
         const f = this.xpScale[this.xpStreak];
-        const t = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(f, t);
-        osc.frequency.exponentialRampToValueAtTime(f * 1.06, t + 0.085);
-        g.gain.setValueAtTime(0.0005, t);
-        g.gain.linearRampToValueAtTime(0.175, t + 0.005);
-        g.gain.exponentialRampToValueAtTime(0.0006, t + 0.088);
-        osc.connect(g);
-        g.connect(this.ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.1);
+        const wet = this.xpStreak >= 6;
+        const pan = Math.sin(this.xpStreak * 0.85) * 0.28;
+        this.tone(f, f * 1.045, 0.078, 'sine', 0.125, 0, pan, wet);
+        this.tone(f * 1.5, f * 1.54, 0.055, 'triangle', 0.048, 0.008, pan, wet);
+        if (this.xpStreak === this.xpScale.length - 1) {
+          this.fmBell(f * 1.25, 2.5, 0.9, 0.14, 0.085, 0.01, 0, true);
+        }
         break;
       }
       case 'pickup_coin': {
