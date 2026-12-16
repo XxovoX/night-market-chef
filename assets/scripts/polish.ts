@@ -40,6 +40,22 @@ export const UI_ICONS = {
   redpacket: './sprites/icons/ui_redpacket.png',
 };
 
+/** 离线采样音频清单（总控 < 200KB，纯相对路径，解码就绪后自动替换/叠加程序化音效） */
+export const AUDIO_FILES = {
+  bgm: './audio/bgm_nightmarket.m4a',
+  dash: './audio/sfx_dash.m4a',
+  sizzle: './audio/sfx_sizzle.m4a',
+  coin: './audio/sfx_coin.m4a',
+  boom: './audio/sfx_boom.m4a',
+  firework: './audio/sfx_firework.m4a',
+  fever: './audio/sfx_fever.m4a',
+  victory: './audio/sfx_victory.m4a',
+  vo_spicy: './audio/vo_spicy.m4a',
+  vo_yummy: './audio/vo_yummy.m4a',
+  vo_fever: './audio/vo_fever.m4a',
+} as const;
+export type AudioKey = keyof typeof AUDIO_FILES;
+
 type Shape = 'dot' | 'ring' | 'heart' | 'smoke' | 'spark';
 
 interface Particle {
@@ -207,12 +223,39 @@ export class FxPool {
   emitSteam(x: number, y: number) {
     this.spawn(
       x + (Math.random() - 0.5) * 24,
-      y - 16,
+      y - 18,
       (Math.random() - 0.5) * 18,
-      -34 - Math.random() * 24,
-      0.75,
+      -36 - Math.random() * 24,
+      0.78,
       8 + Math.random() * 6,
-      'rgba(255, 245, 232, 0.42)',
+      'rgba(255, 245, 232, 0.44)',
+      'smoke'
+    );
+  }
+
+  emitEmber(x: number, y: number) {
+    this.spawn(
+      x + (Math.random() - 0.5) * 32,
+      y - 10,
+      (Math.random() - 0.5) * 28,
+      -52 - Math.random() * 38,
+      0.48,
+      3.5 + Math.random() * 2,
+      Math.random() < 0.5 ? '#ff7b3b' : '#ffe066',
+      'spark',
+      -12
+    );
+  }
+
+  emitWheelDust(x: number, y: number, vx = 0, vy = 0) {
+    this.spawn(
+      x + (Math.random() - 0.5) * 18,
+      y + 24 + (Math.random() - 0.5) * 6,
+      -vx * 0.25 + (Math.random() - 0.5) * 24,
+      -vy * 0.25 - 10 - Math.random() * 14,
+      0.42,
+      5.5 + Math.random() * 4,
+      'rgba(232, 212, 186, 0.34)',
       'smoke'
     );
   }
@@ -325,6 +368,8 @@ export class SoundEngine {
   private noiseBuf?: AudioBuffer;
   private master?: AudioNode;
   private reverbSend?: GainNode;
+  private samples = new Map<AudioKey, AudioBuffer>();
+  private samplesRequested = false;
   private lastPlayed = new Map<string, number>();
   private xpStreak = 0;
   private lastXpMs = 0;
@@ -333,6 +378,7 @@ export class SoundEngine {
   private fedStreak = 0;
   private lastFedMs = 0;
   private lastHitAnyMs = 0;
+  private lastVoiceMs = 0;
   private rerollStreak = 0;
   private lastRerollMs = 0;
   private readonly xpScale = [
@@ -349,6 +395,41 @@ export class SoundEngine {
       this.initNoise();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    this.preloadSamples();
+  }
+
+  private preloadSamples() {
+    if (this.samplesRequested || !this.ctx || typeof fetch !== 'function') return;
+    this.samplesRequested = true;
+    const ac = this.ctx;
+    for (const [k, url] of Object.entries(AUDIO_FILES) as [AudioKey, string][]) {
+      fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((buf) => (buf ? ac.decodeAudioData(buf) : null))
+        .then((decoded) => {
+          if (decoded) this.samples.set(k, decoded);
+        })
+        .catch(() => {});
+    }
+  }
+
+  getSample(key: AudioKey): AudioBuffer | undefined {
+    return this.samples.get(key);
+  }
+
+  private playSample(key: AudioKey, vol = 0.5, rate = 1, pan = 0, wet = false): boolean {
+    if (!this.ctx) return false;
+    const buf = this.samples.get(key);
+    if (!buf) return false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.max(0.5, Math.min(2.0, rate));
+    const g = this.ctx.createGain();
+    g.gain.value = vol;
+    src.connect(g);
+    this.route(g, pan, wet);
+    src.start(this.ctx.currentTime);
+    return true;
   }
 
   private initBus() {
@@ -586,9 +667,11 @@ export class SoundEngine {
       case 'hit_1': // 小笼包蒸笼：Q弹闷撞
         this.tone(260 * jit(), 135, 0.075, 'sine', 0.065);
         break;
-      case 'hit_2': // 牛油火锅：滚油滋啦
-        this.noise(0.07, 'bandpass', 3200 * jit(), 0.045);
-        this.tone(420 * jit(), 260, 0.05, 'sawtooth', 0.02);
+      case 'hit_2': // 牛油火锅：真实热油滋啦采样 + 滚油微低音
+        if (!this.playSample('sizzle', 0.24, jit())) {
+          this.noise(0.07, 'bandpass', 3200 * jit(), 0.045);
+        }
+        this.tone(420 * jit(), 260, 0.05, 'sawtooth', 0.018);
         break;
       case 'hit_3': // 手打牛肉丸：弹性 Duang!
         this.tone(210 * jit(), 520 * jit(), 0.09, 'sine', 0.075);
@@ -639,14 +722,15 @@ export class SoundEngine {
         break;
       }
       case 'pickup_coin': {
-        // 清脆收银金币连响：音高连升 10 档 + 金属泛音
+        // 清脆收银金币连响：真实铜钱碰撞采样音高连升 10 档 + 清亮泛音
         this.coinStreak = nowMs - this.lastCoinMs < 620 ? Math.min(9, this.coinStreak + 1) : 0;
         this.lastCoinMs = nowMs;
         const mul = 1 + this.coinStreak * 0.052;
         const pan = Math.sin(this.coinStreak * 1.1) * 0.3;
-        this.tone(987.77 * mul, 1046.5 * mul, 0.055, 'triangle', 0.062, 0, pan, false);
-        this.tone(1318.51 * mul, 1396.91 * mul, 0.1, 'sine', 0.068, 0.038, pan, this.coinStreak >= 4);
-        this.fmBell(2637.02 * mul, 2.756, 0.7, 0.08, 0.032, 0.04, pan, false);
+        if (!this.playSample('coin', 0.34, mul, pan, this.coinStreak >= 5)) {
+          this.tone(987.77 * mul, 1046.5 * mul, 0.055, 'triangle', 0.062, 0, pan, false);
+          this.tone(1318.51 * mul, 1396.91 * mul, 0.1, 'sine', 0.068, 0.038, pan, this.coinStreak >= 4);
+        }
         break;
       }
       case 'pickup_chest':
@@ -742,20 +826,47 @@ export class SoundEngine {
         this.fmBell(2637.02, 3.41, 1.2, 0.95, 0.12, 0.23, 0, true);
         break;
       case 'boom':
-        this.tone(150, 48, 0.22, 'sine', 0.11, 0);
-        this.noise(0.14, 'lowpass', 900, 0.065, 0);
+        if (!this.playSample('boom', 0.56, jit(), 0, true)) {
+          this.tone(150, 48, 0.22, 'sine', 0.11, 0);
+          this.noise(0.14, 'lowpass', 900, 0.065, 0);
+        }
+        break;
+      case 'firework':
+        if (!this.playSample('firework', 0.44, 0.92 + Math.random() * 0.18, (Math.random() - 0.5) * 0.6, true)) {
+          this.noise(0.18, 'highpass', 2400, 0.06, 0);
+        }
         break;
       case 'hurt':
         this.tone(180, 85, 0.12, 'sawtooth', 0.065, 0);
         break;
       case 'fever':
-        this.tone(392, 587, 0.12, 'sawtooth', 0.065, 0);
-        this.tone(587, 880, 0.18, 'sawtooth', 0.07, 0.09);
-        this.tone(880, 1175, 0.26, 'triangle', 0.075, 0.2);
+        if (!this.playSample('fever', 0.52, 1, 0, true)) {
+          this.tone(392, 587, 0.12, 'sawtooth', 0.065, 0);
+          this.tone(587, 880, 0.18, 'sawtooth', 0.07, 0.09);
+          this.tone(880, 1175, 0.26, 'triangle', 0.075, 0.2);
+        }
+        if (nowMs - this.lastVoiceMs > 4500) {
+          this.lastVoiceMs = nowMs;
+          this.playSample('vo_fever', 0.62, 1, 0, false);
+        }
+        break;
+      case 'vo_spicy':
+        if (nowMs - this.lastVoiceMs > 6500) {
+          this.lastVoiceMs = nowMs;
+          this.playSample('vo_spicy', 0.54, 0.98 + Math.random() * 0.05, (Math.random() - 0.5) * 0.3, false);
+        }
+        break;
+      case 'vo_yummy':
+        if (nowMs - this.lastVoiceMs > 5500) {
+          this.lastVoiceMs = nowMs;
+          this.playSample('vo_yummy', 0.56, 0.98 + Math.random() * 0.05, 0, false);
+        }
         break;
       case 'dash':
-        this.noise(0.11, 'bandpass', 1400, 0.08, 0);
-        this.tone(320, 740, 0.12, 'triangle', 0.075, 0);
+        if (!this.playSample('dash', 0.54, jit(), 0, false)) {
+          this.noise(0.11, 'bandpass', 1400, 0.08, 0);
+          this.tone(320, 740, 0.12, 'triangle', 0.075, 0);
+        }
         break;
       case 'finish':
         this.tone(523, 523, 0.12, 'triangle', 0.075, 0);
@@ -763,29 +874,66 @@ export class SoundEngine {
         this.tone(784, 1046, 0.24, 'triangle', 0.085, 0.16);
         break;
       case 'victory':
-        // 喂服 500 万粉毒舌博主专属终结胜利大号角：低音重锤 + 宏大铜管大三和弦 + 左右声道烟花金钟
-        this.tone(110, 46, 0.55, 'sine', 0.3, 0, 0, true);
-        this.brassSwell([261.63, 329.63, 392.0, 523.25], 1.15, 0.13, 0.03, 520, 4400);
-        this.fmBell(523.25, 2.756, 2.0, 0.45, 0.16, 0.02, -0.6, true);
-        this.fmBell(659.25, 2.756, 1.9, 0.52, 0.17, 0.12, 0.6, true);
-        this.fmBell(783.99, 2.756, 1.8, 0.65, 0.18, 0.22, -0.35, true);
-        this.fmBell(1046.5, 3.41, 1.4, 1.1, 0.22, 0.34, 0, true);
-        this.fmBell(1567.98, 3.41, 1.2, 0.95, 0.14, 0.48, 0.45, true);
-        this.fmBell(2093.0, 3.41, 1.0, 0.85, 0.1, 0.62, -0.45, true);
+        // 喂服 500 万粉毒舌博主专属终结胜利大号角：真实喜庆国风合奏 + 烟花 + 铜管金钟
+        this.playSample('victory', 0.65, 1, 0, true);
+        this.playSample('firework', 0.42, 1.0, -0.4, true);
+        this.tone(110, 46, 0.55, 'sine', 0.24, 0, 0, true);
+        this.fmBell(1046.5, 3.41, 1.4, 1.1, 0.18, 0.34, 0, true);
         break;
     }
   }
 }
 
-/** 纯离线轻快五声音阶夜市循环背景音乐 */
+/** 轻快国风夜市循环背景音乐（优先播放离线古筝/竹笛/堂鼓采样循环，爆单自动提速升温；解码前无缝五声音阶兜底） */
 export class NightMarketBGM {
   private step = 0;
   private accum = 0;
+  private src?: AudioBufferSourceNode;
+  private gain?: GainNode;
   private readonly melody = [523.25, 587.33, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33, 659.25, 523.25, 0, 659.25, 783.99, 880, 1046.5];
   private readonly bass = [130.81, 0, 196, 0, 146.83, 0, 196, 0, 174.61, 0, 196, 0, 164.81, 0, 196, 0];
 
-  tick(dt: number, ctx: AudioContext | undefined, active: boolean, muted: boolean, fever: boolean) {
-    if (!active || muted || !ctx || ctx.state !== 'running') return;
+  private stopSample() {
+    if (this.src) {
+      try {
+        this.src.stop();
+      } catch {}
+      this.src.disconnect();
+      this.src = undefined;
+    }
+    if (this.gain) {
+      this.gain.disconnect();
+      this.gain = undefined;
+    }
+  }
+
+  tick(dt: number, ctx: AudioContext | undefined, active: boolean, muted: boolean, fever: boolean, bgmBuf?: AudioBuffer) {
+    if (!active || muted || !ctx || ctx.state !== 'running') {
+      this.stopSample();
+      return;
+    }
+    if (bgmBuf) {
+      if (!this.src) {
+        const s = ctx.createBufferSource();
+        s.buffer = bgmBuf;
+        s.loop = true;
+        const g = ctx.createGain();
+        g.gain.value = fever ? 0.28 : 0.22;
+        s.playbackRate.value = fever ? 1.1 : 1.0;
+        s.connect(g);
+        g.connect(ctx.destination);
+        s.start(ctx.currentTime);
+        this.src = s;
+        this.gain = g;
+      } else if (this.gain) {
+        const targetRate = fever ? 1.1 : 1.0;
+        const targetVol = fever ? 0.28 : 0.22;
+        this.src.playbackRate.setTargetAtTime(targetRate, ctx.currentTime, 0.15);
+        this.gain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.15);
+      }
+      return;
+    }
+    // 采样尚未解码完成时的纯离线五声音阶兜底
     const stepDur = fever ? 0.21 : 0.26;
     this.accum += dt;
     if (this.accum < stepDur) return;

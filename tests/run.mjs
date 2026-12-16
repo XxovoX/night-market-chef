@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { build } from 'esbuild';
 
 // 1. 编译 game.ts 为内存 ESM 模块进行核心玩法全量测试
@@ -581,4 +581,31 @@ assert.ok(
 const cocosSrc = readFileSync('assets/scripts/NightMarket.ts', 'utf8');
 assert.ok(cocosSrc.includes('e.leave > 0'), 'NightMarket.ts 微信/Cocos 端渲染必须同步区分吃饱离场食客');
 
-console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯）通过！`);
+// 19. 离线采样音频预算（<= 500KB）+ 前 45 秒脚本化微型高潮 + 摊车车轮与食客 2 帧步态守卫
+const audioRefPat = /\.\/audio\/[a-zA-Z0-9_.-]+\.m4a/g;
+const audioRefs = [...new Set(polishSrc.match(audioRefPat) ?? [])];
+assert.ok(audioRefs.length >= 10, `离线音频采样数不足 (${audioRefs.length})，应包含 BGM + 短音效 + 短配音`);
+let audioBytes = 0;
+for (const ref of audioRefs) {
+  const diskPath = `assets/resources/${ref.slice(2)}`;
+  assert.ok(existsSync(diskPath), `离线音频文件缺失: ${diskPath}`);
+  audioBytes += statSync(diskPath).size;
+}
+assert.ok(audioBytes <= 500 * 1024, `离线音频总体积 ${(audioBytes / 1024).toFixed(1)} KB 超出 500 KB 红线`);
+assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('stepFrame'), 'web.ts 必须包含摊车动态车轮滚动与食客 2 帧步态形变');
+
+// 验证前 45 秒脚本化高潮：15s 热辣井盖、22s 首只辣油桶、38s 开市吸金磁铁
+const gOpen = new Game(restore(null));
+gOpen.seeded = true;
+gOpen.spawnIn = 999;
+gOpen.time = 14.95;
+gOpen.tick(0.1, 0, 0);
+assert.ok(gOpen.vents.length >= 1, '15 秒应提前触发首波热辣蒸汽井盖');
+gOpen.time = 21.95;
+gOpen.tick(0.1, 0, 0);
+assert.ok(gOpen.guests.items.some((e) => e.kind === 8), '22 秒应刷新首只爆香辣油桶');
+gOpen.time = 37.95;
+gOpen.tick(0.1, 0, 0);
+assert.ok(gOpen.loot.items.some((l) => l.kind === 3), '38 秒应投放首颗吸金大磁铁完成前 45 秒收割高潮');
+
+console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯，离线音频 ${(audioBytes / 1024).toFixed(1)} KB）通过！`);
