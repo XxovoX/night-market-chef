@@ -568,6 +568,7 @@ export type SoundEvent =
   | 'pickup_coin'
   | 'pickup_chest'
   | 'pickup_magnet'
+  | 'level_up'
   | 'hex_reveal_silver'
   | 'hex_reveal_gold'
   | 'hex_reveal_prism'
@@ -1062,6 +1063,7 @@ export class Game {
       this.xp -= this.need
       this.level++
       if (this.passives[7] > 0) this.heal(8 * this.passives[7])
+      this.sound('level_up')
     }
     this.choices = this.rollChoices()
     this.playRevealSound()

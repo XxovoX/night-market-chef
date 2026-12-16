@@ -388,9 +388,10 @@ export class SoundEngine {
   private lastVoiceMs = 0;
   private rerollStreak = 0;
   private lastRerollMs = 0;
-  // 经典《吸血鬼幸存者》宝石拾取音阶：起音避开 BGM 中频区（从 A5=880Hz 起跳），14 阶清脆逐层飙高
+  // 复刻《吸血鬼幸存者》复古 16-bit 宝石音阶：16 阶逐层飙高（单颗自带双音上跳，连吸一路直冲高音）
   private readonly xpScale = [
-    880.0, 987.77, 1108.73, 1174.66, 1318.51, 1479.98, 1661.22, 1760.0, 1975.53, 2217.46, 2349.32, 2637.02, 2959.96, 3135.96,
+    587.33, 622.25, 659.25, 698.46, 739.99, 783.99, 830.61, 880.0,
+    932.33, 987.77, 1046.5, 1108.73, 1174.66, 1244.51, 1318.51, 1396.91,
   ];
 
   unlock() {
@@ -642,10 +643,10 @@ export class SoundEngine {
     const key = typeof ev === 'number' ? (ev === 0 ? 'hit_0' : ev === 1 ? 'fed' : ev === 2 ? 'hex_reveal_gold' : 'fever') : ev;
     const nowMs = performance.now();
     const throttle =
-      key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory'
+      key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory' || key === 'level_up'
         ? 18
         : key === 'pickup_xp'
-          ? 36
+          ? 34
           : key === 'pickup_coin'
             ? 42
             : 60;
@@ -716,36 +717,54 @@ export class SoundEngine {
         break;
       }
       case 'pickup_xp': {
-        // 经典《吸血鬼幸存者》宝石拾取音：哪怕单独吸 1 颗也清脆响亮（避开 BGM 频段 + 直通不被压缩器压低），连吸 14 阶逐层飙高
-        this.xpStreak = nowMs - this.lastXpMs < 720 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
+        // 合法 1:1 听感复刻《吸血鬼幸存者》复古 16-bit 芯片双音上跳：柔化方波 28ms 极快跳高纯五度，单颗极抓耳，连吸 16 阶逐层飙升
+        this.xpStreak = nowMs - this.lastXpMs < 700 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
         this.lastXpMs = nowMs;
         const f = this.xpScale[this.xpStreak];
         const t = this.ctx.currentTime;
-        // 主音：清亮三角波（短促起音 + 115ms 饱满水晶衰减，单颗 100% 清晰入耳）
-        const osc1 = this.ctx.createOscillator();
-        const g1 = this.ctx.createGain();
-        osc1.type = 'triangle';
-        osc1.frequency.setValueAtTime(f, t);
-        osc1.frequency.exponentialRampToValueAtTime(f * 1.04, t + 0.11);
-        g1.gain.setValueAtTime(0.0005, t);
-        g1.gain.linearRampToValueAtTime(0.24, t + 0.004);
-        g1.gain.exponentialRampToValueAtTime(0.0008, t + 0.115);
-        osc1.connect(g1);
-        g1.connect(this.ctx.destination);
-        osc1.start(t);
-        osc1.stop(t + 0.125);
-        // 高八度点缀：纯正弦晶莹泛音，强化“玻璃珠/宝石”清脆质感
-        const osc2 = this.ctx.createOscillator();
-        const g2 = this.ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(f * 2, t);
-        g2.gain.setValueAtTime(0.0005, t);
-        g2.gain.linearRampToValueAtTime(0.095, t + 0.003);
-        g2.gain.exponentialRampToValueAtTime(0.0008, t + 0.075);
-        osc2.connect(g2);
-        g2.connect(this.ctx.destination);
-        osc2.start(t);
-        osc2.stop(t + 0.085);
+        const osc = this.ctx.createOscillator();
+        const flt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'square';
+        // 第 1 跳基频 -> 28ms 瞬间上跳纯五度（标志性“叮咯！”复古宝石质感）
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.setValueAtTime(f * 1.498, t + 0.028);
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(4200, t);
+        g.gain.setValueAtTime(0.0005, t);
+        g.gain.linearRampToValueAtTime(0.145, t + 0.003);
+        g.gain.setValueAtTime(0.135, t + 0.028);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.095);
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.105);
+        break;
+      }
+      case 'level_up': {
+        // 升级瞬间清脆跃升四音和弦（C5 → E5 → G5 → C6），不管抽到什么品质卡都第一时间听出“升级啦！”
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const t0 = this.ctx.currentTime;
+        notes.forEach((nf, idx) => {
+          const st = t0 + idx * 0.052;
+          const dur = idx === notes.length - 1 ? 0.28 : 0.1;
+          const osc = this.ctx!.createOscillator();
+          const flt = this.ctx!.createBiquadFilter();
+          const g = this.ctx!.createGain();
+          osc.type = idx === notes.length - 1 ? 'triangle' : 'square';
+          osc.frequency.setValueAtTime(nf, st);
+          flt.type = 'lowpass';
+          flt.frequency.setValueAtTime(3800, st);
+          g.gain.setValueAtTime(0.0005, st);
+          g.gain.linearRampToValueAtTime(idx === notes.length - 1 ? 0.19 : 0.12, st + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0008, st + dur);
+          osc.connect(flt);
+          flt.connect(g);
+          g.connect(this.ctx!.destination);
+          osc.start(st);
+          osc.stop(st + dur + 0.02);
+        });
         break;
       }
       case 'pickup_coin': {
