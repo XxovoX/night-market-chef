@@ -718,5 +718,13 @@ assert.ok(
   webSrc.includes('.toast.menu-toast') && webSrc.includes("el.classList.toggle('menu-toast', onHome)"),
   '首页 Toast 必须避开顶部入口与底部面板，贴顶金币下沿不遮挡主视觉'
 );
+assert.ok(
+  webSrc.includes("url('./sprites/ui/card_silver.png')") &&
+  webSrc.includes("url('./sprites/ui/card_gold.png')") &&
+  webSrc.includes("url('./sprites/ui/card_prism.png')") &&
+  !webSrc.includes('class="hex-crown"') &&
+  !webSrc.includes('class="hex-gem"'),
+  '三选一卡框必须使用手绘白银/黄金/棱彩透明底素材，不得回退为程序 CSS 伪边框'
+);
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB）通过！`);

@@ -220,6 +220,33 @@ export const DIFFICULTIES: IDifficulty[] = [
   { id: 2, name: '网红不夜城', desc: '食客胃口 2.0x · 移速 1.25x · 金币 2.4x', hpMul: 2.0, spdMul: 1.25, coinMul: 2.4, badge: '地狱' },
 ]
 
+export type OrderKind = 'feed' | 'barrel' | 'elite' | 'perfect'
+
+export interface IOrderOffer {
+  id: number
+  kind: OrderKind
+  name: string
+  desc: string
+  target: number
+  timeLimit: number
+  rewardCoins: number
+  rewardHeat: number
+  rewardBoxes: number
+}
+
+export interface IActiveOrder extends IOrderOffer {
+  progress: number
+  timeLeft: number
+}
+
+/** 短周期临时订单：每局三次二选一，让走位、构筑与锅气爆发有即时目标。 */
+export const ORDER_OFFERS: IOrderOffer[] = [
+  { id: 0, kind: 'feed', name: '街坊拼桌', desc: '限时喂饱 10 位普通食客', target: 10, timeLimit: 24, rewardCoins: 55, rewardHeat: 28, rewardBoxes: 0 },
+  { id: 1, kind: 'barrel', name: '爆香回收', desc: '限时打爆 1 只辣油桶', target: 1, timeLimit: 20, rewardCoins: 45, rewardHeat: 55, rewardBoxes: 0 },
+  { id: 2, kind: 'elite', name: '大胃王特席', desc: '限时喂饱 1 位深夜大胃王', target: 1, timeLimit: 48, rewardCoins: 90, rewardHeat: 0, rewardBoxes: 1 },
+  { id: 3, kind: 'perfect', name: '完美出餐', desc: '限时完成 1 次完美颠勺', target: 1, timeLimit: 28, rewardCoins: 70, rewardHeat: 25, rewardBoxes: 0 },
+]
+
 export type HexTier = 'silver' | 'gold' | 'prism'
 
 export interface IHexAugment {
@@ -714,6 +741,12 @@ export class Game {
   doubleClaimed = false
   elitesFed = 0
   newlyUnlocked: number[] = []
+  // 2.7 临时订单：不暂停战斗，给玩家持续的短周期目标与取舍
+  orderChoices: number[] = []
+  orderOfferTimer = 0
+  activeOrder: IActiveOrder | null = null
+  ordersCompleted = 0
+  orderFlash = 0
 
   hexes = Array.from({ length: HEX_AUGMENTS.length }, () => false)
   weapons = [1, 0, 0, 0, 0, 0, 0, 0]
@@ -879,6 +912,66 @@ export class Game {
     this.tauntBanner = s
     this.tauntTime = 4.2
   }
+
+  private offerOrder() {
+    if (this.result || this.activeOrder || this.orderChoices.length) return
+    const pool = ORDER_OFFERS.filter((o) => !(o.kind === 'elite' && this.time < 70))
+    const shuffled = [...pool]
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(rand(i + 1))
+      ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+    }
+    this.orderChoices = shuffled.slice(0, 2).map((o) => o.id)
+    this.orderOfferTimer = 8
+    this.orderFlash = 1.2
+    this.sound('hex_reveal_gold')
+    this.say('街坊临时订单来了！选一单赚外快')
+  }
+
+  acceptOrder(id: number): boolean {
+    if (!this.orderChoices.includes(id) || this.activeOrder || this.result) return false
+    const offer = ORDER_OFFERS.find((o) => o.id === id)
+    if (!offer) return false
+    this.orderChoices = []
+    this.orderOfferTimer = 0
+    this.activeOrder = { ...offer, progress: 0, timeLeft: offer.timeLimit }
+    this.orderFlash = 0.8
+    this.sound('hex_select_gold')
+    this.say(`已接单：${offer.name} · ${offer.timeLimit} 秒内完成`)
+    return true
+  }
+
+  private finishOrder() {
+    const order = this.activeOrder
+    if (!order) return
+    const coins = Math.round(order.rewardCoins * this.diffCfg.coinMul)
+    this.coins += coins
+    if (order.rewardHeat > 0) this.addHeat(order.rewardHeat)
+    if (order.rewardBoxes > 0) this.boxes += order.rewardBoxes
+    this.ordersCompleted++
+    this.orderFlash = 1.4
+    this.activeOrder = null
+    this.sound('pickup_chest')
+    this.onEffect('evo', this.player.x, this.player.y)
+    const extras = [coins ? `+${coins} 金币` : '', order.rewardBoxes ? `+${order.rewardBoxes} 赏菜` : ''].filter(Boolean).join(' · ')
+    this.say(`订单完成！${order.name} · ${extras}`)
+  }
+
+  private failOrder() {
+    const order = this.activeOrder
+    if (!order) return
+    this.activeOrder = null
+    this.orderFlash = 0.55
+    this.say(`订单超时：${order.name}`)
+  }
+
+  private progressOrder(kind: OrderKind, amount = 1) {
+    const order = this.activeOrder
+    if (!order || order.kind !== kind || amount <= 0) return
+    order.progress = Math.min(order.target, order.progress + amount)
+    if (order.progress >= order.target) this.finishOrder()
+  }
+
   popup(p: Point, s: string, color = '#ffdd68', kind = -1, force = false) {
     // 后期高密度战斗飘字硬上限：避免上百条文字同屏造成 Canvas 文本描边瓶颈
     if (!force && this.texts.items.length >= 40) return
@@ -956,6 +1049,7 @@ export class Game {
 
     if (perfect) {
       this.perfectCount++
+      this.progressOrder('perfect')
       this.dashCd *= 0.5
       this.perfectBuff = 2.0
       this.camZoomPulse = 0.065
@@ -1355,6 +1449,7 @@ export class Game {
       mag.power = 1
       this.say('吸金磁铁出现了！')
     }
+    if (at(42) || at(150) || at(240)) this.offerOrder()
     if (at(60)) {
       this.spawnRingSwarm(1, 14, cap)
       this.say('大学生夜宵团来袭！')
@@ -1451,6 +1546,7 @@ export class Game {
 
   private detonateBarrel(e: Thing, superBlast = false) {
     e.life = 0
+    this.progressOrder('barrel')
     const r = superBlast ? 390 : 195
     const dmg = superBlast ? 240 : 120
     this.sound('boom')
@@ -1694,6 +1790,8 @@ export class Game {
 
     this.fed++
     if (e.kind === 5) this.elitesFed++
+    if (e.kind === 5) this.progressOrder('elite')
+    else this.progressOrder('feed')
     this.combo++
     this.comboTimer = this.synergyLevel('street') >= 2 ? 4.8 : 3.2
     if (this.combo > this.maxCombo) this.maxCombo = this.combo
@@ -2237,7 +2335,12 @@ export class Game {
   }
 
   tick(dt: number, x = 0, y = 0) {
-    if (this.result || this.choices.length || this.pendingRevive) return
+    if (this.result) return
+    if (this.orderChoices.length) {
+      this.orderOfferTimer -= dt
+      if (this.orderOfferTimer <= 0) this.acceptOrder(this.orderChoices[0])
+    }
+    if (this.choices.length || this.pendingRevive) return
     if (this.hitstop > 0) {
       this.hitstop = Math.max(0, this.hitstop - dt)
       return
@@ -2275,6 +2378,11 @@ export class Game {
     this.pickupSpeedBuff = Math.max(0, this.pickupSpeedBuff - dt)
     this.splitCd = Math.max(0, this.splitCd - dt)
     this.satayCd = Math.max(0, this.satayCd - dt)
+    this.orderFlash = Math.max(0, this.orderFlash - dt)
+    if (this.activeOrder) {
+      this.activeOrder.timeLeft -= dt
+      if (this.activeOrder.timeLeft <= 0) this.failOrder()
+    }
     this.spotlightDmgCd = Math.max(0, this.spotlightDmgCd - dt)
     this.flashGlobalCd = Math.max(0, this.flashGlobalCd - dt)
     this.bossInvuln = Math.max(0, this.bossInvuln - dt)

@@ -9,6 +9,7 @@ import {
   MAX_SLOTS,
   MAX_WEAPON_LV,
   MILESTONES,
+  ORDER_OFFERS,
   SYNERGY_INFO,
   Save,
   SynergyId,
@@ -354,6 +355,24 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .combo-badge.t2{background:linear-gradient(135deg,#ff9f43,#e85442);color:#fff}
 .combo-badge.t3{background:linear-gradient(135deg,#ffd65a,#ff6b2b);color:#2b1106;box-shadow:0 0 16px rgba(255,214,90,.75)}
 .hud-msg-slot{position:relative;height:28px;flex-shrink:0;pointer-events:none}
+.order-dock{position:absolute;left:10px;right:10px;top:146px;z-index:14;pointer-events:none;display:flex;justify-content:center}
+.order-panel{width:min(100%,430px);background:rgba(29,18,13,.94);border:1px solid rgba(255,214,90,.56);border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.45),0 0 18px rgba(255,138,61,.16);animation:orderIn .22s ease-out both}
+.order-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px 5px;color:#ffe49e;font-size:10px;font-weight:900;letter-spacing:.06em}
+.order-head span:last-child{color:#ffb86b;font-variant-numeric:tabular-nums}
+.order-offers{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.order-card{pointer-events:auto;min-width:0;border:1px solid rgba(255,214,90,.34);border-radius:9px;background:linear-gradient(145deg,rgba(68,35,23,.94),rgba(35,21,16,.96));color:#fff5dc;text-align:left;padding:7px 8px;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}
+.order-card:hover{border-color:#ffd65a;background:linear-gradient(145deg,rgba(104,50,27,.96),rgba(45,24,17,.98));transform:translateY(-1px)}
+.order-card:active{transform:scale(.97)}
+.order-card-name{display:block;font-size:12px;font-weight:900;color:#ffd65a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.order-card-desc{display:block;margin-top:3px;font-size:10px;line-height:1.35;color:#e6cdb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.order-card-reward{display:block;margin-top:4px;font-size:9.5px;font-weight:900;color:#ffb86b}
+.order-active{display:flex;align-items:center;gap:7px;padding:3px 5px}
+.order-active-mark{width:7px;height:7px;border-radius:50%;background:#ffd65a;box-shadow:0 0 10px rgba(255,214,90,.8);flex:none}
+.order-active-copy{min-width:0;flex:1}
+.order-active-name{display:block;font-size:11.5px;font-weight:900;color:#fff0bd}
+.order-active-desc{display:block;margin-top:2px;font-size:10px;color:#e6cdb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.order-active-progress{font-size:11px;font-weight:900;color:#ffd65a;white-space:nowrap;font-variant-numeric:tabular-nums}
+@keyframes orderIn{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 .notice{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:96%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;background:linear-gradient(90deg,rgba(232,96,42,.94),rgba(255,176,46,.94));color:#1e0f05;font-weight:900;font-size:12px;padding:4px 12px;border-radius:999px;box-shadow:0 4px 16px rgba(255,120,40,.35)}
 .rival-banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:94%;margin:0;background:rgba(28,16,14,.88);border:1px solid rgba(232,84,66,.82);border-radius:999px;padding:4px 12px 4px 6px;display:flex;align-items:center;gap:7px;box-shadow:0 4px 14px rgba(0,0,0,.4);white-space:nowrap}
 .rival-banner img{width:24px;height:24px;border-radius:50%;background:#3a1914;border:1px solid #ffd65a;object-fit:contain;flex-shrink:0}
@@ -500,14 +519,14 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .modal-body::-webkit-scrollbar-thumb:hover{background:rgba(255,214,90,.54)}
 .modal-foot{padding:11px 15px 13px;border-top:1px solid rgba(236,184,116,.16);flex-shrink:0;background:rgba(28,20,16,.96);display:flex;flex-direction:column;gap:8px}
 
-/* 中式夜市「招牌木牌点菜卡」三选一（横向三列并排 + 青瓷竹牌 / 朱砂烫金牌 / 锦鲤流金牌 + 锁牌微仪式） */
+/* 中式夜市「白银竹牌 · 鎏金灯笼 · 棱彩翼冠」手绘素材三选一 */
 @keyframes plaqueIn{from{opacity:0;transform:translateY(20px) scale(.93)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes sheenSweep{0%{transform:translateX(-160%) skewX(-24deg)}35%,100%{transform:translateX(280%) skewX(-24deg)}}
-@keyframes koiEdge{0%,100%{box-shadow:0 0 0 2px #ffd65a,0 12px 28px rgba(232,84,66,.48),inset 0 22px 30px -14px rgba(255,214,90,.3)}50%{box-shadow:0 0 0 2px #ff8a65,0 12px 32px rgba(255,196,64,.56),inset 0 24px 34px -14px rgba(255,138,101,.34)}}
+@keyframes sheenSweep{0%{transform:translateX(-170%) skewX(-22deg)}36%,100%{transform:translateX(300%) skewX(-22deg)}}
+@keyframes prismAura{0%,100%{filter:drop-shadow(0 10px 18px rgba(0,0,0,.68)) drop-shadow(0 0 12px rgba(96,238,255,.46))}50%{filter:drop-shadow(0 12px 20px rgba(0,0,0,.7)) drop-shadow(0 0 16px rgba(242,116,222,.54))}}
 @keyframes cardPick{0%{transform:scale(1)}45%{transform:scale(1.06) translateY(-6px);filter:brightness(1.22)}100%{transform:scale(1.02) translateY(-3px);filter:brightness(1.12)}}
-#level-overlay{padding:12px 8px!important;background:radial-gradient(circle at 50% 42%,rgba(44,24,16,.78),rgba(14,9,8,.9))!important;backdrop-filter:blur(5px)!important}
-.hex-wrap{width:100%;max-width:444px;display:flex;flex-direction:column;align-items:center;gap:14px}
-.hex-banner{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}
+#level-overlay{padding:10px 6px!important;background:radial-gradient(circle at 50% 42%,rgba(44,24,16,.78),rgba(12,8,7,.92))!important;backdrop-filter:blur(5px)!important}
+.hex-wrap{width:100%;max-width:444px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.hex-banner{width:100%;display:flex;flex-direction:column;align-items:center;gap:7px}
 .hex-head-line{width:100%;display:flex;align-items:center;justify-content:center;gap:10px}
 .hex-wing{flex:1;max-width:86px;height:1.5px;background:linear-gradient(90deg,transparent,rgba(235,178,90,.88));position:relative}
 .hex-wing.right{background:linear-gradient(270deg,transparent,rgba(235,178,90,.88))}
@@ -517,57 +536,53 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .hex-sub-row{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
 .hex-lv-tag{font-size:11px;font-weight:900;color:#281104;background:linear-gradient(180deg,#ffe08a,#d98a26);border:1px solid #fff0b8;padding:2px 9px;border-radius:999px;letter-spacing:.05em}
 .hex-loadout{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
-.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;align-items:stretch}
-.choice-card{position:relative;overflow:hidden;width:100%;min-height:244px;padding:18px 6px 14px;border:none;border-radius:12px;color:#fff5e4;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .16s ease,filter .18s,opacity .16s;animation:plaqueIn .25s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(180deg,#192b27 0%,#111e1b 58%,#0c1513 100%)}
+.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;align-items:stretch}
+.choice-card{position:relative;overflow:visible;width:100%;min-height:292px;padding:84px 18px 28px;border:none;border-radius:0;color:#f2f9ff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:4px;transition:transform .16s ease,filter .18s,opacity .16s;animation:plaqueIn .25s cubic-bezier(.22,1,.36,1) both;background-color:transparent;background-position:center;background-size:100% 100%;background-repeat:no-repeat;filter:drop-shadow(0 10px 16px rgba(0,0,0,.64))}
 .choice-card:nth-child(2){animation-delay:.05s}
 .choice-card:nth-child(3){animation-delay:.1s}
-/* 双层木牌雕框 + 扫光光泽 */
-.choice-card::before{content:"";position:absolute;inset:5px;border:1px solid rgba(143,204,184,.3);border-radius:8px;pointer-events:none;z-index:1}
-.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:44%;background:linear-gradient(90deg,transparent,rgba(255,244,214,.16),transparent);pointer-events:none;opacity:0}
-.choice-card:hover{transform:translateY(-5px);filter:brightness(1.1)}
+.choice-card:hover{transform:translateY(-6px);filter:brightness(1.1) drop-shadow(0 14px 20px rgba(0,0,0,.7))}
 .choice-card:active{transform:scale(.96)}
 .choice-card.picked{animation:cardPick .18s ease forwards!important;z-index:4}
 .choice-card.dimmed{opacity:.35;transform:scale(.95);pointer-events:none}
-/* 青瓷竹牌（基础/调料/巧手） */
-.choice-card.tier-silver{box-shadow:0 0 0 1.5px #7eb8a3,0 12px 26px rgba(0,0,0,.62),inset 0 20px 26px -14px rgba(138,214,186,.24)}
-/* 朱砂烫金木牌（主菜/拿手） */
-.choice-card.tier-gold{background:linear-gradient(180deg,#3a1914 0%,#23100d 56%,#160a08 100%);box-shadow:0 0 0 2px #dda242,0 12px 28px rgba(196,84,36,.36),inset 0 24px 32px -14px rgba(255,196,86,.3)}
-.choice-card.tier-gold::before{border-color:rgba(240,192,102,.4)}
-.choice-card.tier-gold::after{opacity:1;animation:sheenSweep 3.8s ease-in-out infinite}
-/* 锦鲤流金华彩牌（招牌套餐进化/绝活） */
-.choice-card.tier-prism{background:linear-gradient(168deg,#4a1622 0%,#2b1019 54%,#26130e 100%);animation:plaqueIn .25s cubic-bezier(.22,1,.36,1) both,koiEdge 2.4s ease-in-out infinite}
-.choice-card.tier-prism::before{border-color:rgba(255,214,120,.52)}
-.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(255,214,90,.28),rgba(255,120,96,.26),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
-.hex-crown{position:absolute;top:0;left:0;right:0;height:3px;z-index:2;background:linear-gradient(90deg,transparent,#a7e0cb,transparent)}
-.tier-gold .hex-crown{background:linear-gradient(90deg,transparent,#ffe082,transparent)}
-.tier-prism .hex-crown{background:linear-gradient(90deg,#ff7a59,#ffe066,#ff8ab4)}
-.hex-gem{position:absolute;top:4px;left:50%;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);z-index:2;background:linear-gradient(135deg,#e2faf0,#6bb39b);box-shadow:0 0 8px rgba(143,214,190,.85);border:1px solid rgba(255,255,255,.65)}
-.tier-gold .hex-gem{background:linear-gradient(135deg,#fff0a8,#e85442);box-shadow:0 0 11px rgba(255,196,72,.92)}
-.tier-prism .hex-gem{background:linear-gradient(135deg,#fff8c2,#ff8a3d,#ff5e78);box-shadow:0 0 14px rgba(255,196,72,.95)}
-.choice-badge{position:relative;z-index:2;font-size:10px;font-weight:900;padding:1.5px 8px;border-radius:999px;letter-spacing:.06em;background:rgba(138,214,186,.16);color:#c7f0e1;border:1px solid rgba(138,214,186,.38)}
-.tier-gold .choice-badge{background:rgba(240,180,72,.18);color:#ffe4a0;border-color:rgba(240,180,72,.56)}
-.tier-prism .choice-badge{background:linear-gradient(90deg,rgba(255,112,72,.35),rgba(255,214,90,.32));color:#fff7d6;border-color:rgba(255,214,120,.78)}
-.choice-ico-wrap{position:relative;z-index:2;width:64px;height:64px;display:flex;align-items:center;justify-content:center;margin:3px 0 1px;flex-shrink:0}
-.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(10px);opacity:.4;pointer-events:none;background:#6bb39b}
-.tier-gold .choice-ico-wrap::before{background:#f0a83a;opacity:.58}
-.tier-prism .choice-ico-wrap::before{background:conic-gradient(#ffd65a,#ff6b4a,#ff8ab4,#ffd65a);opacity:.82}
-.choice-ico{position:relative;width:58px;height:58px;border-radius:50%;border:2px solid #88c4ae;background:radial-gradient(circle at 50% 35%,rgba(138,214,186,.22),rgba(13,22,19,.95));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 3px rgba(13,22,19,.9)}
-.tier-gold .choice-ico{border-color:#ebb44c;background:radial-gradient(circle at 50% 35%,rgba(240,180,72,.28),rgba(24,12,10,.95))}
-.tier-prism .choice-ico{border-color:#ffe082;background:radial-gradient(circle at 50% 35%,rgba(255,148,88,.34),rgba(32,12,18,.95))}
-.choice-name{position:relative;z-index:2;font-size:14px;font-weight:900;line-height:1.25;color:#fff7e6;letter-spacing:.01em}
-.tier-gold .choice-name{color:#ffebba}
-.tier-prism .choice-name{color:#fff7dc}
-.card-rule{position:relative;z-index:2;width:74%;height:1px;margin:2px 0;background:linear-gradient(90deg,transparent,rgba(143,214,190,.6),transparent)}
-.card-rule::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%) rotate(45deg);background:#c7f0e1;box-shadow:0 0 6px rgba(143,214,190,.75)}
-.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(235,178,86,.82),transparent)}
-.tier-gold .card-rule::after{background:#ffe08a;box-shadow:0 0 6px rgba(255,214,120,.85)}
-.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#ff8a65,#ffd65a,transparent)}
-.tier-prism .card-rule::after{background:#fff5d6;box-shadow:0 0 8px #ffd65a}
-.choice-desc{position:relative;z-index:2;font-size:12.5px;color:#d6eee5;line-height:1.45;font-weight:700;white-space:pre-line;flex:1;display:flex;align-items:center;justify-content:center}
-.tier-gold .choice-desc{color:#f7e6c4}
-.tier-prism .choice-desc{color:#fff0dc}
+/* 仅限内框深底区域的扫光层（绝不越过顶部透明挂绳/灯笼/翼冠） */
+.card-sheen{position:absolute;inset:18.5% 12.5% 7% 12.5%;border-radius:6px;overflow:hidden;pointer-events:none;z-index:1}
+.card-sheen::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:46%;background:linear-gradient(90deg,transparent,rgba(206,238,255,.16),transparent);opacity:0}
+.choice-card:hover .card-sheen::after{opacity:.75;animation:sheenSweep 1.6s ease-in-out infinite}
+/* 白银：冷霜月银竹牌 */
+.choice-card.tier-silver{background-image:url('./sprites/ui/card_silver.png')}
+/* 黄金：24K 鎏金红灯笼牌 */
+.choice-card.tier-gold{background-image:url('./sprites/ui/card_gold.png');filter:drop-shadow(0 10px 18px rgba(0,0,0,.66)) drop-shadow(0 0 11px rgba(255,196,68,.32))}
+.choice-card.tier-gold:hover{filter:brightness(1.08) drop-shadow(0 14px 22px rgba(0,0,0,.72)) drop-shadow(0 0 16px rgba(255,204,76,.46))}
+.choice-card.tier-gold .card-sheen::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(255,232,148,.22),transparent);animation:sheenSweep 3.8s ease-in-out infinite}
+/* 棱彩：幻彩螺钿展翼晶冠牌 */
+.choice-card.tier-prism{background-image:url('./sprites/ui/card_prism.png');animation:plaqueIn .25s cubic-bezier(.22,1,.36,1) both,prismAura 2.4s ease-in-out infinite}
+.choice-card.tier-prism:hover{filter:brightness(1.1) drop-shadow(0 14px 22px rgba(0,0,0,.72)) drop-shadow(0 0 20px rgba(130,236,255,.6))}
+.choice-card.tier-prism .card-sheen::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(104,242,255,.24),rgba(220,136,255,.26),rgba(255,152,226,.22),transparent);animation:sheenSweep 2.3s ease-in-out infinite}
+.choice-badge{position:relative;z-index:2;font-size:10px;font-weight:900;padding:1.5px 7px;border-radius:999px;letter-spacing:.05em;background:rgba(164,212,238,.16);color:#d8f1ff;border:1px solid rgba(176,222,246,.46)}
+.tier-gold .choice-badge{background:rgba(255,196,64,.2);color:#ffe9a8;border-color:rgba(255,208,88,.62)}
+.tier-prism .choice-badge{background:linear-gradient(90deg,rgba(82,232,255,.32),rgba(196,126,255,.36),rgba(255,126,216,.34));color:#fffaff;border-color:rgba(210,242,255,.84);text-shadow:0 1px 4px rgba(38,12,72,.82)}
+.choice-ico-wrap{position:relative;z-index:2;width:52px;height:52px;display:flex;align-items:center;justify-content:center;margin:2px 0 1px;flex-shrink:0}
+.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(9px);opacity:.38;pointer-events:none;background:#7ec4e4}
+.tier-gold .choice-ico-wrap::before{background:#ffb836;opacity:.56}
+.tier-prism .choice-ico-wrap::before{background:conic-gradient(#5cf2ff,#c684ff,#ff7ad9,#ffe680,#5cf2ff);opacity:.84}
+.choice-ico{position:relative;width:48px;height:48px;border-radius:50%;border:2px solid #9ccde4;background:radial-gradient(circle at 50% 35%,rgba(162,216,244,.22),rgba(12,20,28,.95));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 2.5px rgba(12,20,28,.9)}
+.tier-gold .choice-ico{border-color:#f5bf4e;background:radial-gradient(circle at 50% 35%,rgba(255,194,72,.28),rgba(26,14,8,.95))}
+.tier-prism .choice-ico{border-color:#d4f4ff;background:radial-gradient(circle at 50% 35%,rgba(182,134,255,.34),rgba(24,14,44,.95))}
+.choice-name{position:relative;z-index:2;font-size:12.5px;font-weight:900;line-height:1.22;color:#f4faff;letter-spacing:.01em}
+.tier-gold .choice-name{color:#ffefc2}
+.tier-prism .choice-name{color:#ffffff;text-shadow:0 0 10px rgba(178,142,255,.72)}
+.card-rule{position:relative;z-index:2;width:70%;height:1px;margin:1px 0;background:linear-gradient(90deg,transparent,rgba(168,214,238,.66),transparent)}
+.card-rule::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%) rotate(45deg);background:#d8f1ff;box-shadow:0 0 6px rgba(154,218,248,.82)}
+.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(255,204,84,.84),transparent)}
+.tier-gold .card-rule::after{background:#ffe694;box-shadow:0 0 6px rgba(255,214,104,.88)}
+.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#66f0ff,#d48cff,#ff82dc,transparent)}
+.tier-prism .card-rule::after{background:#fff8ff;box-shadow:0 0 8px #8cf2ff}
+.choice-desc{position:relative;z-index:2;font-size:10.5px;color:#cae0ee;line-height:1.36;font-weight:700;white-space:pre-line;flex:1;display:flex;align-items:center;justify-content:center}
+.tier-gold .choice-desc{color:#f7e5c0}
+.tier-prism .choice-desc{color:#f0e6ff}
 .key-cap{font-size:10px;font-weight:900;min-width:17px;height:17px;padding:0 4px;border-radius:4px;background:rgba(20,13,10,.86);border:1px solid rgba(235,180,90,.5);color:#ffe08a;display:inline-flex;align-items:center;justify-content:center}
-.card-key-corner{position:absolute;right:7px;top:7px;z-index:2}
+.card-key-corner{position:absolute;right:14%;top:20%;z-index:3}
+@media (min-width:420px){.choice-list{gap:6px}.choice-card{min-height:312px;padding:90px 21px 30px;gap:5px}.choice-ico-wrap{width:56px;height:56px}.choice-ico{width:52px;height:52px}.choice-name{font-size:13.5px}.choice-desc{font-size:11.5px;line-height:1.4}}
 .reroll-bar{display:flex;align-items:center;justify-content:center}
 .reroll-btn{position:relative;min-width:48px;height:48px;padding:0 16px;border-radius:999px;border:1.5px solid #dda242;background:radial-gradient(circle at 35% 30%,#382319,#1c120d);color:#ffe296;font-size:13px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 0 0 3px rgba(16,10,8,.7),0 6px 18px rgba(0,0,0,.55),inset 0 0 12px rgba(235,178,86,.18);transition:transform .12s,border-color .15s,box-shadow .15s,color .15s}
 .reroll-btn.ad-reroll{border-color:#ff9452;background:linear-gradient(180deg,#4c2016,#29110c);color:#ffecba}
@@ -895,6 +910,20 @@ export function mountWebGame() {
             </div>
           </div>
         </div>
+          <div class="order-dock hidden" id="order-dock">
+            <div class="order-panel">
+              <div class="order-head"><span>街坊临时订单</span><span id="order-clock"></span></div>
+              <div class="order-offers" id="order-offers"></div>
+              <div class="order-active hidden" id="order-active">
+                <span class="order-active-mark"></span>
+                <div class="order-active-copy">
+                  <span class="order-active-name" id="order-active-name"></span>
+                  <span class="order-active-desc" id="order-active-desc"></span>
+                </div>
+                <span class="order-active-progress" id="order-active-progress"></span>
+              </div>
+            </div>
+          </div>
       </div>
 
       <div id="victory-overlay" class="victory-overlay hidden">
@@ -1114,6 +1143,7 @@ export function mountWebGame() {
   let lastChoicesKey = '';
   let lastSlotKey = '';
   let lastSynHtml = '';
+  let lastOrderKey = '';
   let lastDanmakuIdx = -1;
   let idleSceneAccum = 0;
   let perfEma = 16.7;
@@ -1227,6 +1257,7 @@ export function mountWebGame() {
   const cartSprite = cartPack.base;
   const plazaMap = loadImg('./sprites/plaza_map.jpg');
   const drinkSprite = loadImg('./sprites/icons/ui_drink.png');
+  ['./sprites/ui/card_silver.png', './sprites/ui/card_gold.png', './sprites/ui/card_prism.png'].forEach(loadImg);
   const propSprites = [
     loadImg('./sprites/prop_lamp.png'),
     loadImg('./sprites/prop_lion.png'),
@@ -1795,6 +1826,7 @@ export function mountWebGame() {
     paused = false;
     lastChoicesKey = '';
     lastSlotKey = '';
+    lastOrderKey = '';
     choiceUnlockAt = 0;
     receiptShown = false;
     victoryPhase = 'idle';
@@ -2355,6 +2387,13 @@ export function mountWebGame() {
     triggerDash();
   });
 
+  $('order-offers').addEventListener('click', (e) => {
+    const target = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-order-id]');
+    if (!target || !game) return;
+    const id = Number(target.dataset.orderId);
+    if (game.acceptOrder(id)) updateHud();
+  });
+
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     setInputMode('keyboard');
@@ -2759,8 +2798,7 @@ export function mountWebGame() {
           card.className = `choice-card tier-${m.tier}`;
           const keyHint = inputMode === 'keyboard' ? `<span class="key-cap card-key-corner">${idx + 1}</span>` : '';
           card.innerHTML = `
-            <span class="hex-crown"></span>
-            <span class="hex-gem"></span>
+            <span class="card-sheen" aria-hidden="true"></span>
             ${keyHint}
             <div class="choice-badge">${m.badge}</div>
             <div class="choice-ico-wrap"><div class="choice-ico">${ico(m.icon, 'ico-lg')}</div></div>
