@@ -22,7 +22,7 @@ export const DEFAULT_UNLOCKED_WEAPONS = [0, 1, 4]
 export const WEAPON_UNLOCK_HINTS = [
   '初始开放',
   '初始开放',
-  '单局触发 2 次「满街飘香」解锁',
+  '单局触发 2 次爆单解锁',
   '单局达成 30 连喂解锁',
   '初始开放',
   '单局喂饱 1 只深夜大胃王解锁',
@@ -154,8 +154,8 @@ export const packageEffects = [
   '双环高速旋转，外圈溅汁减速 30%，每命中 8 次回复 1 点耐心',
   '九宫格连片沸腾锅，落地触发热油爆溅并持续高额灼烧',
   '单挑可在摊车与 Boss 间往返弹射，每第 5 弹爆香并掉金币',
-  '4 张巨型面皮全屏往返横扫，返程伤害 ×1.4 附带刷酱灼烧',
-  '1 道死锁最高血量目标茶柱 + 2 道旋转清杂茶瀑，打 Boss +40%',
+  '4 张巨型面皮全屏往返横扫，返程投喂量 ×1.4 附带刷酱灼烧',
+  '1 道死锁胃口最高的目标茶柱 + 2 道旋转清杂茶瀑，打 Boss +40%',
   '超大范围核爆香气击退，附带 35% 易伤与 3 秒残留毒雾圈',
   '3 条非遗金龙全图巡猎，游走留下 2 秒糖丝减速带并暴击甜党',
 ]
@@ -184,13 +184,13 @@ export const spices = [
 
 export const effects = [
   '冷却缩短 8%（满级：15%焦香回锅气）',
-  '投喂范围 +12%（满级：对减速 +15% 伤）',
+  '投喂范围 +12%（满级：对减速目标 +15% 投喂）',
   '投喂量 +12%（满级：快饱一口喂满）',
   '暴击 +8% · 弹速 +10%（满级：暴击弹丸）',
   '穿透 +1 · 移速 +5%（满级：颠勺冷却 -20%）',
   '暴伤 +15% · 打Boss +15%（满级：Boss暴伤+30%）',
-  '锅气 +20% · 击退+（满级：撞击追加 40 伤）',
-  '拾取 +18% · 升级回血（满级：拾取加速）',
+  '锅气 +20% · 击退+（满级：撞击追加 40 投喂）',
+  '拾取 +18% · 升级回复耐心（满级：拾取加速）',
 ]
 
 export const mods = ['炉灶火力', '防滑车轮', '叫卖大喇叭', '招牌稳固', '备菜效率', '旺火炉芯']
@@ -216,8 +216,8 @@ export interface IDifficulty {
 
 export const DIFFICULTIES: IDifficulty[] = [
   { id: 0, name: '夜市试营业', desc: '标准客流与难度 · 适合首局开荒', hpMul: 1.0, spdMul: 1.0, coinMul: 1.0, badge: '普通' },
-  { id: 1, name: '周末黄金周', desc: '血量 1.45x · 移速 1.15x · 金币 1.6x', hpMul: 1.45, spdMul: 1.15, coinMul: 1.6, badge: '进阶' },
-  { id: 2, name: '网红爆单夜', desc: '血量 2.0x · 移速 1.25x · 金币 2.4x', hpMul: 2.0, spdMul: 1.25, coinMul: 2.4, badge: '地狱' },
+  { id: 1, name: '周末黄金周', desc: '食客胃口 1.45x · 移速 1.15x · 金币 1.6x', hpMul: 1.45, spdMul: 1.15, coinMul: 1.6, badge: '进阶' },
+  { id: 2, name: '网红爆单夜', desc: '食客胃口 2.0x · 移速 1.25x · 金币 2.4x', hpMul: 2.0, spdMul: 1.25, coinMul: 2.4, badge: '地狱' },
 ]
 
 export type HexTier = 'silver' | 'gold' | 'prism'
@@ -233,13 +233,13 @@ export interface IHexAugment {
 export const HEX_AUGMENTS: IHexAugment[] = [
   // 白银海克斯 (27..30, 39)
   { id: 27, tier: 'silver', name: '轻便小推车', desc: '移速 +15% · 拾取范围 +25%' },
-  { id: 28, tier: 'silver', name: '加量不加价', desc: '全菜品投喂伤害 +18%' },
-  { id: 29, tier: 'silver', name: '备用酸梅汤', desc: '耐心上限 +25 并回血 40' },
+  { id: 28, tier: 'silver', name: '加量不加价', desc: '全菜品投喂量 +18%' },
+  { id: 29, tier: 'silver', name: '备用酸梅汤', desc: '耐心上限 +25 并回复 40 耐心' },
   { id: 30, tier: 'silver', name: '旺火煤气罐', desc: '锅气 +35% · 全攻速 +10%' },
   // 黄金海克斯 (31..34)
   { id: 31, tier: 'gold', name: '铁板重击', desc: '暴击率 +20% · 暴击击退顿帧' },
   { id: 32, tier: 'gold', name: '老顾客回头', desc: '每喂饱 25 人爆 10 金币红包' },
-  { id: 33, tier: 'gold', name: '加辣不手软', desc: '辣味伤害 +35% · 井盖更持久', requireTag: 'spicy' },
+  { id: 33, tier: 'gold', name: '加辣不手软', desc: '辣味投喂量 +35% · 井盖更持久', requireTag: 'spicy' },
   { id: 34, tier: 'gold', name: '招财猫巡街', desc: '每 15 秒全屏吸物 · 经验金币 +20%' },
   // 棱彩海克斯 (35..38, 40)
   { id: 35, tier: 'prism', name: '吃饱二次爆香', desc: '食客吃饱原地炸香投喂周围' },
@@ -302,7 +302,7 @@ export interface IMilestone {
 
 export const MILESTONES: IMilestone[] = [
   { id: 0, title: '累计喂饱 50 名食客', reward: 50, target: 50, progress: (s) => s.totalFed },
-  { id: 1, title: '累计触发 2 次满街飘香', reward: 80, target: 2, progress: (s) => s.totalBursts },
+  { id: 1, title: '累计触发 2 次爆单', reward: 80, target: 2, progress: (s) => s.totalBursts },
   { id: 2, title: '合成点亮 1 道招牌套餐', reward: 120, target: 1, progress: (s) => s.book.filter(Boolean).length },
   { id: 3, title: '喂服 500 万粉毒舌博主', reward: 200, target: 1, progress: (s) => s.wins },
 ]
@@ -1110,7 +1110,7 @@ export class Game {
         this.knockback(e, aim(this.player, e), e.kind === 7 ? 35 : 85)
       }
     })
-    this.say('满血复活！3 秒无敌护体！')
+    this.say('耐心回满！3 秒无敌护体！')
     return true
   }
 
@@ -1191,7 +1191,7 @@ export class Game {
         c.power = 2
       }
     }
-    this.say('满街飘香！')
+    this.say('满街爆单！')
   }
 
   finish(reason: string) {

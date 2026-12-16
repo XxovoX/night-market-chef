@@ -627,4 +627,66 @@ assert.ok(
   '首页主菜需为圆形图标选择器、难度为文字页签、城市限定菜为一行轻注释'
 );
 
+// 20. 「复杂留给系统，体验留给用户」UX 守卫：只展示已解锁内容、自动入账、触控热区、统一关闭与反馈
+assert.ok(
+  !webSrc.includes('starter-lock') && !webSrc.includes('diff-lock') && webSrc.includes('for (const i of unlockedWeapons)'),
+  '首页只渲染已解锁主菜与难度，不得再出现灰色锁图标或锁定选项'
+);
+assert.ok(
+  webSrc.includes("unlockedDiffs.length <= 1") && webSrc.includes('id="diff-row"') && !webSrc.includes('diff.locked'),
+  '仅 1 档难度可用时必须整行隐藏难度行，解锁第 2 档后才出现页签'
+);
+assert.ok(
+  webSrc.includes('id="book-unlock"') && webSrc.includes('主菜解锁条件') && webSrc.includes('WEAPON_UNLOCK_HINTS[i]'),
+  '图鉴必须新增「主菜解锁条件」小节承接首页隐藏的未解锁主菜说明'
+);
+assert.ok(
+  !webSrc.includes('btn-claim-goal') && !webSrc.includes('claimable') && webSrc.includes('claimMilestone(save, idx)') && webSrc.includes('自动入账'),
+  '里程碑达成后必须由系统自动入账并提示，不再让玩家手动点领奖'
+);
+assert.ok(
+  webSrc.includes('<div class="menu-chip" id="menu-coins"') && !webSrc.includes("menu-coins').onclick"),
+  '金币胶囊必须为纯展示元素，不再暗藏跳转改造页的隐形点击'
+);
+assert.ok(
+  webSrc.includes('class="menu-age-link" id="btn-age-tip"') && !webSrc.includes('class="menu-age"') && webSrc.includes('id="menu-footer"'),
+  '适龄提示 8+ 需移到页脚合规区文字链，不再挤在顶部工具区'
+);
+assert.ok(
+  webSrc.includes('.icon-btn::after') && webSrc.includes('.modal-close::after') && webSrc.includes('min-height:44px') && webSrc.includes('.menu-link{min-height:44px'),
+  '首页入口与弹窗图标按钮必须保证 ≥44px 触控热区'
+);
+assert.ok(
+  webSrc.includes('id="shop-hint"') && !webSrc.includes("maxed || lack > 0 ? 'disabled'") && webSrc.includes('出摊赚金币后可升级') && webSrc.includes('升级 · ${cost} 金币'),
+  '改造页金币不足按钮不得 disabled 吞点击：统一写「升级 · N 金币」，点击 Toast 提示差额且顶部只提示一次'
+);
+assert.ok(
+  !webSrc.includes('完成并返回') && !webSrc.includes('我知道了') && webSrc.includes('id="btn-close-shop"') && webSrc.includes('id="btn-close-age"'),
+  '改造/图鉴/排行/适龄弹窗关闭动作统一为右上 × + 底部「返回」'
+);
+assert.ok(
+  webSrc.includes("summary.textContent = '收起菜品输出明细'") && webSrc.includes("btn.classList.toggle('open', willOpen)"),
+  '结算小票输出明细按钮必须可再次点击收回并切换文案'
+);
+assert.ok(
+  webSrc.includes('hud-msg-slot') && webSrc.includes('id="boss-danmaku"') && webSrc.includes('同一时刻只显示一条'),
+  '普通播报、博主挑衅与二阶段弹幕必须共用同一 HUD 消息位串行显示，避免互相挤压'
+);
+assert.ok(
+  webSrc.includes('step-dash') && webSrc.includes('点右下角「颠勺」冲刺') && webSrc.includes('滑动屏幕移动摊车') && webSrc.includes('id="touch-guide-label"'),
+  '触屏开局只能出现单条顺序引导：先滑动走位，再指向右下角颠勺冲刺'
+);
+assert.ok(
+  webSrc.includes('爆单 ${game.fever.toFixed(1)}s') && gameSrc.includes('食客胃口 1.45x') && !gameSrc.includes('血量 1.45x'),
+  '难度说明统一使用「食客胃口」，局内爆单状态统一显示「爆单 Xs」'
+);
+assert.ok(
+  !webSrc.includes('满血复活') && !webSrc.includes('回血') && !gameSrc.includes('满血复活') && !gameSrc.includes('回血') && !gameSrc.includes('满街飘香'),
+  '战斗资源统一为「耐心」与「爆单」，不得残留满血/回血/满街飘香旧术语'
+);
+assert.ok(
+  webSrc.includes('.toast.menu-toast') && webSrc.includes("el.classList.toggle('menu-toast', onHome)"),
+  '首页 Toast 必须避开顶部入口与底部面板，浮在插画留白区不遮挡操作'
+);
+
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯，离线音频 ${(audioBytes / 1024).toFixed(1)} KB）通过！`);
