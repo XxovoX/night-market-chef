@@ -447,24 +447,36 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .diff-tab.on i{color:#ffd88a;opacity:.92}
 .diff-tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:2px;height:2px;border-radius:2px;background:linear-gradient(90deg,#ffd65a,#ff8a3d)}
 .diff-tab:active{transform:scale(.96)}
-/* 主菜固定单行排布：5 把以内等分不换行，6-8 把流畅横滑，面板高度恒定绝不遮挡橘座 */
-.starter-bar{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 2px}
-.starter-bar.scroll-row{justify-content:flex-start}
-.starter-bar::-webkit-scrollbar{display:none}
-.starter-opt{position:relative;flex:0 0 auto;min-width:52px;min-height:44px;background:none;border:none;padding:2px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;transition:transform .1s}
-.starter-opt:active{transform:scale(.94)}
-.starter-ico-wrap{position:relative;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,235,205,.14);background:rgba(255,245,230,.06);display:flex;align-items:center;justify-content:center;transition:border-color .15s,background .15s,box-shadow .15s}
-.starter-opt img.starter-ico{width:76%;height:76%;object-fit:contain;opacity:.84;transition:opacity .15s}
-.starter-opt:hover .starter-ico-wrap{background:rgba(255,245,230,.12)}
-.starter-opt.on .starter-ico-wrap{border-color:#ffd65a;background:radial-gradient(circle at 50% 35%,rgba(255,214,90,.28),rgba(255,138,61,.14));box-shadow:0 0 14px rgba(255,190,68,.36)}
-.starter-opt.on img.starter-ico{opacity:1}
-.starter-new{position:absolute;right:-3px;top:-3px;background:#e85442;color:#fff8e6;font-size:9px;font-weight:900;line-height:1;padding:2px 4px;border-radius:999px;border:1px solid #ffd65a;box-shadow:0 2px 6px rgba(232,84,66,.5)}
-.starter-name{font-size:10.5px;font-weight:800;color:rgba(255,244,226,.54);line-height:1.15;white-space:nowrap;letter-spacing:.02em}
-.starter-opt.on .starter-name{color:#fff3d2}
-.starter-info{display:flex;align-items:center;justify-content:center;gap:4px 8px;flex-wrap:wrap;min-height:15px;margin-top:-2px;text-align:center}
-.starter-info-main{font-size:11.5px;font-weight:700;color:rgba(255,244,226,.88);letter-spacing:.02em}
-.starter-info-trait{font-size:10.5px;font-weight:700;color:rgba(255,214,120,.86)}
-.starter-info-trait::before{content:"·";margin-right:6px;opacity:.55}
+/* 首页主菜摘要：只展示当前所选；数量再多也不改变首页高度，点击打开独立选择器 */
+.starter-pick{flex:1;min-width:0;min-height:56px;display:flex;align-items:center;gap:9px;padding:6px 10px 6px 7px;border-radius:14px;border:1px solid rgba(236,184,116,.2);background:rgba(255,245,230,.055);cursor:pointer;font-family:inherit;text-align:left;transition:border-color .15s,background .15s,transform .1s}
+.starter-pick:hover{border-color:rgba(255,214,120,.44);background:rgba(255,245,230,.095)}
+.starter-pick:active{transform:scale(.985)}
+.starter-ico-wrap{position:relative;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,214,120,.58);background:radial-gradient(circle at 50% 35%,rgba(255,214,90,.25),rgba(255,138,61,.1));box-shadow:0 0 10px rgba(255,190,68,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.starter-ico-wrap img.starter-ico{width:78%;height:78%;object-fit:contain}
+.starter-pick-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.starter-pick-name{font-size:13px;font-weight:900;color:#fff3d6;letter-spacing:.02em;line-height:1.28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.starter-pick-sub{font-size:10.5px;font-weight:700;color:rgba(255,232,196,.62);line-height:1.32}
+.starter-pick-go{flex-shrink:0;display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:900;color:#ffd88a;padding-left:4px}
+.starter-chev{font-style:normal;font-size:16px;line-height:1;transform:translateY(-1px)}
+.starter-new{position:absolute;right:-4px;top:-4px;background:#e85442;color:#fff8e6;font-size:9px;font-weight:900;line-height:1;padding:2px 4px;border-radius:999px;border:1px solid #ffd65a;box-shadow:0 2px 6px rgba(232,84,66,.5)}
+.starter-fresh-dot{width:6px;height:6px;border-radius:50%;background:#ff6b52;box-shadow:0 0 6px rgba(255,107,82,.85);margin-left:1px}
+/* 主菜选择器（类吸血鬼幸存者独立网格：每格带图标/名称/定位/起手特质，新菜只增行并在弹窗内纵向滚动） */
+.starter-picker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.starter-card{position:relative;display:flex;align-items:center;gap:8px;min-height:66px;padding:8px;border-radius:13px;border:1.5px solid rgba(236,184,116,.18);background:rgba(255,245,230,.045);cursor:pointer;font-family:inherit;text-align:left;transition:border-color .15s,background .15s,transform .1s}
+.starter-card:hover{background:rgba(255,245,230,.08);border-color:rgba(236,184,116,.36)}
+.starter-card:active{transform:scale(.98)}
+.starter-card.on{border-color:#ffd65a;background:linear-gradient(180deg,rgba(255,214,90,.18),rgba(255,138,61,.1));box-shadow:0 0 14px rgba(255,190,68,.18)}
+.starter-card-ico{position:relative;width:42px;height:42px;border-radius:50%;border:1.5px solid rgba(255,235,205,.16);background:rgba(255,245,230,.06);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.starter-card.on .starter-card-ico{border-color:#ffd65a;background:radial-gradient(circle at 50% 35%,rgba(255,214,90,.26),rgba(255,138,61,.12))}
+.starter-card-ico img{width:78%;height:78%;object-fit:contain;opacity:.88}
+.starter-card.on .starter-card-ico img{opacity:1}
+.starter-card-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.starter-card-name{font-size:12.5px;font-weight:900;color:#fff3d6;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.starter-card-role{font-size:10px;font-weight:800;color:rgba(255,214,120,.82);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.starter-card-trait{font-size:9.5px;font-weight:700;color:rgba(255,236,208,.56);line-height:1.35;overflow-wrap:anywhere}
+.starter-card.on .starter-card-role{color:#ffd88a}
+.starter-card.on .starter-card-trait{color:rgba(255,240,214,.75)}
+.starter-card-tag{position:absolute;right:7px;top:-7px;padding:1px 6px;border-radius:999px;background:linear-gradient(180deg,#ffd65a,#f59e0b);color:#2a1204;font-size:9px;font-weight:900;line-height:1.35;border:1px solid rgba(28,16,10,.55)}
 .menu-goal{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:14px;font-size:10.5px;font-weight:700;line-height:1.35;color:rgba(255,233,195,.54);text-align:center}
 .menu-goal::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(255,214,120,.58);flex-shrink:0}
 .btn{width:100%;min-height:44px;border:none;border-radius:14px;padding:11px 16px;font-size:15.5px;font-weight:900;letter-spacing:.04em;cursor:pointer;transition:transform .1s,filter .15s,border-color .15s,background .15s;display:inline-flex;align-items:center;justify-content:center;gap:7px}
@@ -734,7 +746,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .victory-title{font-size:26px;font-weight:900;letter-spacing:.08em;white-space:nowrap;color:#fff7d6;text-shadow:0 0 18px rgba(255,204,72,.85),0 3px 0 #9a2414}
 .victory-sub{margin-top:5px;font-size:13px;font-weight:800;color:#ffe29a;letter-spacing:.06em}
 .victory-skip{margin-top:10px;font-size:11px;font-weight:700;color:rgba(255,244,214,.78);background:rgba(22,15,12,.68);padding:3px 10px;border-radius:999px}
-@media (max-height:700px){.menu-top{gap:6px;padding-top:calc(8px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px))}.menu-hero{gap:2px;padding-top:0}.brand-title{font-size:32px}.menu-dish-note{display:none}.menu-dock{gap:3px;padding-bottom:calc(4px + env(safe-area-inset-bottom, 0px))}.menu-panel{padding:9px 10px 4px;gap:5px}.dock-row{min-height:32px}.starter-ico-wrap{width:40px;height:40px}.menu-bar{gap:4px}}
+@media (max-height:700px){.menu-top{gap:6px;padding-top:calc(8px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px))}.menu-hero{gap:2px;padding-top:0}.brand-title{font-size:32px}.menu-dish-note{display:none}.menu-dock{gap:3px;padding-bottom:calc(4px + env(safe-area-inset-bottom, 0px))}.menu-panel{padding:9px 10px 4px;gap:5px}.dock-row{min-height:32px}.starter-pick{min-height:52px}.starter-ico-wrap{width:40px;height:40px}.menu-bar{gap:4px}}
 `;
 
 export function mountWebGame() {
@@ -838,11 +850,14 @@ export function mountWebGame() {
             </div>
             <div class="dock-row">
               <span class="dock-label">主菜</span>
-              <div class="starter-bar" id="starter-bar"></div>
-            </div>
-            <div class="starter-info" id="starter-info">
-              <span class="starter-info-main" id="starter-desc"></span>
-              <span class="starter-info-trait" id="starter-trait"></span>
+              <button class="starter-pick" id="btn-starter-pick" type="button" aria-haspopup="dialog" aria-controls="starter-overlay">
+                <span class="starter-ico-wrap" id="starter-pick-ico"></span>
+                <span class="starter-pick-info">
+                  <span class="starter-pick-name" id="starter-desc"></span>
+                  <span class="starter-pick-sub" id="starter-sub"></span>
+                </span>
+                <span class="starter-pick-go" id="starter-pick-go">更换<i class="starter-chev" aria-hidden="true">›</i></span>
+              </button>
             </div>
             <div class="menu-goal hidden" id="menu-goal"></div>
             <button class="btn btn-start-main" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
@@ -855,6 +870,24 @@ export function mountWebGame() {
           <div class="menu-footer" id="menu-footer">
             <div class="health-advice">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
             <button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="starter-overlay" class="overlay hidden" style="z-index:33">
+        <div class="modal-box">
+          <div class="modal-head">
+            <h2 class="modal-title">选择主菜</h2>
+            <div class="modal-head-right">
+              <span class="pill" id="starter-picker-count">3 道可选</span>
+              <button class="modal-close" id="btn-close-starter-x" type="button" aria-label="关闭主菜选择">×</button>
+            </div>
+          </div>
+          <div class="modal-body has-fade">
+            <div class="starter-picker-grid" id="starter-picker-grid" role="group" aria-label="已解锁主菜"></div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" id="btn-close-starter" type="button">返回</button>
           </div>
         </div>
       </div>
@@ -1379,6 +1412,7 @@ export function mountWebGame() {
   const receiptPreviewOverlay = $('receipt-preview-overlay');
   const shopOverlay = $('shop-overlay');
   const bookOverlay = $('book-overlay');
+  const starterOverlay = $('starter-overlay');
   const reviveOverlay = $('revive-overlay');
   const rankOverlay = $('rank-overlay');
   const ageOverlay = $('age-overlay');
@@ -1681,22 +1715,38 @@ export function mountWebGame() {
       diffBar.appendChild(btn);
     }
 
-    // 首页只展示已解锁主菜并保持单行排布（绝不换行遮挡橘座），新解锁主菜带轻量「新」角标
+    // 首页只展示当前所选主菜摘要；完整已解锁名单放进独立网格选择器，数量增长不挤压首页
     if (!isWeaponUnlocked(save, starterIdx)) starterIdx = 0;
-    const bar = $('starter-bar');
-    bar.innerHTML = '';
     const unlockedWeapons: number[] = [];
     for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) unlockedWeapons.push(i);
-    bar.classList.toggle('scroll-row', unlockedWeapons.length > 5);
+    const selectedFresh = freshUnlockedWeapons.has(starterIdx);
+    const anyFresh = unlockedWeapons.some((i) => freshUnlockedWeapons.has(i));
+    $('starter-pick-ico').innerHTML = `<img class="starter-ico" src="${DISH_ICONS[starterIdx]}" alt="" />${selectedFresh ? '<span class="starter-new">新</span>' : ''}`;
+    $('starter-desc').textContent = dishes[starterIdx];
+    $('starter-sub').textContent = `${DISH_SHORT_ROLES[starterIdx]} · ${starterTraits[starterIdx]}`;
+    $('starter-pick-go').innerHTML = `更换${!selectedFresh && anyFresh ? '<span class="starter-fresh-dot" title="有新解锁主菜"></span>' : ''}<i class="starter-chev" aria-hidden="true">›</i>`;
+    $('btn-starter-pick').setAttribute(
+      'aria-label',
+      `更换主菜：当前 ${dishes[starterIdx]}，${DISH_ROLES[starterIdx]}，${starterTraits[starterIdx]}`
+    );
+  }
+
+  function renderStarterPicker() {
+    if (!isWeaponUnlocked(save, starterIdx)) starterIdx = 0;
+    const grid = $('starter-picker-grid');
+    const unlockedWeapons: number[] = [];
+    for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) unlockedWeapons.push(i);
+    $('starter-picker-count').textContent = `${unlockedWeapons.length} 道可选`;
+    grid.innerHTML = '';
     for (const i of unlockedWeapons) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `starter-opt${starterIdx === i ? ' on' : ''}`;
-      btn.title = `${dishes[i]} · ${DISH_ROLES[i]} · ${starterTraits[i]}`;
-      btn.setAttribute('aria-label', `${starterIdx === i ? '已选主菜 ' : '选择主菜 '}${dishes[i]}`);
-      btn.setAttribute('aria-pressed', starterIdx === i ? 'true' : 'false');
-      const newBadge = freshUnlockedWeapons.has(i) ? '<span class="starter-new">新</span>' : '';
-      btn.innerHTML = `<span class="starter-ico-wrap"><img class="starter-ico" src="${DISH_ICONS[i]}" alt="" />${newBadge}</span><span class="starter-name">${DISH_SHORT_NAMES[i]}</span>`;
+      const selected = starterIdx === i;
+      btn.className = `starter-card${selected ? ' on' : ''}`;
+      btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      btn.setAttribute('aria-label', `${selected ? '当前主菜 ' : '选择主菜 '}${dishes[i]}：${DISH_ROLES[i]}，${starterTraits[i]}`);
+      const fresh = freshUnlockedWeapons.has(i) ? '<span class="starter-new">新</span>' : '';
+      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img src="${DISH_ICONS[i]}" alt="" />${fresh}</span><span class="starter-card-body"><span class="starter-card-name">${dishes[i]}</span><span class="starter-card-role">${DISH_ROLES[i]}</span><span class="starter-card-trait">${starterTraits[i]}</span></span>`;
       btn.onclick = () => {
         sound.play('ui_tap');
         freshUnlockedWeapons.delete(i);
@@ -1704,11 +1754,24 @@ export function mountWebGame() {
         prefs.starterIdx = i;
         persistPrefs(prefs);
         refreshMenu();
+        closeStarterPicker(true);
+        $('btn-starter-pick').focus({ preventScroll: true });
       };
-      bar.appendChild(btn);
+      grid.appendChild(btn);
     }
-    $('starter-desc').textContent = `${dishes[starterIdx]} · ${DISH_SHORT_ROLES[starterIdx]}`;
-    $('starter-trait').textContent = starterTraits[starterIdx];
+  }
+
+  function openStarterPicker() {
+    sound.play('ui_tap');
+    renderStarterPicker();
+    starterOverlay.classList.remove('hidden');
+    const current = starterOverlay.querySelector<HTMLButtonElement>('.starter-card.on') ?? starterOverlay.querySelector<HTMLButtonElement>('.starter-card');
+    current?.focus({ preventScroll: true });
+  }
+
+  function closeStarterPicker(silent = false) {
+    if (!silent) sound.play('ui_tap');
+    starterOverlay.classList.add('hidden');
   }
 
   function renderShop() {
@@ -1831,6 +1894,7 @@ export function mountWebGame() {
     receiptShown = false;
     victoryPhase = 'idle';
     victoryTimer = 0;
+    lastOrderKey = '';
     victoryFxAccum = 0;
     victoryPopIdx = 0;
     movedInRun = false;
@@ -1846,6 +1910,7 @@ export function mountWebGame() {
     guide.classList.toggle('hidden', inputMode !== 'touch');
     setText($('touch-guide-label'), '滑动屏幕移动摊车');
     menuOverlay.classList.add('hidden');
+    starterOverlay.classList.add('hidden');
     shopOverlay.classList.add('hidden');
     bookOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
@@ -1875,6 +1940,7 @@ export function mountWebGame() {
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
+    starterOverlay.classList.add('hidden');
     hud.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     victoryOverlay.classList.add('hidden');
@@ -2271,6 +2337,12 @@ export function mountWebGame() {
   bookOverlay.addEventListener('click', (e) => {
     if (e.target === bookOverlay) closeBook();
   });
+  $('btn-starter-pick').onclick = openStarterPicker;
+  $('btn-close-starter').onclick = () => closeStarterPicker();
+  $('btn-close-starter-x').onclick = () => closeStarterPicker();
+  starterOverlay.addEventListener('click', (e) => {
+    if (e.target === starterOverlay) closeStarterPicker();
+  });
   pauseOverlay.addEventListener('click', (e) => {
     if (e.target === pauseOverlay) closePause();
   });
@@ -2278,6 +2350,7 @@ export function mountWebGame() {
   app.addEventListener('click', (e) => {
     if (e.target !== app) return;
     if (!receiptPreviewOverlay.classList.contains('hidden')) closeReceiptPreview();
+    else if (!starterOverlay.classList.contains('hidden')) closeStarterPicker();
     else if (!ageOverlay.classList.contains('hidden')) closeAge();
     else if (!rankOverlay.classList.contains('hidden')) closeRank();
     else if (!shopOverlay.classList.contains('hidden')) closeShop();
@@ -2414,6 +2487,7 @@ export function mountWebGame() {
     }
     if (k === 'enter' || e.code === 'Space') {
       const noSubModal =
+        starterOverlay.classList.contains('hidden') &&
         shopOverlay.classList.contains('hidden') &&
         bookOverlay.classList.contains('hidden') &&
         rankOverlay.classList.contains('hidden') &&
@@ -2438,6 +2512,8 @@ export function mountWebGame() {
     if (k === 'escape') {
       if (!receiptPreviewOverlay.classList.contains('hidden')) {
         closeReceiptPreview();
+      } else if (!starterOverlay.classList.contains('hidden')) {
+        closeStarterPicker();
       } else if (!ageOverlay.classList.contains('hidden')) {
         closeAge();
       } else if (!rankOverlay.classList.contains('hidden')) {
@@ -2709,6 +2785,53 @@ export function mountWebGame() {
       comboEl.classList.remove('hidden');
     } else {
       comboEl.classList.add('hidden');
+    }
+
+    // 临时订单：短周期二选一，不暂停战斗，完成后立刻返还金币、锅气或赏菜
+    const orderDock = $('order-dock');
+    const orderOffersEl = $('order-offers');
+    const orderActiveEl = $('order-active');
+    const orderClock = $('order-clock');
+    const activeOrder = game.activeOrder;
+    const orderKey = game.orderChoices.length
+      ? `offers:${game.orderChoices.join(',')}`
+      : activeOrder
+        ? `active:${activeOrder.id}`
+        : '';
+    if (orderKey !== lastOrderKey) {
+      lastOrderKey = orderKey;
+      if (game.orderChoices.length) {
+        orderOffersEl.innerHTML = game.orderChoices
+          .map((id) => ORDER_OFFERS.find((o) => o.id === id))
+          .filter((o): o is (typeof ORDER_OFFERS)[number] => !!o)
+          .map((o) => {
+            const reward = [`+${Math.round(o.rewardCoins * game!.diffCfg.coinMul)} 金币`, o.rewardBoxes ? `+${o.rewardBoxes} 赏菜` : '', o.rewardHeat ? `锅气 +${o.rewardHeat}` : '']
+              .filter(Boolean)
+              .join(' · ');
+            return `<button class="order-card" type="button" data-order-id="${o.id}" aria-label="接下订单 ${o.name}"><span class="order-card-name">${o.name}</span><span class="order-card-desc">${o.desc}</span><span class="order-card-reward">${reward}</span></button>`;
+          })
+          .join('');
+      } else {
+        orderOffersEl.innerHTML = '';
+      }
+    }
+    if (game.orderChoices.length) {
+      orderDock.classList.remove('hidden');
+      orderOffersEl.classList.remove('hidden');
+      orderActiveEl.classList.add('hidden');
+      setText(orderClock, `自动接单 ${Math.max(1, Math.ceil(game.orderOfferTimer))}s`);
+    } else if (activeOrder) {
+      orderDock.classList.remove('hidden');
+      orderOffersEl.classList.add('hidden');
+      orderActiveEl.classList.remove('hidden');
+      setText($('order-active-name'), activeOrder.name);
+      setText($('order-active-desc'), activeOrder.desc);
+      setText($('order-active-progress'), `${activeOrder.progress}/${activeOrder.target} · ${Math.max(0, Math.ceil(activeOrder.timeLeft))}s`);
+      setText(orderClock, '进行中');
+    } else {
+      orderDock.classList.add('hidden');
+      orderOffersEl.classList.add('hidden');
+      orderActiveEl.classList.add('hidden');
     }
 
     // 顶部固定单一消息位：博主挑衅 > 经营播报 > Boss 二阶段弹幕，同一时刻只显示一条

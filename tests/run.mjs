@@ -637,7 +637,7 @@ assert.ok(
   '首页必须保持海报式极简布局：顶部标题区 + 底部单一轻面板 + 次级文字入口'
 );
 assert.ok(
-  webSrc.includes('id="diff-bar"') && webSrc.includes('id="starter-bar"') && webSrc.includes('id="btn-start"') && webSrc.includes('id="btn-shop"') && webSrc.includes('id="btn-book"') && webSrc.includes('id="menu-goal"'),
+  webSrc.includes('id="diff-bar"') && webSrc.includes('id="btn-starter-pick"') && webSrc.includes('id="starter-picker-grid"') && webSrc.includes('id="btn-start"') && webSrc.includes('id="btn-shop"') && webSrc.includes('id="btn-book"') && webSrc.includes('id="menu-goal"'),
   '首页极简改版不得移除难度、主菜、开始出摊、改造、图鉴与里程碑入口'
 );
 assert.ok(
@@ -645,8 +645,18 @@ assert.ok(
   '首页不得回退到多层描边卡片/胶囊堆叠的旧版布局'
 );
 assert.ok(
-  webSrc.includes('btn.className = `starter-opt') && webSrc.includes('btn.className = `diff-tab') && webSrc.includes('class="menu-dish-note"'),
-  '首页主菜需为圆形图标选择器、难度为文字页签、城市限定菜为一行轻注释'
+  webSrc.includes('btn.className = `starter-card') && webSrc.includes('btn.className = `diff-tab') && webSrc.includes('class="menu-dish-note"'),
+  '首页主菜需为当前摘要入口 + 独立网格选择器、难度为文字页签、城市限定菜为一行轻注释'
+);
+assert.ok(
+  webSrc.includes('id="starter-overlay"') &&
+  webSrc.includes('id="starter-picker-grid"') &&
+  webSrc.includes('grid-template-columns:repeat(2,minmax(0,1fr))') &&
+  webSrc.includes('.starter-pick{flex:1;min-width:0;min-height:56px') &&
+  webSrc.includes('.starter-card{position:relative') &&
+  !webSrc.includes('starter-bar') &&
+  !webSrc.includes('starter-opt'),
+  '主菜数量增长只在独立弹窗双列网格内纵向滚动：首页恒定显示当前所选摘要，不再单行横滑或裁切'
 );
 
 // 20. 「复杂留给系统，体验留给用户」UX 守卫：只展示已解锁内容、自动入账、触控热区、统一关闭与反馈
