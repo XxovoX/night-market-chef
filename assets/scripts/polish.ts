@@ -388,7 +388,9 @@ export class SoundEngine {
   private lastVoiceMs = 0;
   private rerollStreak = 0;
   private lastRerollMs = 0;
-  private readonly xpScale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
+  private readonly xpScale = [
+    523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093.0, 2349.32, 2637.02,
+  ];
 
   unlock() {
     if (this.muted) return;
@@ -638,7 +640,14 @@ export class SoundEngine {
     if (this.muted) return;
     const key = typeof ev === 'number' ? (ev === 0 ? 'hit_0' : ev === 1 ? 'fed' : ev === 2 ? 'hex_reveal_gold' : 'fever') : ev;
     const nowMs = performance.now();
-    const throttle = key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory' ? 18 : 60;
+    const throttle =
+      key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory'
+        ? 18
+        : key === 'pickup_xp'
+          ? 32
+          : key === 'pickup_coin'
+            ? 42
+            : 60;
     if (nowMs - (this.lastPlayed.get(key) || 0) < throttle) return;
     // 全武器命中音全局节流：后期多把武器同时高频命中时避免节点风暴（牛肉丸等低频强特征弹击音单独放行防被吞音）
     if (key.startsWith('hit_') && key !== 'hit_3') {
@@ -706,11 +715,23 @@ export class SoundEngine {
         break;
       }
       case 'pickup_xp': {
-        // 恢复原始 Vampire Survivors 式五声音阶递增（不改动音色与节奏）
-        this.xpStreak = nowMs - this.lastXpMs < 550 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
+        // 还原经典《吸血鬼幸存者》逐层飙高五声音阶：13 阶两个多八度 + 750ms 连吸不断档 + 直通输出不被打击音压缩器压低
+        this.xpStreak = nowMs - this.lastXpMs < 750 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
         this.lastXpMs = nowMs;
         const f = this.xpScale[this.xpStreak];
-        this.tone(f, f * 1.06, 0.075, 'sine', 0.052);
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.06, t + 0.085);
+        g.gain.setValueAtTime(0.0005, t);
+        g.gain.linearRampToValueAtTime(0.175, t + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0006, t + 0.088);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.1);
         break;
       }
       case 'pickup_coin': {
