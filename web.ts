@@ -538,6 +538,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .buy-btn.maxed{background:rgba(74,222,128,.16);color:#86efac;border:1px solid rgba(74,222,128,.35)}
 
 .book-banner{font-size:12px;color:#ffe6a8;background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.28);border-radius:10px;padding:7px 10px;text-align:center;font-weight:700}
+.city-station-tag{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:linear-gradient(180deg,#ffd65a,#f59e0b);color:#2a1204;font-size:10.5px;font-weight:900;letter-spacing:.04em}
+.city-hashtag{font-size:10.5px;font-weight:800;color:#ffb4a8;background:rgba(239,68,68,.16);border:1px solid rgba(255,140,120,.42);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.diff-clear{font-size:9.5px;font-weight:900;background:rgba(74,222,128,.2);color:#86efac;border:1px solid rgba(74,222,128,.45);border-radius:999px;padding:0 5px}
 .book-city-card{padding:10px 11px;border-radius:12px;background:linear-gradient(180deg,rgba(46,24,20,.86),rgba(26,16,32,.9));border:1.5px solid rgba(255,196,92,.45);display:flex;flex-direction:column;gap:6px}
 .book-city-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#fff3d6}
 .book-city-hook{font-size:12px;font-weight:900;color:#ffe6a8;line-height:1.4}
@@ -714,41 +717,41 @@ export function mountWebGame() {
       <div id="menu-overlay" class="overlay menu-overlay">
         <div class="menu-top">
           <div class="menu-bar">
-            <div style="display:flex;align-items:center;gap:6px">
-              <button class="menu-pill clickable" id="menu-coins" type="button" title="点击去改造小吃车">${ico(UI_ICONS.coin)} 金币 0</button>
-              <button class="age-badge" id="btn-age-tip" type="button" title="适龄提示">8+</button>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <button class="menu-pill clickable" id="btn-rank" type="button" title="销冠排行榜">销冠榜</button>
-              <button class="icon-btn" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
+            <button class="menu-chip" id="menu-coins" type="button" title="点击去改造小吃车">${ico(UI_ICONS.coin, 'ico-sm')} 金币 0</button>
+            <div class="menu-bar-right">
+              <button class="menu-link" id="btn-rank" type="button" title="销冠排行榜">销冠榜</button>
+              <button class="menu-icon" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
+              <button class="menu-age" id="btn-age-tip" type="button" title="适龄提示">8+</button>
             </div>
           </div>
-          <div class="brand-plaque">
+          <div class="menu-hero" id="menu-city">
+            <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
             <h1 class="brand-title">夜市颠勺王</h1>
-            <p class="brand-sub">今晚 19:00 开市 · ${CURRENT_CITY.station} · ${CURRENT_CITY.city}</p>
+            <p class="menu-hook">${CURRENT_CITY.menuHook}</p>
+            <p class="menu-dish-note">城市限定 <b>${CURRENT_CITY.dish}</b> · ${CURRENT_CITY.dishEffect}</p>
           </div>
-          <div class="city-banner" id="menu-city">
-            <div class="city-banner-top">
-              <span class="city-station-tag">${CURRENT_CITY.station}</span>
-              <span>${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</span>
-              <span class="city-hashtag">${CURRENT_CITY.hashtag}</span>
-            </div>
-            <div class="city-banner-hook">${CURRENT_CITY.menuHook}</div>
-            <div class="city-banner-dish">城市限定招牌菜 · ${CURRENT_CITY.dish}：${CURRENT_CITY.dishEffect}</div>
-          </div>
-          <div class="goal-strip" id="menu-goal">今晚悬念：500万粉毒舌博主空降${CURRENT_CITY.city}打假，喂服他！</div>
         </div>
         <div class="menu-dock">
-          <div class="diff-bar" id="diff-bar"></div>
-          <div class="starter-bar" id="starter-bar"></div>
-          <div class="starter-info" id="starter-info">
-            <div class="starter-info-main" id="starter-desc"></div>
-            <div class="starter-info-trait" id="starter-trait"></div>
-          </div>
-          <button class="btn btn-primary" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
-          <div class="btn-row menu-sub-row">
-            <button class="btn btn-secondary btn-badge" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-md')} 小吃车改造<span class="dot-new hidden" id="shop-dot">可升级</span></button>
-            <button class="btn btn-secondary" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-md')} 夜市图鉴 <span class="btn-sub-pill" id="menu-book-count">0/8</span></button>
+          <div class="menu-panel">
+            <div class="dock-row">
+              <span class="dock-label">难度</span>
+              <div class="diff-bar" id="diff-bar"></div>
+            </div>
+            <div class="dock-row">
+              <span class="dock-label">主菜</span>
+              <div class="starter-bar" id="starter-bar"></div>
+            </div>
+            <div class="starter-info" id="starter-info">
+              <span class="starter-info-main" id="starter-desc"></span>
+              <span class="starter-info-trait" id="starter-trait"></span>
+            </div>
+            <div class="menu-goal" id="menu-goal">今晚悬念：500万粉毒舌博主空降${CURRENT_CITY.city}打假，喂服他！</div>
+            <button class="btn btn-start-main" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
+            <div class="dock-links">
+              <button class="dock-link" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-sm')} 小吃车改造<span class="upgrade-dot hidden" id="shop-dot" aria-label="可升级" title="可升级"></span></button>
+              <span class="dock-link-sep"></span>
+              <button class="dock-link" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-sm')} 夜市图鉴 <span class="dock-link-count" id="menu-book-count">0/8</span></button>
+            </div>
           </div>
           <div class="health-advice">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
         </div>
@@ -1417,7 +1420,7 @@ export function mountWebGame() {
   }
 
   function refreshMenu() {
-    $('menu-coins').innerHTML = `${ico(UI_ICONS.coin)} 金币 ${save.coins}`;
+    $('menu-coins').innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} 金币 ${save.coins}`;
     const unlocked = save.book.filter(Boolean).length;
     $('menu-book-count').textContent = `${unlocked}/${WEAPON_COUNT}`;
     const canUpgrade = hasAffordableUpgrade();
@@ -1456,12 +1459,12 @@ export function mountWebGame() {
     for (const d of DIFFICULTIES) {
       const unlockedDiff = isDifficultyUnlocked(save, d.id);
       const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `diff-chip${difficultyIdx === d.id ? ' on' : ''}${unlockedDiff ? '' : ' locked'}`;
       const info = DIFF_SHORT[d.id] || { label: d.badge, sub: '' };
-      const clearTag = save.clears[d.id] ? '<span class="diff-clear">已通</span>' : '';
-      const lockIco = unlockedDiff ? '' : ico(UI_ICONS.lock, 'ico-xs');
-      btn.innerHTML = `<span class="diff-name">${lockIco}${info.label}${clearTag}</span><span class="diff-sub">${unlockedDiff ? info.sub : '待解锁'}</span>`;
+      btn.type = 'button';
+      btn.className = `diff-tab${difficultyIdx === d.id ? ' on' : ''}${unlockedDiff ? '' : ' locked'}`;
+      const lockIco = unlockedDiff ? '' : `<img class="diff-lock" src="${UI_ICONS.lock}" alt="" />`;
+      const subTxt = unlockedDiff ? (save.clears[d.id] ? `${info.sub} · 已通` : info.sub) : '待解锁';
+      btn.innerHTML = `<span class="diff-label">${lockIco}${info.label}</span><i>${subTxt}</i>`;
       btn.title = unlockedDiff ? `${d.name}：${d.desc}` : DIFF_UNLOCK_HINTS[d.id];
       btn.onclick = () => {
         if (!unlockedDiff) {
@@ -1486,13 +1489,11 @@ export function mountWebGame() {
       const unlockedW = isWeaponUnlocked(save, i);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `starter-chip${starterIdx === i ? ' on' : ''}${unlockedW ? '' : ' locked'}`;
-      const badge = unlockedW
-        ? starterIdx === i
-          ? '<span class="starter-check"></span>'
-          : ''
-        : `<img class="starter-lock" src="${UI_ICONS.lock}" alt="" />`;
-      btn.innerHTML = `${badge}${ico(DISH_ICONS[i], 'ico-lg')}${DISH_SHORT_NAMES[i]}`;
+      btn.className = `starter-opt${starterIdx === i ? ' on' : ''}${unlockedW ? '' : ' locked'}`;
+      btn.title = unlockedW ? `${dishes[i]} · ${DISH_ROLES[i]} · ${starterTraits[i]}` : `${dishes[i]}：${WEAPON_UNLOCK_HINTS[i]}`;
+      btn.setAttribute('aria-label', `${starterIdx === i ? '已选主菜 ' : '选择主菜 '}${dishes[i]}${unlockedW ? '' : '（未解锁）'}`);
+      const lockIco = unlockedW ? '' : `<img class="starter-lock" src="${UI_ICONS.lock}" alt="" />`;
+      btn.innerHTML = `<img class="starter-ico" src="${DISH_ICONS[i]}" alt="" />${lockIco}`;
       btn.onclick = () => {
         sound.play('hex_hover');
         if (!unlockedW) {

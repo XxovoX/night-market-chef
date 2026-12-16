@@ -609,4 +609,22 @@ gOpen.time = 37.95;
 gOpen.tick(0.1, 0, 0);
 assert.ok(gOpen.loot.items.some((l) => l.kind === 3), '38 秒应投放首颗吸金大磁铁完成前 45 秒收割高潮');
 
+// 18. 首页极简海报化布局守卫：去掉多层卡片/描边框堆叠，控件收进单一轻面板，保留全部功能入口
+assert.ok(
+  webSrc.includes('class="menu-hero" id="menu-city"') && webSrc.includes('class="menu-panel"') && webSrc.includes('class="dock-links"'),
+  '首页必须保持海报式极简布局：顶部标题区 + 底部单一轻面板 + 次级文字入口'
+);
+assert.ok(
+  webSrc.includes('id="diff-bar"') && webSrc.includes('id="starter-bar"') && webSrc.includes('id="btn-start"') && webSrc.includes('id="btn-shop"') && webSrc.includes('id="btn-book"') && webSrc.includes('id="menu-goal"'),
+  '首页极简改版不得移除难度、主菜、开始出摊、改造、图鉴与里程碑入口'
+);
+assert.ok(
+  !webSrc.includes('brand-plaque') && !webSrc.includes('city-banner') && !webSrc.includes('goal-strip') && !webSrc.includes('starter-chip') && !webSrc.includes('diff-chip') && !webSrc.includes('menu-pill'),
+  '首页不得回退到多层描边卡片/胶囊堆叠的旧版布局'
+);
+assert.ok(
+  webSrc.includes('btn.className = `starter-opt') && webSrc.includes('btn.className = `diff-tab') && webSrc.includes('class="menu-dish-note"'),
+  '首页主菜需为圆形图标选择器、难度为文字页签、城市限定菜为一行轻注释'
+);
+
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯，离线音频 ${(audioBytes / 1024).toFixed(1)} KB）通过！`);
