@@ -737,4 +737,48 @@ assert.ok(
   '三选一卡框必须使用手绘白银/黄金/棱彩透明底素材，不得回退为程序 CSS 伪边框'
 );
 
-console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB）通过！`);
+// 21. 苹果极简界面规范机械守卫：离线 Geist 字体、#181818/#6A6A6A 色阶、严格 4px 间距栅格、8~40px 圆角与 #order-dock 挂载位
+const fontRefs = [...new Set(webSrc.match(/\.\/fonts\/[a-zA-Z0-9_.-]+\.woff2/g) ?? [])];
+assert.ok(fontRefs.length >= 2, 'web.ts 需通过离线 @font-face 引入 Geist 与 Geist Mono 字体文件');
+let fontBytes = 0;
+for (const ref of fontRefs) {
+  const diskPath = `assets/resources/${ref.slice(2)}`;
+  assert.ok(existsSync(diskPath), `缺失离线字体文件: ${diskPath}`);
+  fontBytes += statSync(diskPath).size;
+}
+assert.ok(fontBytes <= 80 * 1024, `离线字体体积 ${(fontBytes / 1024).toFixed(1)} KB 超出 80 KB 预算`);
+
+const stylesMatch = webSrc.match(/const STYLES = `([\s\S]*?)`;/);
+assert.ok(stylesMatch, 'web.ts 中应包含 STYLES 样式表');
+const cssText = stylesMatch[1].replace(/\/\*[\s\S]*?\*\//g, '');
+assert.ok(
+  cssText.includes('--surface:#1a1513') &&
+    cssText.includes('--ink:#f5f2ee') &&
+    cssText.includes('--ink-muted:#9c948b') &&
+    cssText.includes('--paper-ink:#181818') &&
+    cssText.includes('--paper-muted:#6a6a6a') &&
+    cssText.includes('.modal-title{margin:0;font-size:18px;font-weight:700'),
+  '弹窗需保持暖夜暗底高明度对比色阶（#1A1513 / #F5F2EE / #9C948B），热敏纸小票保持 #181818 / #6A6A6A，标题需为 18px 加粗 (600/700)'
+);
+for (const m of cssText.matchAll(/(?:padding|margin|gap)(?:-(?:top|right|bottom|left))?:([^;{}]+)/g)) {
+  const val = m[1].replace(/!important/g, '').trim();
+  for (const pxMatch of val.matchAll(/(-?\d+(?:\.\d+)?)px/g)) {
+    const px = Number(pxMatch[1]);
+    assert.equal(px % 4, 0, `CSS 间距值 "${m[0]}" 中的 ${px}px 不是 4px 整数倍，请调整为 4px 倍数`);
+  }
+}
+for (const m of cssText.matchAll(/border-radius:([^;{}]+)/g)) {
+  const val = m[1].replace(/!important/g, '').trim();
+  assert.ok(!val.includes('%') && !val.includes('999px'), `圆角 "${m[0]}" 需使用 8px~40px 的具体像素值，避免 50%/999px`);
+  for (const pxMatch of val.matchAll(/(\d+(?:\.\d+)?)px/g)) {
+    const px = Number(pxMatch[1]);
+    assert.ok(px === 0 || (px >= 8 && px <= 40), `圆角 "${m[0]}" 中的 ${px}px 超出 8px~40px 规范范围`);
+  }
+}
+assert.ok(
+  webSrc.indexOf('id="order-dock"') > webSrc.indexOf('id="hud"') &&
+    webSrc.indexOf('id="order-dock"') < webSrc.indexOf('id="menu-overlay"'),
+  '局内临时订单面板 #order-dock 必须位于 #hud 内部，禁止误放进暂停弹窗导致战斗时不可见'
+);
+
+console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

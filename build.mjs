@@ -8,6 +8,8 @@ const spritesSrc = join(process.cwd(), 'assets', 'resources', 'sprites');
 const spritesDist = join(distDir, 'sprites');
 const audioSrc = join(process.cwd(), 'assets', 'resources', 'audio');
 const audioDist = join(distDir, 'audio');
+const fontsSrc = join(process.cwd(), 'assets', 'resources', 'fonts');
+const fontsDist = join(distDir, 'fonts');
 const zipPath = join(distDir, 'night-market-chef-web-mobile.zip');
 
 mkdirSync(distDir, { recursive: true });
@@ -28,6 +30,10 @@ if (existsSync(spritesSrc)) {
 if (existsSync(audioSrc)) {
   mkdirSync(audioDist, { recursive: true });
   cpSync(audioSrc, audioDist, { recursive: true });
+}
+if (existsSync(fontsSrc)) {
+  mkdirSync(fontsDist, { recursive: true });
+  cpSync(fontsSrc, fontsDist, { recursive: true });
 }
 
 const buildVer = Date.now().toString(36);
@@ -52,10 +58,11 @@ try {
   const entries = ['index.html', 'app.js'];
   if (existsSync(spritesDist)) entries.push('sprites');
   if (existsSync(audioDist)) entries.push('audio');
+  if (existsSync(fontsDist)) entries.push('fonts');
   rmSync(zipPath, { force: true });
   execFileSync('zip', ['-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });
   const sizeKb = (statSync(zipPath).size / 1024).toFixed(1);
-  console.log(`构建完成：dist/index.html + dist/app.js + sprites + audio，离线包 dist/night-market-chef-web-mobile.zip (${sizeKb} KB)`);
+  console.log(`构建完成：dist/index.html + dist/app.js + sprites + audio + fonts，离线包 dist/night-market-chef-web-mobile.zip (${sizeKb} KB)`);
 } catch {
-  console.log('构建完成：dist/index.html + dist/app.js + sprites + audio（未检测到 zip 命令，已跳过压缩包生成）');
+  console.log('构建完成：dist/index.html + dist/app.js + sprites + audio + fonts（未检测到 zip 命令，已跳过压缩包生成）');
 }

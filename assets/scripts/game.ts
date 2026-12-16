@@ -274,7 +274,7 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 37, tier: 'prism', name: '全街辣味传染', desc: '所有食客吃辣都有概率喷火乱撞', requireTag: 'spicy' },
   { id: 38, tier: 'prism', name: '锅气永动机', desc: '锅气翻倍 · 爆发降落全屏金币雨' },
   // 2.0 新增海克斯 (39..40)
-  { id: 39, tier: 'silver', name: '铁锅热得快', desc: '颠勺滑步冷却 -25% · 气浪范围 +30%' },
+  { id: 39, tier: 'silver', name: '铁锅热得快', desc: '颠勺冷却 -25% · 气浪范围 +30%' },
   { id: 40, tier: 'prism', name: '双灶并炒', desc: '全武器冷却 -20% · 耐心上限 -20%' },
 ]
 
@@ -1735,7 +1735,7 @@ export class Game {
         e.sweat = 0
         const burst = Math.min(e.kind === 7 ? 200 : 9999, Math.round(e.maxHp * 0.15))
         this.onEffect('boom', e.x, e.y, 2)
-        this.popup(e, '麻辣爆香！', '#ff6b4a')
+        this.popup(e, '麻辣爆香！', '#ff9666')
         this.grid.around(e, 115, (b) => {
           if (b.life > 0 && b.kind !== 8) this.hit(b, 2, burst, true)
         })
@@ -1810,7 +1810,7 @@ export class Game {
     // 棱彩「飞签一分二」2.0 喂饱触发
     if (!isSecondary && this.hexes[9]) this.spawnSplitSkewers(e, e)
 
-    this.popup(e, PRAISES[this.fed % PRAISES.length], '#ff99ae', e.kind)
+    this.popup(e, PRAISES[this.fed % PRAISES.length], '#ffe28a', e.kind)
     if (this.hexes[5] && this.fed % 25 === 0) {
       this.loot.add(1, e.x, e.y - 16).power = 10
     }
