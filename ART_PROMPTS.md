@@ -16,24 +16,16 @@
 
 ---
 
-## 2. 俯视角中式文旅景点夜市地图底图（替换黑灰拼砖地图）
+## 2. 俯视角中式文旅景点地图底图与首页图
 
-建议选一款作为第一关主地图（推荐 **重庆洪崖洞 / 山城青石板夜市广场**，比例 `1:1` 俯视角 2D 游戏地面场景，无人物、无文字）：
+### 首站已实装：杭州·西湖湖滨夜游（16:9 战斗大地图 + 9:16 雷峰塔首页图）
+- **16:9 战斗大地图**：
+  > Strictly flat 90-degree top-down orthographic 2D game battle map background of Hangzhou West Lake lakeside promenade night plaza in China, cozy hand-painted Chinese gouache indie game illustration style similar to Studio Ghibli and Animal Restaurant, crisp dark-brown ink outlines, warm atmospheric twilight blue and golden lantern lighting. Strict layout: over 70 percent of the center is a wide, completely open, flat walkable blue-grey flagstone cobblestone plaza with subtle moss and a very faint low-contrast carved lotus-ripple stone medallion in the center, bathed in soft warm golden light pools. Along ONLY the top 18 percent edge, a carved white stone lakeside balustrade separates the plaza from the shimmering dark-blue night water of West Lake, featuring three tiny glowing "Three Pools Mirroring the Moon" stone pagodas in the water, floating lotus leaves, a small wooden rowboat, the curved white stone edge of Broken Bridge, and subtle glowing musical fountain water ripples. Left, right, and bottom narrow outer edges are framed by Jiangnan white-wall dark-tile wooden pavilion eaves, drooping green willow branches, and warm glowing red paper lanterns. Completely empty walkable center, NO characters, NO food stalls, NO obstacles in the middle, NO text, NO Chinese characters, NO letters, NO watermark. --ar 16:9
+- **9:16 首页背景图**：
+  > Vertical mobile game title screen illustration of Hangzhou West Lake lakeside night market in China, cozy hand-painted Chinese gouache illustration style, crisp dark-brown ink outlines, warm inviting atmosphere. Top one-third is a clean deep indigo night sky with subtle stars left open for UI title space. Midground and background show the shimmering night water of West Lake with glowing Three Pools Mirroring the Moon tiny stone pagodas, a distant silhouette of Broken Bridge, and the iconic illuminated golden Leifeng Pagoda glowing softly on a wooded hill across the lake, framed by drooping willow branches and warm lakeside lanterns. Foreground lower-center on weathered blue-grey cobblestones stands a cozy vintage wooden Chinese street food cart with a red-and-white striped awning, glowing red lanterns, and rising savory steam from a wok and bamboo steamers, with a chubby orange tabby cat wearing a red bandana resting happily on a small straw mat beside the cart. NO people, NO text, NO Chinese characters, NO letters, NO watermark. --ar 9:16
 
-### 方案 A：重庆·洪崖洞青石板夜市广场（推荐，最贴合川渝锅气与蒸汽井盖）
+### 后续备选 A：重庆·洪崖洞青石板夜市广场
 > Top-down 2D game battle map background of a famous Chongqing Hongyadong Chinese night-market ancient stone plaza at warm twilight, seamless tileable cozy hand-painted Studio Ghibli / Animal Restaurant gouache illustration style, warm weathered blue-grey flagstone cobblestones with subtle moss and warm golden lantern light pools on the ground, decorative ancient wooden eaves and glowing red paper lanterns subtly framing the very outer edges, warm inviting atmosphere, flat top-down orthographic camera, open walkable central plaza, NO characters, NO stalls in the middle, NO text, NO watermark.
 
 ### 方案 B：长沙·坡子街 / 西安·大唐不夜城古韵石板广场（后续第二关）
 > Top-down 2D game battle map background of a lively Changsha / Xi'an Tang-style Chinese cultural tourism night-market courtyard, hand-painted gouache 2D game art, warm terracotta and carved stone-brick paving tiles with traditional auspicious cloud stone medallions inlaid in the center, warm amber lantern glow pools, delicate fallen ginkgo leaves, open walkable plaza, flat top-down view, NO characters, NO text, NO watermark.
-
----
-
-## 3. 街景文旅小装饰物（可选，2×2 网格，让地图更有“逛景点”的感觉）
-
-建议比例 `1:1`，纯白底 `#FFFFFF`、无阴影、无文字，用于散落在地图四角/街边做视觉地标（不影响走位）：
-
-> 2x2 grid of 4 cute 2.5D top-down Chinese cultural tourism night-market street props isolated on pure solid white #FFFFFF background, generous whitespace, no grid lines, no shadows, no text, thick dark-brown outlines, warm hand-painted gouache style:
-> - Top-left: ornate wooden Chinese lantern lamppost with two glowing red paper lanterns;
-> - Top-right: cute stone guardian lion statue wearing a small red silk ribbon;
-> - Bottom-left: cozy bamboo tea table with two tiny wooden stools and a teapot;
-> - Bottom-right: traditional carved stone alley archway pillar with red auspicious tassels.

@@ -4,6 +4,9 @@ export const MAX_WEAPON_LV = 5
 export const MAX_MOD_LEVEL = 8
 export const ARENA_HALF_W = 920
 export const ARENA_HALF_H = 520
+/** 西湖湖滨北侧为水面与汉白玉石栏杆，上边界精准收在栏杆前，避免角色踩进湖里 */
+export const ARENA_MIN_Y = -280
+export const ARENA_MAX_Y = 520
 
 export const dishes = [
   '炭火烤串签',
@@ -72,10 +75,10 @@ export const CITY_CHAPTERS: ICityChapter[] = [
     order: 1,
     station: '首站',
     city: '杭州',
-    mapName: '南宋御街夜市',
+    mapName: '西湖湖滨',
     hashtag: '#杭州美食荒漠#',
     menuHook: '网上说杭州是美食荒漠？食客正追着锅气跑！',
-    introLine: '杭州站 · 南宋御街开市！食客已追着锅气来啦！',
+    introLine: '杭州站 · 西湖湖滨开市！食客已追着锅气来啦！',
     dish: '龙井虾仁',
     dishEffect: '每 18 秒茶香回甘 +1 耐心',
     dishInterval: 18,
@@ -84,13 +87,13 @@ export const CITY_CHAPTERS: ICityChapter[] = [
     bossIntroLine: '打烊前最后一单：500万粉毒舌博主来杭州直播打假了！',
     bossTauntStart: '听说杭州是美食荒漠？5 分钟后我来直播打假！',
     bossTauntWave: '直播间 50 万人蹲守：杭州到底有没有夜宵？',
-    bossTauntSpawn: '镜头对准南宋御街了，端出你的招牌菜！',
+    bossTauntSpawn: '镜头对准西湖湖滨了，端出你的招牌菜！',
     bossTauntPhase2: '直播间冲上 100 万，弹幕全在刷「美食荒漠」！',
     bossFeedPopup: '真香封神！杭州不是美食荒漠！',
     victoryTitle: '杭州站 · 今夜销冠！',
     victorySub: '500万粉毒舌博主当场真香 · 杭州不是美食荒漠！',
-    culture: ['南宋御街', '西湖', '龙井茶', '宋韵'],
-    lore: '南宋御街的青石板被灯笼照得发亮。网上还在吵「杭州是不是美食荒漠」，摊车刚支起锅，整条街的食客已经循着锅气追了过来。',
+    culture: ['西湖湖滨', '断桥', '雷峰塔', '三潭印月', '龙井茶'],
+    lore: '西湖湖滨的晚风裹着荷香，远处雷峰塔亮起暖金灯火。网上还在吵「杭州是不是美食荒漠」，摊车刚在断桥边支起锅，整条湖岸的游人已经循着锅气追了过来。',
   },
 ]
 
@@ -1002,7 +1005,7 @@ export class Game {
 
     // 1. 先计算突进落点并检测「完美颠勺（Perfect Toss）」（避免起跳气浪先打爆油桶导致漏判）
     const nx = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, this.player.x + Math.cos(a) * 150))
-    const ny = Math.max(-ARENA_HALF_H, Math.min(ARENA_HALF_H, this.player.y + Math.sin(a) * 150))
+    const ny = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, this.player.y + Math.sin(a) * 150))
 
     let perfect = false
     for (const e of this.guests.items) {
@@ -1346,11 +1349,11 @@ export class Game {
     const ry = Math.min(450, this.height * 0.35 + 55)
     let x = p.x + Math.cos(a) * rx + Math.cos(a + Math.PI / 2) * offset
     let y = p.y + Math.sin(a) * ry + Math.sin(a + Math.PI / 2) * offset
-    // 若落在广场边界外导致离玩家过近，自动镜像到开阔一侧
+    // 若落在广场边界外导致离玩家过近，自动镜像到开阔一侧（北侧为西湖水面，绝不刷入水中）
     if (x < -ARENA_HALF_W - 20 || x > ARENA_HALF_W + 20) x = p.x - Math.cos(a) * rx
-    if (y < -ARENA_HALF_H - 20 || y > ARENA_HALF_H + 20) y = p.y - Math.sin(a) * ry
+    if (y < ARENA_MIN_Y - 10 || y > ARENA_MAX_Y + 20) y = p.y - Math.sin(a) * ry
     e.x = Math.max(-ARENA_HALF_W - 30, Math.min(ARENA_HALF_W + 30, x))
-    e.y = Math.max(-ARENA_HALF_H - 30, Math.min(ARENA_HALF_H + 30, y))
+    e.y = Math.max(ARENA_MIN_Y - 10, Math.min(ARENA_MAX_Y + 30, y))
   }
 
   spawn(k: number, a = rand(TAU), offset = 0) {
@@ -1408,7 +1411,7 @@ export class Game {
   private startBanquet() {
     const a = rand(TAU)
     const x = Math.max(-ARENA_HALF_W + 210, Math.min(ARENA_HALF_W - 210, this.player.x + Math.cos(a) * 260))
-    const y = Math.max(-ARENA_HALF_H + 210, Math.min(ARENA_HALF_H - 210, this.player.y + Math.sin(a) * 220))
+    const y = Math.max(ARENA_MIN_Y + 180, Math.min(ARENA_MAX_Y - 180, this.player.y + Math.sin(a) * 220))
     this.banquet = { x, y, r: 180, timeLeft: 25, progress: 0, need: 12 }
     this.say('团建大圆桌！守 12 秒赢礼盒')
   }
@@ -1430,7 +1433,7 @@ export class Game {
       const v = { ...this.player }
       move(v, a, 165)
       v.x = Math.max(-ARENA_HALF_W + 90, Math.min(ARENA_HALF_W - 90, v.x))
-      v.y = Math.max(-ARENA_HALF_H + 90, Math.min(ARENA_HALF_H - 90, v.y))
+      v.y = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 90, v.y))
       this.vents = [v]
       this.say('蒸汽井盖喷气！踩上增伤提速')
     }
@@ -1444,7 +1447,7 @@ export class Game {
     if (at(38)) {
       const ma = rand(TAU)
       const mx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ma) * 135))
-      const my = Math.max(-ARENA_HALF_H + 80, Math.min(ARENA_HALF_H - 80, this.player.y + Math.sin(ma) * 135))
+      const my = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 80, this.player.y + Math.sin(ma) * 135))
       const mag = this.loot.add(3, mx, my, 24)
       mag.power = 1
       this.say('吸金磁铁出现了！')
@@ -1495,7 +1498,7 @@ export class Game {
       this.nextBarrel += 24
       const ba = rand(TAU)
       const bx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ba) * (isFirstBarrel ? 210 : 280)))
-      const by = Math.max(-ARENA_HALF_H + 80, Math.min(ARENA_HALF_H - 80, this.player.y + Math.sin(ba) * (isFirstBarrel ? 210 : 280)))
+      const by = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 80, this.player.y + Math.sin(ba) * (isFirstBarrel ? 210 : 280)))
       const b = this.guests.add(8, bx, by)
       b.hp = b.maxHp = stats[8][0]
       b.r = stats[8][5]
@@ -1507,7 +1510,7 @@ export class Game {
         const v = { ...this.player }
         move(v, angle, 135 + rand(145))
         v.x = Math.max(-ARENA_HALF_W + 90, Math.min(ARENA_HALF_W - 90, v.x))
-        v.y = Math.max(-ARENA_HALF_H + 90, Math.min(ARENA_HALF_H - 90, v.y))
+        v.y = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 90, v.y))
         return v
       })
       this.rush = 10
@@ -2439,7 +2442,7 @@ export class Game {
         (this.blindTimer > 0 ? 0.65 : 1)) /
       Math.max(1, Math.hypot(x, y))
     p.x = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, p.x + x * s))
-    p.y = Math.max(-ARENA_HALF_H, Math.min(ARENA_HALF_H, p.y + y * s))
+    p.y = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, p.y + y * s))
     const mLen = Math.hypot(x, y) || 1
     this.moveVx = x !== 0 || y !== 0 ? x / mLen : 0
     this.moveVy = x !== 0 || y !== 0 ? y / mLen : 0
@@ -2501,7 +2504,10 @@ export class Game {
       if (e.leave > 0) {
         e.age += dt
         e.leave -= dt
-        if (e.kind !== 7) move(e, e.angle, dt * (e.kind === 9 ? 240 : 185))
+        if (e.kind !== 7) {
+          move(e, e.angle, dt * (e.kind === 9 ? 240 : 185))
+          if (e.y < ARENA_MIN_Y - 10) e.y = ARENA_MIN_Y - 10
+        }
         if (e.leave <= 0) e.life = 0
         continue
       }
@@ -2526,7 +2532,7 @@ export class Game {
         const nextX = e.x + e.kbx * dt
         const nextY = e.y + e.kby * dt
         const clampedX = Math.max(-ARENA_HALF_W - 20, Math.min(ARENA_HALF_W + 20, nextX))
-        const clampedY = Math.max(-ARENA_HALF_H - 20, Math.min(ARENA_HALF_H + 20, nextY))
+        const clampedY = Math.max(ARENA_MIN_Y - 10, Math.min(ARENA_MAX_Y + 20, nextY))
         const hitWall = clampedX !== nextX || clampedY !== nextY
         e.x = clampedX
         e.y = clampedY
@@ -2576,7 +2582,7 @@ export class Game {
         })
         if (neighbors > 0) {
           e.x = Math.max(-ARENA_HALF_W - 20, Math.min(ARENA_HALF_W + 20, e.x + sepX * dt * 82))
-          e.y = Math.max(-ARENA_HALF_H - 20, Math.min(ARENA_HALF_H + 20, e.y + sepY * dt * 82))
+          e.y = Math.max(ARENA_MIN_Y - 10, Math.min(ARENA_MAX_Y + 20, e.y + sepY * dt * 82))
         }
       }
 
@@ -2591,7 +2597,7 @@ export class Game {
         const tangent = toP + Math.PI / 2 - radial
         move(e, tangent, dt * stats[9][1])
         e.x = Math.max(-ARENA_HALF_W + 40, Math.min(ARENA_HALF_W - 40, e.x))
-        e.y = Math.max(-ARENA_HALF_H + 40, Math.min(ARENA_HALF_H - 40, e.y))
+        e.y = Math.max(ARENA_MIN_Y + 30, Math.min(ARENA_MAX_Y - 40, e.y))
         continue
       }
 
@@ -2646,7 +2652,7 @@ export class Game {
             for (let j = 0; j < 2; j++) {
               const ba = rand(TAU)
               const bx = Math.max(-ARENA_HALF_W + 90, Math.min(ARENA_HALF_W - 90, p.x + Math.cos(ba) * 240))
-              const by = Math.max(-ARENA_HALF_H + 90, Math.min(ARENA_HALF_H - 90, p.y + Math.sin(ba) * 240))
+              const by = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 90, p.y + Math.sin(ba) * 240))
               const barrel = this.guests.add(8, bx, by)
               barrel.hp = barrel.maxHp = stats[8][0]
               barrel.r = stats[8][5]
@@ -2733,6 +2739,7 @@ export class Game {
               } else if (b.kind < 5 && !e.hits.has(b)) {
                 e.hits.add(b)
                 move(b, aim(e, b), 55)
+                if (b.y < ARENA_MIN_Y - 10) b.y = ARENA_MIN_Y - 10
               }
             })
             if (e.age > 4.8) e.life = 0
@@ -2746,6 +2753,7 @@ export class Game {
           }
         }
       }
+      if (e.y < ARENA_MIN_Y - 10) e.y = ARENA_MIN_Y - 10
       if (dist(e, p) < (e.r + 33) ** 2) {
         const dmgScale = 1 + 0.15 * (this.time / 60)
         damage = Math.max(damage, stats[k][2] * dmgScale)

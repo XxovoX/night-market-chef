@@ -28,6 +28,8 @@ const {
   MAX_MOD_LEVEL,
   BOSS_MAX_HP,
   BOSS_SPAWN_TIME,
+  ARENA_MIN_Y,
+  ARENA_MAX_Y,
   CITY_CHAPTERS,
   CURRENT_CITY,
   HEX_AUGMENTS,
@@ -524,11 +526,11 @@ assert.ok(!webSrc.includes('fedPops'), 'web.ts 不得退回旧的原地消失式
 
 assert.ok(existsSync('WORLDVIEW.md'), '世界观与文旅设定文档 WORLDVIEW.md 必须存在');
 
-// 16. 文旅世界观「一城市一图一菜一 Boss」与首站杭州守卫
+// 16. 文旅世界观「一城市一图一菜一 Boss」与首站杭州（西湖湖滨）守卫
 assert.ok(CITY_CHAPTERS.length >= 1, '至少应配置首站城市章节');
 assert.equal(CURRENT_CITY.order, 1);
 assert.equal(CURRENT_CITY.city, '杭州');
-assert.equal(CURRENT_CITY.mapName, '南宋御街夜市');
+assert.equal(CURRENT_CITY.mapName, '西湖湖滨');
 assert.equal(CURRENT_CITY.dish, '龙井虾仁');
 assert.ok(CURRENT_CITY.bossName.includes('500万粉'), '首站 Boss 应为 500万粉毒舌探店博主');
 assert.ok(CURRENT_CITY.hashtag.includes('美食荒漠') && CURRENT_CITY.menuHook.includes('美食荒漠'), '首站必须保留「杭州美食荒漠」反差梗并反转为追着锅气跑');
@@ -549,7 +551,32 @@ for (const key of [
   assert.ok(String(CURRENT_CITY[key] || '').length > 0, `城市章节字段 ${key} 不得为空`);
 }
 assert.ok(CURRENT_CITY.bossFeedPopup.includes('美食荒漠') && CURRENT_CITY.victorySub.includes('美食荒漠'), '喂服 Boss 后的文案必须完成「美食荒漠 → 真香」的反转闭环');
-assert.ok(Array.isArray(CURRENT_CITY.culture) && CURRENT_CITY.culture.includes('南宋御街') && CURRENT_CITY.culture.includes('龙井茶'), '城市章节应包含真实文旅风物标签');
+assert.ok(
+  Array.isArray(CURRENT_CITY.culture) &&
+    CURRENT_CITY.culture.includes('西湖湖滨') &&
+    CURRENT_CITY.culture.includes('断桥') &&
+    CURRENT_CITY.culture.includes('雷峰塔') &&
+    CURRENT_CITY.culture.includes('三潭印月') &&
+    CURRENT_CITY.culture.includes('龙井茶'),
+  '城市章节应包含西湖湖滨真实文旅风物标签'
+);
+assert.ok(!gameSrc.includes('南宋御街') && !webSrc.includes('南宋御街'), '旧地名「南宋御街」不得再残留于游戏代码');
+
+// 首站西湖湖滨北侧水面边界守卫：玩家移动/冲刺与食客刷出均不得越过汉白玉石栏杆踩进湖水
+assert.ok(ARENA_MIN_Y >= -300 && ARENA_MIN_Y < 0 && ARENA_MAX_Y >= 500, '西湖湖滨北边界 ARENA_MIN_Y 必须精准卡在石栏杆前');
+const gLake = new Game(restore(null));
+gLake.seeded = true;
+gLake.spawnIn = 999;
+for (let i = 0; i < 60; i++) gLake.tick(0.05, 0, -1);
+assert.ok(gLake.player.y >= ARENA_MIN_Y, '玩家持续向北移动不得越过西湖石栏杆入水');
+gLake.facing = -Math.PI / 2;
+gLake.dashCd = 0;
+gLake.dash();
+assert.ok(gLake.player.y >= ARENA_MIN_Y, '玩家朝北颠勺突进也不得穿入西湖水面');
+for (let i = 0; i < 20; i++) gLake.spawn(0, -Math.PI / 2);
+for (const e of gLake.guests.items) {
+  assert.ok(e.y >= ARENA_MIN_Y - 10, `食客不得在西湖水面刷出 (y=${e.y})`);
+}
 
 // 首站城市限定招牌菜：龙井虾仁定时茶香回甘回血（18 秒一次，回 1 点耐心）
 const gCity = new Game(restore(null));
@@ -563,7 +590,7 @@ assert.equal(gCity.cityDishCd, CURRENT_CITY.dishInterval, '龙井虾仁触发后
 assert.equal(gCity.notice, CURRENT_CITY.introLine, '开局播报应展示当前城市章节开场白');
 assert.ok(gameSrc.includes('CURRENT_CITY.bossTauntStart') && gameSrc.includes('CURRENT_CITY.bossTauntPhase2') && gameSrc.includes('CURRENT_CITY.bossIntroLine'), 'Boss 与探店博主的台词必须读取城市章节配置，而非写死通用文案');
 assert.ok(webSrc.includes('id="menu-city"') && webSrc.includes('id="book-city-card"') && webSrc.includes('CURRENT_CITY.bossFeedPopup'), '首页站牌、图鉴城市卡与喂服反转文案必须接入城市章节');
-assert.ok(webSrc.includes('南宋御街') && webSrc.includes('CURRENT_CITY.victoryTitle'), '战斗场景与胜利横幅必须体现首站杭州城市身份');
+assert.ok(!webSrc.includes('plaqueGrad') && !webSrc.includes('propSprites') && webSrc.includes('CURRENT_CITY.victoryTitle'), '西湖湖滨实景图本身已具完整地标与建筑细节，场内不得叠画多余文字木牌或旧摆件贴图，胜利横幅需联动城市章节');
 assert.ok(!/^export const CITY_CHAPTERS[\s\S]*id: 'hangzhou'/.test(webSrc), '城市章节数据源应维护在 game.ts 而非 web.ts');
 
 // 17. 后期性能与渲染管线守卫：设备像素点对点画布、动态清晰度、预渲染光晕贴图、视口剔除、遮罩降帧与飘字硬上限
@@ -588,10 +615,6 @@ gPop.popup(gPop.player, '关键播报', '#fff', -3, true);
 assert.ok(gPop.texts.items.length <= 41, '关键播报允许在满上限时强制插入');
 
 // 18. 视口剔除正确性、饱腹进度条与双端离场同步守卫
-assert.ok(
-  webSrc.includes('lx - sz > visR + 40 || lx + sz < visL - 40'),
-  'web.ts 地标视口剔除条件不得写反符号（应为完全移出屏幕才跳过）'
-);
 assert.ok(
   webSrc.includes('isTelegraph') && webSrc.includes('padX = isTelegraph ? 460 : 140'),
   'web.ts 屏外蓄力冲锋的骑手与 Boss 必须放宽剔除边距，防止 420px 冲锋预警红线丢失'
@@ -737,28 +760,34 @@ assert.ok(
   '三选一卡框必须使用手绘白银/黄金/棱彩透明底素材，不得回退为程序 CSS 伪边框'
 );
 
-// 21. 苹果极简界面规范机械守卫：离线 Geist 字体、#181818/#6A6A6A 色阶、严格 4px 间距栅格、8~40px 圆角与 #order-dock 挂载位
+// 21. 独立游戏界面设计规范守卫（UI_DESIGN_SPEC.md）：双字体离线包、5 级字号层级、暖夜两层材质、严格 4px 栅格与 8~40px 圆角
+assert.ok(existsSync('UI_DESIGN_SPEC.md'), '独立游戏界面设计规范文档 UI_DESIGN_SPEC.md 必须存在');
 const fontRefs = [...new Set(webSrc.match(/\.\/fonts\/[a-zA-Z0-9_.-]+\.woff2/g) ?? [])];
-assert.ok(fontRefs.length >= 2, 'web.ts 需通过离线 @font-face 引入 Geist 与 Geist Mono 字体文件');
+assert.ok(
+  fontRefs.length >= 3 && fontRefs.some((r) => r.includes('smiley-sans')),
+  'web.ts 需通过离线 @font-face 引入展示体（得意黑子集）与 Geist / Geist Mono 字体文件'
+);
 let fontBytes = 0;
 for (const ref of fontRefs) {
   const diskPath = `assets/resources/${ref.slice(2)}`;
   assert.ok(existsSync(diskPath), `缺失离线字体文件: ${diskPath}`);
   fontBytes += statSync(diskPath).size;
 }
-assert.ok(fontBytes <= 80 * 1024, `离线字体体积 ${(fontBytes / 1024).toFixed(1)} KB 超出 80 KB 预算`);
+assert.ok(fontBytes <= 260 * 1024, `离线字体体积 ${(fontBytes / 1024).toFixed(1)} KB 超出 260 KB 预算`);
 
 const stylesMatch = webSrc.match(/const STYLES = `([\s\S]*?)`;/);
 assert.ok(stylesMatch, 'web.ts 中应包含 STYLES 样式表');
 const cssText = stylesMatch[1].replace(/\/\*[\s\S]*?\*\//g, '');
 assert.ok(
-  cssText.includes('--surface:#1a1513') &&
-    cssText.includes('--ink:#f5f2ee') &&
-    cssText.includes('--ink-muted:#9c948b') &&
+  cssText.includes('--font-display:"Smiley Sans"') &&
+    cssText.includes('--surface:#181311') &&
+    cssText.includes('--surface-soft:#231c18') &&
+    cssText.includes('--ink:#f6f1ea') &&
+    cssText.includes('--ink-muted:#a89d93') &&
     cssText.includes('--paper-ink:#181818') &&
     cssText.includes('--paper-muted:#6a6a6a') &&
-    cssText.includes('.modal-title{margin:0;font-size:18px;font-weight:700'),
-  '弹窗需保持暖夜暗底高明度对比色阶（#1A1513 / #F5F2EE / #9C948B），热敏纸小票保持 #181818 / #6A6A6A，标题需为 18px 加粗 (600/700)'
+    cssText.includes('.modal-title{margin:0;font-family:var(--font-display);font-size:22px'),
+  '弹窗需遵循独立游戏双字体与暖夜两层材质规范（得意黑 22px 标题 + #181311/#231C18 + #F6F1EA/#A89D93，小票保留 #181818/#6A6A6A）'
 );
 for (const m of cssText.matchAll(/(?:padding|margin|gap)(?:-(?:top|right|bottom|left))?:([^;{}]+)/g)) {
   const val = m[1].replace(/!important/g, '').trim();

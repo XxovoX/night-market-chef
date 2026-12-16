@@ -75,6 +75,13 @@ export class NightMarket extends Component {
     if (e.keyCode === KeyCode.SPACE && this.game && !this.game.result && !this.game.choices.length) {
       this.game.dash(this.joyDir.x, this.joyDir.y);
     }
+    if (this.game && this.game.orderChoices.length) {
+      const idx = e.keyCode === KeyCode.DIGIT_1 ? 0 : e.keyCode === KeyCode.DIGIT_2 ? 1 : -1;
+      if (idx >= 0 && this.game.orderChoices[idx] !== undefined) {
+        this.game.acceptOrder(this.game.orderChoices[idx]);
+        return;
+      }
+    }
     if (this.game && this.game.choices.length) {
       if (e.keyCode === KeyCode.KEY_R && this.game.rerolls > 0) {
         this.game.reroll();
@@ -132,7 +139,12 @@ export class NightMarket extends Component {
         .filter(Boolean)
         .join(' / ');
       const heatPct = g.fever > 0 ? 100 : Math.min(100, Math.floor((g.heat / Math.max(1, g.heatThreshold)) * 100));
-      this.hudLabel.string = `耐心 ${Math.ceil(g.hp)}/${g.max} | 喂饱 ${g.fed} | 金币 ${g.coins} | 锅气 ${heatPct}%\n${weaponSummary}`;
+      const orderSummary = g.activeOrder
+        ? `订单 ${g.activeOrder.name} ${g.activeOrder.progress}/${g.activeOrder.target} · ${Math.ceil(g.activeOrder.timeLeft)}s`
+        : g.orderChoices.length
+          ? '临时订单：按 1 / 2 接单'
+          : '';
+      this.hudLabel.string = `耐心 ${Math.ceil(g.hp)}/${g.max} | 喂饱 ${g.fed} | 金币 ${g.coins} | 锅气 ${heatPct}%\n${orderSummary}${orderSummary ? '\n' : ''}${weaponSummary}`;
     }
   }
 
