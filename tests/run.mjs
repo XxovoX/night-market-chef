@@ -16,6 +16,8 @@ const {
   Game,
   restore,
   buy,
+  refundMods,
+  spentModCoins,
   claimMilestone,
   isWeaponUnlocked,
   isDifficultyUnlocked,
@@ -57,6 +59,12 @@ assert.equal(save.coins, 120);
 assert.equal(buy(save, 0), false); // 剩余 120 不够升 Lv.3 (140)
 assert.equal(buy(save, 5), true); // 第 6 项旺火炉芯 Lv.0 -> Lv.1 花 40
 assert.equal(save.mods[5], 1);
+assert.equal(spentModCoins(save), 160, '已花改造金币统计应为 40+80+40=160');
+const refunded = refundMods(save);
+assert.equal(refunded, 160, '无损退回改造应 100% 返还已花金币');
+assert.equal(save.coins, 240, '退回后金币应完全还原为初始 240');
+assert.deepEqual(save.mods, [0, 0, 0, 0, 0, 0], '退回后全部改造等级应清零');
+assert.equal(refundMods(save), 0, '无改造时再次退回应返回 0');
 
 // 3. 基础投喂、掉落、升级三选一与超武进化解锁图鉴（+ 图鉴永久增伤）
 let persisted = 0;
@@ -310,7 +318,7 @@ for (let w = 0; w < WEAPON_COUNT; w++) {
     if (gZero.result) break;
   }
   assert.ok(gZero.time >= 15, `武器 ${w} 开局前 15 秒原地不动直接暴毙 (${gZero.time.toFixed(1)}s)，新手容错不足`);
-  assert.ok(gZero.result === '爆单崩溃' && gZero.time <= 180, `武器 ${w} 站桩挂机存活过久 (${gZero.time.toFixed(1)}s, ${gZero.result})`);
+  assert.ok(gZero.result === '忙不过来' && gZero.time <= 180, `武器 ${w} 站桩挂机存活过久 (${gZero.time.toFixed(1)}s, ${gZero.result})`);
 }
 
 // 11.5 Boss 防秒杀红线：成型双超武对 Boss 击杀耗时不得低于 18 秒
@@ -424,6 +432,20 @@ assert.equal(gProg.claimDoubleCoins(), true, '结算页应可领取一次本局�
 assert.equal(gProg.coins, 240);
 assert.equal(gProg.claimDoubleCoins(), false, '金币翻倍不可重复领取');
 
+// 11.8 选卡/恢复后短时无敌保护 & 暂停重开自动保底入账验证
+const gGrace = new Game(restore(null));
+gGrace.xp = gGrace.need;
+gGrace.offer();
+gGrace.dashInvuln = 0;
+gGrace.choose(gGrace.choices[0]);
+assert.ok(gGrace.dashInvuln >= 0.35, '选卡结束回到战场应自动赋予短暂无敌防贴脸扣血');
+gGrace.coins = 45;
+gGrace.fed = 12;
+const banked = gGrace.bankRunProgress();
+assert.equal(banked, 45, '暂停重开或回首页应自动将本局已赚金币入账');
+assert.equal(gGrace.save.coins, 45, '自动入账后存档金币应同步增加');
+assert.equal(gGrace.coins, 0, '自动入账后本局未结金币应清零防重复计入');
+
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标、校验全部贴图存在
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 const spriteRefPat = /\.\/sprites\/[a-zA-Z0-9_./-]+\.(?:png|jpg)/g;
@@ -454,8 +476,8 @@ assert.ok(
 assert.ok(webSrc.includes('aria-label="静音开关"') && webSrc.includes('aria-label="暂停游戏"'), 'web.ts 图标按钮必须提供无障碍 aria-label');
 assert.ok(webSrc.includes('visibilitychange') && webSrc.includes('autoPauseIfPlaying'), 'web.ts 必须支持切后台/失焦自动暂停保护');
 assert.ok(webSrc.includes('choiceUnlockAt'), 'web.ts 升级选卡弹出必须保留短时防误触保护');
-assert.ok(webSrc.includes('grid-template-columns:repeat(3,minmax(0,1fr))') && !webSrc.includes('slot-reroll-btn'), 'web.ts 三选一必须保持金铲铲/云顶之弈横向三列并排且仅保留全局刷新');
-assert.ok(webSrc.includes('id="txt-xp"') && webSrc.includes('id="xp-strip"'), 'web.ts 顶部经验条必须醒目展示当前等级与经验进度');
+assert.ok(webSrc.includes('grid-template-columns:repeat(3,minmax(0,1fr))') && !webSrc.includes('slot-reroll-btn'), 'web.ts 三选一必须保持横向三列并排且仅保留全局刷新');
+assert.ok(webSrc.includes('id="txt-lv"') && webSrc.includes('id="xp-strip"'), 'web.ts 顶部经验条必须清晰展示进度且配合等级徽章');
 assert.ok(webSrc.includes('id="btn-toggle-damage"') && webSrc.includes('id="rc-damage-panel"'), 'web.ts 结算小票必须支持查看各菜品输出数值与占比明细');
 assert.ok(webSrc.includes('id="victory-overlay"'), 'web.ts 喂服关底博主必须包含慢镜烟花终结演出横幅');
 assert.ok(webSrc.includes('各菜品投喂输出') && webSrc.includes('总输出 ${formatDamageNum'), '导出小票 PNG 必须同步绘制各菜品输出明细与总输出');
@@ -637,8 +659,8 @@ assert.ok(
   '仅 1 档难度可用时必须整行隐藏难度行，解锁第 2 档后才出现页签'
 );
 assert.ok(
-  webSrc.includes('id="book-unlock"') && webSrc.includes('主菜解锁条件') && webSrc.includes('WEAPON_UNLOCK_HINTS[i]'),
-  '图鉴必须新增「主菜解锁条件」小节承接首页隐藏的未解锁主菜说明'
+  webSrc.includes('book-unlock-pill') && webSrc.includes('主菜解锁：') && webSrc.includes('WEAPON_UNLOCK_HINTS[i]') && webSrc.includes('id="tab-book-recipes"') && webSrc.includes('id="tab-book-city"'),
+  '图鉴必须分招牌菜谱与城市风物两页，并将未解锁主菜条件直接嵌入对应菜谱卡中'
 );
 assert.ok(
   !webSrc.includes('btn-claim-goal') && !webSrc.includes('claimable') && webSrc.includes('claimMilestone(save, idx)') && webSrc.includes('自动入账'),
@@ -657,12 +679,12 @@ assert.ok(
   '首页入口与弹窗图标按钮必须保证 ≥44px 触控热区'
 );
 assert.ok(
-  webSrc.includes('id="shop-hint"') && !webSrc.includes("maxed || lack > 0 ? 'disabled'") && webSrc.includes('出摊赚金币后可升级') && webSrc.includes('升级 · ${cost} 金币'),
-  '改造页金币不足按钮不得 disabled 吞点击：统一写「升级 · N 金币」，点击 Toast 提示差额且顶部只提示一次'
+  !webSrc.includes('id="shop-hint"') && !webSrc.includes("maxed || lack > 0 ? 'disabled'") && webSrc.includes('出摊赚金币后可升级') && webSrc.includes('升级 · ${cost} 金币') && webSrc.includes('id="btn-refund-shop"'),
+  '改造页金币不足按钮不得 disabled 吞点击，去掉挤变形列表的顶部常驻横幅，并提供无损退回金币按钮'
 );
 assert.ok(
-  !webSrc.includes('完成并返回') && !webSrc.includes('我知道了') && webSrc.includes('id="btn-close-shop"') && webSrc.includes('id="btn-close-age"'),
-  '改造/图鉴/排行/适龄弹窗关闭动作统一为右上 × + 底部「返回」'
+  !webSrc.includes('完成并返回') && !webSrc.includes('我知道了') && webSrc.includes('id="btn-close-shop"') && webSrc.includes('id="btn-close-age"') && webSrc.includes('id="btn-close-revive-x"') && webSrc.includes('id="btn-close-receipt-preview-x"'),
+  '改造/图鉴/排行/适龄/复活/小票预览弹窗关闭动作必须统一完整'
 );
 assert.ok(
   webSrc.includes("summary.textContent = '收起菜品输出明细'") && webSrc.includes("btn.classList.toggle('open', willOpen)"),
@@ -677,16 +699,24 @@ assert.ok(
   '触屏开局只能出现单条顺序引导：先滑动走位，再指向右下角颠勺冲刺'
 );
 assert.ok(
-  webSrc.includes('爆单 ${game.fever.toFixed(1)}s') && gameSrc.includes('食客胃口 1.45x') && !gameSrc.includes('血量 1.45x'),
-  '难度说明统一使用「食客胃口」，局内爆单状态统一显示「爆单 Xs」'
+  webSrc.includes('锅气爆发 ${game.fever.toFixed(1)}s') && gameSrc.includes('食客胃口 1.45x') && !gameSrc.includes('血量 1.45x'),
+  '难度说明统一使用「食客胃口」，满锅气狂热统一显示「锅气爆发 Xs」'
 );
 assert.ok(
-  !webSrc.includes('满血复活') && !webSrc.includes('回血') && !gameSrc.includes('满血复活') && !gameSrc.includes('回血') && !gameSrc.includes('满街飘香'),
-  '战斗资源统一为「耐心」与「爆单」，不得残留满血/回血/满街飘香旧术语'
+  !webSrc.includes('满血复活') && !webSrc.includes('回血') && !gameSrc.includes('满血复活') && !gameSrc.includes('回血') && !gameSrc.includes('满街飘香') && !webSrc.includes('爆单') && !gameSrc.includes('爆单'),
+  '术语必须彻底拆分为「锅气爆发 / 夜宵高峰 / 忙不过来」，不得残留爆单一词多义或满血/回血/满街飘香旧术语'
+);
+assert.ok(
+  webSrc.includes('.btn-reward{') && webSrc.includes('.rank-item{') && webSrc.includes('.rank-idx{') && !webSrc.includes('投喂量 +${lv * 5}%') && !webSrc.includes('击退+\\n') && !gameSrc.includes('击退+（'),
+  '激励按钮与排行榜样式不得缺失，改造数值(+4%/级)与调料击退(+18%)文案必须与核心玩法一致'
+);
+assert.ok(
+  webSrc.includes('drawOffscreenArrows') && webSrc.includes('添菜上新') && webSrc.includes('receipt-scroll') && webSrc.includes('stampSlam') && !webSrc.includes('drawLanterns(now);\n    if (!vigGrad)'),
+  '必须具备屏外目标方向箭头、中式木牌三选一、小票独立滚动固定底栏与盖章仪式感，且战斗顶栏不再穿帮绘灯笼'
 );
 assert.ok(
   webSrc.includes('.toast.menu-toast') && webSrc.includes("el.classList.toggle('menu-toast', onHome)"),
-  '首页 Toast 必须避开顶部入口与底部面板，浮在插画留白区不遮挡操作'
+  '首页 Toast 必须避开顶部入口与底部面板，贴顶金币下沿不遮挡主视觉'
 );
 
-console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯，离线音频 ${(audioBytes / 1024).toFixed(1)} KB）通过！`);
+console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB）通过！`);

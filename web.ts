@@ -6,6 +6,7 @@ import {
   Game,
   HEX_AUGMENTS,
   MAX_MOD_LEVEL,
+  MAX_SLOTS,
   MAX_WEAPON_LV,
   MILESTONES,
   SYNERGY_INFO,
@@ -26,7 +27,9 @@ import {
   names,
   packageEffects,
   packageNames,
+  refundMods,
   restore,
+  spentModCoins,
   spices,
   starterTraits,
 } from './assets/scripts/game';
@@ -49,6 +52,16 @@ const DISH_ROLES = [
   '高压茶柱穿透锁敌',
   '周身香气冲击击退',
   '召唤寻敌糖画小兽',
+];
+const DISH_SHORT_ROLES = [
+  '扇形连射',
+  '环绕护体',
+  '红油灼烧',
+  '连续弹射',
+  '往返横扫',
+  '高压穿透',
+  '香气击退',
+  '寻敌糖兽',
 ];
 const DIFF_SHORT = [
   { label: '普通', sub: '标准收益' },
@@ -84,15 +97,15 @@ function persistPrefs(prefs: Prefs) {
 }
 
 function modStatText(idx: number, lv: number): string {
-  if (idx === 0) return `投喂量 +${lv * 5}%`;
-  if (idx === 1) return `移动速度 +${lv * 3}%`;
+  if (idx === 0) return `投喂量 +${lv * 4}%`;
+  if (idx === 1) return `移速 +${lv * 3}%`;
   if (idx === 2) return `拾取范围 +${lv * 12}%`;
   if (idx === 3) return `耐心上限 +${lv * 15}`;
   if (idx === 4) {
     const rr = (lv >= 3 ? 1 : 0) + (lv >= 6 ? 1 : 0) + (lv >= 8 ? 1 : 0);
     return rr > 0 ? `经验 +${lv * 8}% · 刷新 +${rr}` : `经验 +${lv * 8}%`;
   }
-  return `爆单所需锅气 -${lv * 3}`;
+  return `爆发所需锅气 -${lv * 3}`;
 }
 
 function loadSave(): Save {
@@ -144,12 +157,12 @@ function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: numb
 
 const SPICE_SHORT_DESC = [
   '冷却 -8%\n满级：焦香回锅气',
-  '范围 +12%\n满级：减速增伤15%',
+  '范围 +12%\n满级：减速增伤 15%',
   '投喂量 +12%\n满级：快饱一口喂满',
-  '暴击+8% · 弹速+10%\n满级：暴击弹丸',
-  '穿透+1 · 移速+5%\n满级：颠勺冷却-20%',
-  '暴伤+15% · Boss+15%\n满级：Boss暴伤+30%',
-  '锅气+20% · 击退+\n满级：撞击追伤40',
+  '暴击 +8% · 弹速 +10%\n满级：暴击弹丸',
+  '穿透 +1 · 移速 +5%\n满级：颠勺冷却 -20%',
+  '暴伤 +15% · Boss +15%\n满级：Boss暴伤 +30%',
+  '锅气 +20% · 击退 +18%\n满级：撞击追伤 40',
   '拾取 +18% · 升级回耐心\n满级：拾取加速',
 ];
 
@@ -160,14 +173,28 @@ const CHOICE_META = (game: Game, id: number) => {
     let desc = '';
     if (lv === 0) {
       desc = DISH_ROLES[id];
-    } else if (id === 0) desc = `齐射 ${lv}→${next} 根\n投喂量 +20%`;
-    else if (id === 1) desc = `蒸笼 ${Math.min(5, lv + 1)}→${Math.min(5, next + 1)} 只\n转速提升`;
-    else if (id === 2) desc = next === 3 ? '一次落 2 锅\n范围扩大' : next === 5 ? '一次落 3 锅\n投喂量 +22%' : '红油范围扩大\n投喂量 +22%';
-    else if (id === 3) desc = next === 4 ? '双丸齐发\n弹射 +1 次' : '弹射 +1 次\n弹速飙升';
-    else if (id === 4) desc = `${Math.min(4, lv)}→${Math.min(4, next)} 张齐飞\n面皮加大`;
-    else if (id === 5) desc = next === 3 ? '双茶柱齐喷\n射程提升' : next === 5 ? '三茶柱横扫\n投喂量 +22%' : '茶柱加粗\n投喂量 +22%';
-    else if (id === 6) desc = '香气圈 +22%\n投喂量 +25%';
-    else desc = `糖兽 ${Math.min(4, lv)}→${Math.min(4, next)} 只\n移速提升`;
+    } else if (id === 0) {
+      desc = `齐射 ${lv}→${next} 根\n投喂量提升`;
+    } else if (id === 1) {
+      const curN = Math.min(5, lv + 1);
+      const nextN = Math.min(5, next + 1);
+      desc = nextN > curN ? `蒸笼 ${curN}→${nextN} 只\n转速与投喂提升` : '5 只蒸笼提速\n投喂量大幅提升';
+    } else if (id === 2) {
+      desc = next === 3 ? '一次落 2 锅\n范围扩大' : next === 5 ? '一次落 3 锅\n灼烧大增' : '红油范围扩大\n灼烧提升';
+    } else if (id === 3) {
+      desc = next === 4 ? '双丸齐发\n弹射 +1 次' : '弹射 +1 次\n弹速提升';
+    } else if (id === 4) {
+      desc = lv < 4 ? `${lv}→${next} 张齐飞\n面皮加大` : '面皮加大加宽\n往返投喂提升';
+    } else if (id === 5) {
+      desc = next === 3 ? '双茶柱齐喷\n射程提升' : next === 5 ? '三茶柱横扫\n投喂提升' : '茶柱加粗\n投喂提升';
+    } else if (id === 6) {
+      desc = '香气圈扩大\n击退与投喂提升';
+    } else {
+      const counts = [2, 2, 3, 3, 4];
+      const curN = counts[Math.min(4, lv - 1)];
+      const nextN = counts[Math.min(4, next - 1)];
+      desc = nextN > curN ? `糖兽 ${curN}→${nextN} 只\n巡猎提速` : '糖兽移速加快\n巡猎续航提升';
+    }
 
     return {
       icon: DISH_ICONS[id],
@@ -202,7 +229,7 @@ const CHOICE_META = (game: Game, id: number) => {
     ][idx];
     return {
       icon: DISH_ICONS[idx],
-      badge: '招牌进化',
+      badge: '招牌套餐',
       title: packageNames[idx],
       desc: shortEvo,
       tier: 'prism' as const,
@@ -215,11 +242,11 @@ const CHOICE_META = (game: Game, id: number) => {
     return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客打赏', desc: '立刻获得\n30 金币', tier: 'gold' as const };
   }
   if (id === WEAPON_COUNT * 3 + 2) {
-    return { icon: UI_ICONS.fire, badge: '爆单', title: '猛火颠勺', desc: '立刻触发\n爆单', tier: 'prism' as const };
+    return { icon: UI_ICONS.fire, badge: '爆发', title: '猛火颠勺', desc: '立刻触发\n锅气爆发', tier: 'prism' as const };
   }
   const hexIdx = HEX_AUGMENTS.findIndex((h) => h.id === id);
   const hex = hexIdx >= 0 ? HEX_AUGMENTS[hexIdx] : undefined;
-  // 14 张海克斯强化各自独立图标，同阶零重复
+  // 14 张招牌绝活各自独立图标，同阶零重复
   const hexIcons = [
     MOD_ICONS[1], // 0 轻便小推车
     MOD_ICONS[5], // 1 加量不加价
@@ -232,17 +259,17 @@ const CHOICE_META = (game: Game, id: number) => {
     DISH_ICONS[2], // 8 吃饱二次爆香
     DISH_ICONS[0], // 9 飞签一分二
     SPICE_ICONS[0], // 10 全街辣味传染
-    UI_ICONS.coin, // 11 爆单永动机
+    UI_ICONS.coin, // 11 锅气永动机
     MOD_ICONS[3], // 12 铁锅热得快
     MOD_ICONS[4], // 13 双灶并炒
   ];
-  const tierBadge = hex?.tier === 'prism' ? '棱彩' : hex?.tier === 'gold' ? '黄金' : '白银';
+  const tierBadge = hex?.tier === 'prism' ? '绝活' : hex?.tier === 'gold' ? '拿手' : '巧手';
   const rawDesc = hex?.desc || '';
   const fmtDesc = rawDesc.includes(' · ') ? rawDesc.replace(' · ', '\n') : rawDesc.replace('并回复', '\n并回复');
   return {
     icon: hexIcons[hexIdx] || UI_ICONS.fire,
     badge: tierBadge,
-    title: hex?.name || '神秘强化',
+    title: hex?.name || '神秘绝活',
     desc: fmtDesc,
     tier: hex?.tier || ('silver' as const),
   };
@@ -250,85 +277,91 @@ const CHOICE_META = (game: Game, id: number) => {
 
 const STYLES = `
 :root{
-  --bg:#141019;
-  --panel:#211828;
-  --panel-light:#2c2135;
-  --line:#4a3756;
+  --bg:#140f0d;
+  --panel:#231915;
+  --panel-light:#2e211b;
+  --line:rgba(236,184,116,.24);
   --warm:#ff8a3d;
   --gold:#ffd65a;
-  --red:#ff5c5c;
+  --red:#e85442;
   --green:#4ade80;
-  --text:#fff7ee;
-  --muted:#c9b8cf;
+  --text:#fff7ec;
+  --muted:#cbb7a3;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
-html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0d0912;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
-#app{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 20%,#29192b,#0c0810 75%)}
-#stage{position:relative;height:100%;aspect-ratio:750/1334;max-width:100vw;max-height:100vh;overflow:hidden;background:#1b1521;box-shadow:0 18px 60px rgba(0,0,0,.65)}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0e0a08;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+#app{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 20%,#2d1c15,#0e0a08 75%)}
+#stage{position:relative;height:100%;aspect-ratio:750/1334;max-width:100vw;max-height:100vh;overflow:hidden;background:#1c1411;box-shadow:0 18px 60px rgba(0,0,0,.68)}
 @media (max-aspect-ratio:750/1334){#stage{width:100vw;height:100vh;aspect-ratio:auto}}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 button{font-family:inherit}
 button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;background:rgba(12,8,16,.78);backdrop-filter:blur(6px);z-index:20}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;background:rgba(16,10,8,.78);backdrop-filter:blur(6px);z-index:20}
 .hidden{display:none!important}
 
-/* 全局轻反馈 Toast（不打断任何操作） */
-.toast{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top, 0px));transform:translateX(-50%) translateY(-10px);z-index:50;pointer-events:none;background:rgba(28,18,36,.95);border:1.5px solid rgba(255,214,90,.65);color:#fff5d6;font-size:12.5px;font-weight:800;padding:7px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;transition:opacity .2s,transform .2s;white-space:nowrap}
+/* 全局轻反馈 Toast（不打断任何操作；首页滑出在顶部金币旁，绝不盖住摊车和橘座） */
+.toast{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top, 0px));transform:translateX(-50%) translateY(-10px);z-index:50;pointer-events:none;background:rgba(34,23,18,.96);border:1.5px solid rgba(255,214,90,.68);color:#fff5dc;font-size:12.5px;font-weight:800;padding:7px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.52);opacity:0;transition:opacity .2s,transform .2s;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-.toast.menu-toast{top:36%;transform:translateX(-50%) translateY(-8px)}
+.toast.menu-toast{top:calc(58px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px));transform:translateX(-50%) translateY(-8px)}
 .toast.menu-toast.show{transform:translateX(-50%) translateY(0)}
 
-/* 局内贴边 HUD（顶部对标《弹壳特攻队 / 吸血鬼幸存者》醒目贯穿式发光经验条） */
+/* 局内极简贴边 HUD（顶部极细发光经验带 + 单行紧凑主控 + 贴身视觉反馈） */
 .hud{position:absolute;inset:0;pointer-events:none;z-index:10;display:flex;flex-direction:column;justify-content:space-between;padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px))}
-.xp-dock{width:100%;padding-top:env(safe-area-inset-top, 0px);background:rgba(8,12,24,.92);border-bottom:1.5px solid rgba(56,189,248,.48);box-shadow:0 4px 16px rgba(14,165,233,.22);flex-shrink:0}
-.xp-strip{position:relative;width:100%;height:20px;background:linear-gradient(180deg,#091224,#0e1b33);overflow:hidden}
-.xp-fill{position:relative;height:100%;background:linear-gradient(90deg,#0284c7 0%,#38bdf8 55%,#7dd3fc 100%);box-shadow:0 0 14px rgba(56,189,248,.75),inset 0 2px 0 rgba(255,255,255,.38);transition:width .14s linear}
-.xp-strip.near .xp-fill{background:linear-gradient(90deg,#0ea5e9 0%,#38bdf8 45%,#fde047 100%);box-shadow:0 0 18px rgba(253,224,71,.75),inset 0 2px 0 rgba(255,255,255,.55)}
-.xp-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;pointer-events:none}
-.xp-lv{font-size:11.5px;font-weight:900;color:#fff;letter-spacing:.03em;text-shadow:0 1px 3px rgba(0,0,0,.95);background:rgba(12,24,48,.58);border:1px solid rgba(125,211,252,.55);border-radius:999px;padding:0 7px;line-height:15px}
-.xp-num{font-size:11px;font-weight:900;color:#f0f9ff;text-shadow:0 1px 3px rgba(0,0,0,.98);letter-spacing:.02em}
-.hud-top{display:flex;flex-direction:column;gap:5px;padding:6px 10px 8px;background:linear-gradient(180deg,rgba(12,8,20,.78) 0%,rgba(12,8,20,.42) 68%,rgba(12,8,20,0) 100%)}
+.xp-dock{width:100%;padding-top:env(safe-area-inset-top, 0px);background:rgba(16,11,9,.9);border-bottom:1px solid rgba(255,214,90,.28);flex-shrink:0}
+.xp-strip{position:relative;width:100%;height:9px;background:linear-gradient(180deg,#18110e,#241914);overflow:hidden}
+.xp-fill{position:relative;height:100%;background:linear-gradient(90deg,#f59e0b 0%,#ffd65a 60%,#fff2b2 100%);box-shadow:0 0 12px rgba(255,214,90,.75);transition:width .14s linear}
+.xp-strip.near .xp-fill{background:linear-gradient(90deg,#ff8a3d 0%,#fde047 55%,#fff9db 100%);box-shadow:0 0 18px rgba(253,224,71,.95)}
+.hud-top{display:flex;flex-direction:column;gap:5px;padding:6px 10px 8px;background:linear-gradient(180deg,rgba(18,12,9,.8) 0%,rgba(18,12,9,.36) 72%,rgba(18,12,9,0) 100%)}
 .hud-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .hud-left-group{display:flex;align-items:center;gap:5px;min-width:0}
-.lv-chip{background:linear-gradient(180deg,#38bdf8,#4f46e5);color:#fff;font-size:11px;font-weight:900;padding:3px 7px;border-radius:7px;box-shadow:0 2px 8px rgba(56,189,248,.35);flex-shrink:0}
-.pill{background:rgba(18,12,24,.78);border:1px solid rgba(255,214,90,.28);border-radius:999px;padding:3px 8px;font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0}
-.pill.boss-time{border-color:#ff5e57;background:rgba(68,14,20,.88);color:#ffd6d6}
-.hud-actions{display:flex;gap:7px;flex-shrink:0}
-.icon-btn{position:relative;pointer-events:auto;min-width:34px;height:32px;background:rgba(20,14,26,.84);border:1.5px solid rgba(255,255,255,.22);color:var(--text);border-radius:10px;padding:0 9px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:4px;transition:transform .1s,border-color .15s,background .15s}
+.lv-chip{background:linear-gradient(180deg,#ffd65a,#d97706);color:#261004;font-size:11px;font-weight:900;padding:3px 7px;border-radius:7px;box-shadow:0 2px 8px rgba(245,158,11,.35);flex-shrink:0;line-height:1.2}
+.pill{background:rgba(24,16,13,.82);border:1px solid rgba(236,184,116,.3);border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:800;color:#fff5e4;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0}
+.pill.clock-pill{font-variant-numeric:tabular-nums;font-size:12.5px;letter-spacing:.03em;padding:3px 9px 3px 6px}
+.pill.clock-pill img{width:16px;height:16px;border-radius:50%;object-fit:contain;background:rgba(255,214,90,.15)}
+.pill.boss-time{border-color:#ff6b57;background:rgba(82,18,18,.9);color:#ffe0dc}
+.hud-actions{display:flex;gap:6px;flex-shrink:0}
+.icon-btn{position:relative;pointer-events:auto;width:32px;height:32px;background:rgba(26,18,15,.86);border:1.5px solid rgba(236,184,116,.28);color:var(--text);border-radius:10px;padding:0;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:4px;transition:transform .1s,border-color .15s,background .15s}
 .icon-btn::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100%;height:100%;min-width:44px;min-height:44px}
-.icon-btn:hover{border-color:rgba(255,214,90,.55);background:rgba(36,24,46,.92)}
-.icon-btn:active{transform:scale(.94)}
+.icon-btn:hover{border-color:rgba(255,214,90,.62);background:rgba(46,31,24,.94)}
+.icon-btn:active{transform:scale(.93)}
+.icon-btn svg{width:15px;height:15px;fill:currentColor}
 .mini-bars{display:grid;grid-template-columns:1.35fr 1fr;gap:6px}
-.bar-wrap{position:relative;height:15px;border-radius:999px;background:rgba(12,8,16,.84);border:1px solid rgba(255,255,255,.16);overflow:hidden}
+.bar-wrap{position:relative;height:13px;border-radius:999px;background:rgba(16,11,9,.84);border:1px solid rgba(255,235,205,.16);overflow:hidden}
 .bar-fill{height:100%;border-radius:999px;transition:width .12s linear}
-.bar-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:.02em}
-.boss-bar{height:17px;background:rgba(42,16,12,.92);border-color:#ffaa4c;box-shadow:0 2px 12px rgba(255,158,67,.35)}
-.hud-meta-row{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;min-height:0}
+.bar-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:.02em}
+.boss-bar{height:16px;background:rgba(48,16,12,.92);border-color:#ffaa4c;box-shadow:0 2px 12px rgba(255,158,67,.35)}
+.hud-meta-row{position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:6px;min-height:0}
 .equip-strip{display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:74%}
-.equip-cell{position:relative;width:28px;height:28px;border-radius:7px;background:rgba(18,12,24,.78);border:1.5px solid rgba(255,204,102,.58);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.equip-cell.spice{width:25px;height:25px;border-radius:50%;border-color:rgba(147,197,253,.62);background:rgba(16,22,36,.8)}
-.equip-cell.evo{border-color:#ffd65a;background:linear-gradient(135deg,rgba(56,189,248,.3),rgba(244,114,182,.32),rgba(255,214,90,.38));box-shadow:0 0 8px rgba(255,214,90,.55)}
+.equip-cell{position:relative;width:28px;height:28px;border-radius:7px;background:rgba(26,18,14,.84);border:1.5px solid rgba(235,185,108,.6);display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;pointer-events:auto;cursor:pointer;transition:transform .1s,border-color .15s}
+.equip-cell:active{transform:scale(.92)}
+.equip-cell.active-tip{border-color:#fff2b2;box-shadow:0 0 10px rgba(255,214,90,.65)}
+.equip-cell.spice{width:25px;height:25px;border-radius:50%;border-color:rgba(125,198,174,.68);background:rgba(18,32,28,.86)}
+.equip-cell.evo{border-color:#ffd65a;background:linear-gradient(135deg,rgba(232,84,66,.36),rgba(255,214,90,.42));box-shadow:0 0 8px rgba(255,214,90,.55)}
+.equip-cell.empty{pointer-events:none;cursor:default;background:rgba(24,16,13,.45);border:1.5px dashed rgba(236,184,116,.24)}
+.equip-cell.spice.empty{background:rgba(18,28,25,.42);border-color:rgba(125,198,174,.24)}
 .equip-cell img{width:20px;height:20px;object-fit:contain}
 .equip-cell.spice img{width:16px;height:16px}
-.equip-lv{position:absolute;right:-3px;bottom:-3px;min-width:13px;height:13px;padding:0 2.5px;border-radius:999px;background:#1b1220;border:1px solid #ffd65a;color:#ffe58f;font-size:8.5px;font-weight:900;line-height:11px;text-align:center}
-.equip-cell.spice .equip-lv{border-color:#93c5fd;color:#dbeafe}
+.equip-lv{position:absolute;right:-3px;bottom:-3px;min-width:13px;height:13px;padding:0 2.5px;border-radius:999px;background:#201612;border:1px solid #ffd65a;color:#ffe58f;font-size:8.5px;font-weight:900;line-height:11px;text-align:center}
+.equip-cell.spice .equip-lv{border-color:#8fd6be;color:#d6f5ea}
 .equip-cell.evo .equip-lv{background:#ffd65a;color:#261202;border-color:#fff7d6}
-.equip-div{width:1px;height:18px;background:rgba(255,255,255,.2);margin:0 2px;flex-shrink:0}
+.equip-div{width:1px;height:18px;background:rgba(255,235,205,.22);margin:0 2px;flex-shrink:0}
+.equip-tip{position:absolute;left:0;top:34px;z-index:16;pointer-events:auto;background:rgba(30,20,16,.95);border:1.5px solid rgba(255,214,90,.58);border-radius:10px;padding:6px 10px;font-size:11.5px;font-weight:800;color:#fff4dc;box-shadow:0 8px 20px rgba(0,0,0,.55);max-width:260px;line-height:1.4}
+.equip-tip span{display:block;font-size:10.5px;font-weight:700;color:#dfcaa8;margin-top:2px}
 .hud-right-stack{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
 .synergy-bar{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.syn-pill{font-size:10px;font-weight:900;padding:2px 7px;border-radius:999px;background:rgba(255,123,59,.28);border:1px solid rgba(255,214,90,.65);color:#ffe082}
-.combo-badge{background:linear-gradient(90deg,rgba(255,196,54,.92),rgba(255,106,43,.92));color:#240c04;font-weight:900;font-size:13px;font-style:italic;padding:2px 10px;border-radius:999px;box-shadow:0 3px 12px rgba(255,140,40,.4)}
-.combo-badge.t2{background:linear-gradient(135deg,#ff9f43,#ff5e57);color:#fff}
+.syn-pill{font-size:10px;font-weight:900;padding:2px 7px;border-radius:999px;background:rgba(217,70,47,.32);border:1px solid rgba(255,214,90,.65);color:#ffe49e}
+.combo-badge{background:linear-gradient(90deg,rgba(255,196,54,.94),rgba(255,106,43,.94));color:#240c04;font-weight:900;font-size:13px;font-style:italic;padding:2px 10px;border-radius:999px;box-shadow:0 3px 12px rgba(255,140,40,.4)}
+.combo-badge.t2{background:linear-gradient(135deg,#ff9f43,#e85442);color:#fff}
 .combo-badge.t3{background:linear-gradient(135deg,#ffd65a,#ff6b2b);color:#2b1106;box-shadow:0 0 16px rgba(255,214,90,.75)}
-.hud-msg-slot{position:relative;height:30px;flex-shrink:0;pointer-events:none}
-.notice{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:96%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;background:linear-gradient(90deg,rgba(255,107,43,.92),rgba(255,176,46,.92));color:#1e0f05;font-weight:900;font-size:12px;padding:4px 12px;border-radius:999px;box-shadow:0 4px 16px rgba(255,120,40,.35)}
-.rival-banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:94%;margin:0;background:rgba(22,12,26,.84);border:1px solid rgba(255,94,87,.78);border-radius:999px;padding:4px 12px 4px 6px;display:flex;align-items:center;gap:7px;box-shadow:0 4px 14px rgba(0,0,0,.4);white-space:nowrap}
-.rival-banner img{width:24px;height:24px;border-radius:50%;background:#3a1929;border:1px solid #ffd65a;object-fit:contain;flex-shrink:0}
+.hud-msg-slot{position:relative;height:28px;flex-shrink:0;pointer-events:none}
+.notice{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:96%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;background:linear-gradient(90deg,rgba(232,96,42,.94),rgba(255,176,46,.94));color:#1e0f05;font-weight:900;font-size:12px;padding:4px 12px;border-radius:999px;box-shadow:0 4px 16px rgba(255,120,40,.35)}
+.rival-banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:94%;margin:0;background:rgba(28,16,14,.88);border:1px solid rgba(232,84,66,.82);border-radius:999px;padding:4px 12px 4px 6px;display:flex;align-items:center;gap:7px;box-shadow:0 4px 14px rgba(0,0,0,.4);white-space:nowrap}
+.rival-banner img{width:24px;height:24px;border-radius:50%;background:#3a1914;border:1px solid #ffd65a;object-fit:contain;flex-shrink:0}
 .rival-text{font-size:11.5px;line-height:1.25;color:#fff2e2;font-weight:800;overflow:hidden;text-overflow:ellipsis}
-.rival-name{color:#ff8787;margin-right:4px}
+.rival-name{color:#ff9484;margin-right:4px}
 .danmaku-bar{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .danmaku-item{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:12.5px;font-weight:900;color:#fff7d6;text-shadow:0 1px 4px rgba(0,0,0,.95)}
-.hint-foot{align-self:center;font-size:11.5px;font-weight:700;color:#fff4e2;background:rgba(16,10,22,.68);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 12px;margin-bottom:4px;transition:opacity .45s ease,transform .45s ease}
+.hint-foot{align-self:center;font-size:11.5px;font-weight:700;color:#fff4e2;background:rgba(22,15,12,.72);border:1px solid rgba(236,184,116,.2);border-radius:999px;padding:5px 12px;margin-bottom:4px;transition:opacity .45s ease,transform .45s ease}
 .hint-foot.fade-out{opacity:0;transform:translateY(8px)}
 @keyframes glideThumb{0%,100%{transform:translate(-18px,0)}50%{transform:translate(18px,0)}}
 @keyframes guidePulse{0%,100%{transform:scale(1);opacity:.72}50%{transform:scale(1.12);opacity:.38}}
@@ -337,13 +370,16 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .touch-guide.step-dash .touch-guide-ring{display:none}
 .touch-guide.step-dash{left:auto;right:14px;bottom:calc(116px + env(safe-area-inset-bottom, 0px));transform:none;align-items:flex-end}
 .touch-guide.step-dash.fade-out{opacity:0;transform:translateY(10px)}
-.touch-guide-ring{position:relative;width:72px;height:40px;border-radius:999px;border:1.5px dashed rgba(255,214,90,.72);background:rgba(16,10,24,.45);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.touch-guide-ring{position:relative;width:72px;height:40px;border-radius:999px;border:1.5px dashed rgba(255,214,90,.72);background:rgba(22,15,12,.52);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.35)}
 .touch-guide-ring::after{content:"";position:absolute;inset:-6px;border-radius:999px;border:1.5px solid rgba(255,214,90,.35);animation:guidePulse 1.5s ease-in-out infinite}
 .touch-guide-dot{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff5c2,#ff8a3d);box-shadow:0 0 12px rgba(255,168,72,.85);animation:glideThumb 1.5s ease-in-out infinite}
-.touch-guide-label{font-size:12px;font-weight:900;color:#fff6db;background:rgba(16,10,24,.78);border:1px solid rgba(255,214,90,.42);border-radius:999px;padding:4px 12px;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.touch-guide-label{font-size:12px;font-weight:900;color:#fff6db;background:rgba(24,16,12,.82);border:1px solid rgba(255,214,90,.44);border-radius:999px;padding:4px 12px;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9)}
 
-/* 颠勺滑步主按钮 + 环形冷却环 */
-.dash-btn{pointer-events:auto;position:absolute;right:16px;bottom:calc(28px + env(safe-area-inset-bottom, 0px));width:76px;height:76px;border-radius:50%;border:none;background:radial-gradient(circle at 30% 30%,#ff9b42,#c43131);color:#fff7e6;font-weight:900;font-size:15px;box-shadow:0 6px 20px rgba(255,120,40,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;user-select:none;touch-action:none;transition:transform .1s,filter .15s}
+/* 颠勺滑步按钮 + 环形冷却环（触屏 76px 拇指大钮，电脑键盘模式自动收小为 54px 不挡视野） */
+.dash-btn{pointer-events:auto;position:absolute;right:16px;bottom:calc(28px + env(safe-area-inset-bottom, 0px));width:76px;height:76px;border-radius:50%;border:none;background:radial-gradient(circle at 30% 30%,#ff9b42,#c43131);color:#fff7e6;font-weight:900;font-size:15px;box-shadow:0 6px 20px rgba(255,120,40,.48);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;user-select:none;touch-action:none;transition:transform .1s,filter .15s,width .2s,height .2s}
+.dash-btn.kb-compact{width:54px;height:54px;right:14px;bottom:calc(18px + env(safe-area-inset-bottom, 0px));font-size:12px;box-shadow:0 4px 14px rgba(255,120,40,.38);opacity:.9}
+.dash-btn.kb-compact .dash-ring{inset:-3px;width:60px;height:60px}
+.dash-btn.kb-compact .dash-sub{font-size:9.5px}
 .dash-btn:active{transform:scale(.92)}
 .dash-btn.cooling{filter:grayscale(.68) brightness(.72);box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .dash-ring{position:absolute;inset:-3px;width:82px;height:82px;pointer-events:none;transform:rotate(-90deg)}
@@ -360,266 +396,304 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .ico-md{width:21px;height:21px;object-fit:contain;vertical-align:middle;flex-shrink:0}
 .ico-lg{width:32px;height:32px;object-fit:contain;vertical-align:middle;flex-shrink:0}
 
-/* 首页：极简夜市海报式布局（插画留白呼吸，只展示已解锁内容，控件收进底部单一轻面板） */
-.menu-overlay{padding:0!important;justify-content:space-between!important;overflow-y:auto;overflow-x:hidden;background:linear-gradient(180deg,rgba(9,7,14,.82) 0%,rgba(9,7,14,.46) 19%,rgba(9,7,14,0) 42%),linear-gradient(0deg,rgba(9,7,14,.95) 0%,rgba(9,7,14,.74) 27%,rgba(9,7,14,0) 58%),url('./sprites/home_bg.jpg') center/cover no-repeat!important;backdrop-filter:none!important}
-.menu-top{width:100%;max-width:460px;padding:calc(12px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px)) calc(16px + var(--wx-right, 0px)) 0 16px;display:flex;flex-direction:column;align-items:center;gap:10px}
+/* 首页：温暖手绘夜市海报布局（画幅轻抬 9vh 避开底板，让小吃车与橘座完整居中呼吸，主菜永不换行盖画） */
+.menu-overlay{padding:0!important;justify-content:space-between!important;overflow-y:auto;overflow-x:hidden;background-color:#110c0a!important;background-image:linear-gradient(180deg,rgba(14,10,8,.74) 0%,rgba(14,10,8,.28) 17%,rgba(14,10,8,0) 34%),linear-gradient(0deg,rgba(14,10,8,.96) 0%,rgba(14,10,8,.84) 22%,rgba(14,10,8,0) 40%),url('./sprites/home_bg.jpg')!important;background-position:center top,center bottom,center -9vh!important;background-size:100% 100%,100% 100%,100% auto!important;background-repeat:no-repeat!important;backdrop-filter:none!important}
+.menu-top{width:100%;max-width:460px;padding:calc(12px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px)) calc(16px + var(--wx-right, 0px)) 0 16px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .menu-bar{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .menu-bar-right{display:flex;align-items:center;gap:2px}
-.menu-chip{background:rgba(15,10,20,.46);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 12px 6px 9px;font-size:12px;font-weight:800;color:#fff2d8;display:inline-flex;align-items:center;gap:5px;backdrop-filter:blur(6px);white-space:nowrap}
-.menu-link{min-height:44px;background:none;border:none;color:rgba(255,240,220,.84);font-size:12.5px;font-weight:800;padding:0 10px;cursor:pointer;letter-spacing:.02em;text-shadow:0 1px 4px rgba(0,0,0,.85);display:inline-flex;align-items:center;transition:color .15s;border-radius:10px}
+@keyframes coinBump{0%{transform:scale(1)}40%{transform:scale(1.12);border-color:#ffd65a}100%{transform:scale(1)}}
+.menu-chip{background:rgba(22,15,12,.56);border:1px solid rgba(236,184,116,.28);border-radius:999px;padding:6px 12px 6px 9px;font-size:12px;font-weight:800;color:#fff2d8;display:inline-flex;align-items:center;gap:5px;backdrop-filter:blur(6px);white-space:nowrap}
+.menu-chip.bump{animation:coinBump .45s ease}
+.menu-link{min-height:44px;background:none;border:none;color:rgba(255,240,220,.88);font-size:12.5px;font-weight:800;padding:0 10px;cursor:pointer;letter-spacing:.02em;text-shadow:0 1px 4px rgba(0,0,0,.85);display:inline-flex;align-items:center;transition:color .15s;border-radius:10px}
 .menu-link:hover{color:#ffe6a8}
 .menu-link:active{opacity:.72}
-.menu-icon{width:44px;height:44px;border-radius:50%;background:rgba(15,10,20,.46);border:1px solid rgba(255,255,255,.14);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;backdrop-filter:blur(6px);transition:border-color .15s,background .15s,transform .1s}
-.menu-icon:hover{border-color:rgba(255,214,120,.45)}
+.menu-icon{width:44px;height:44px;border-radius:50%;background:rgba(22,15,12,.56);border:1px solid rgba(236,184,116,.26);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;backdrop-filter:blur(6px);transition:border-color .15s,background .15s,transform .1s}
+.menu-icon:hover{border-color:rgba(255,214,120,.55)}
 .menu-icon:active{transform:scale(.94)}
-.menu-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;padding-top:4px}
-.menu-kicker{font-size:11px;font-weight:800;letter-spacing:.16em;color:rgba(255,220,160,.9);text-shadow:0 1px 6px rgba(0,0,0,.9)}
+.menu-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding-top:2px}
+.menu-kicker{font-size:11px;font-weight:800;letter-spacing:.16em;color:rgba(255,220,160,.92);text-shadow:0 1px 6px rgba(0,0,0,.9)}
 .brand-title{margin:2px 0 0;font-size:40px;font-weight:900;letter-spacing:.12em;color:#fff8ea;text-shadow:0 2px 0 rgba(110,28,16,.92),0 0 24px rgba(255,140,60,.45),0 6px 24px rgba(0,0,0,.55)}
 .menu-hook{margin:2px 0 0;font-size:12.5px;font-weight:700;color:rgba(255,244,224,.92);letter-spacing:.04em;text-shadow:0 1px 6px rgba(0,0,0,.92)}
-.menu-dish-note{margin:0;font-size:10.5px;font-weight:700;color:rgba(255,220,170,.6);letter-spacing:.03em;text-shadow:0 1px 4px rgba(0,0,0,.85)}
-.menu-dish-note b{color:rgba(255,230,176,.86);font-weight:800}
-.menu-dock{width:100%;max-width:460px;padding:0 14px calc(8px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:5px}
-.menu-panel{width:100%;border-radius:22px;padding:12px 14px 6px;background:linear-gradient(180deg,rgba(20,13,26,.8),rgba(10,8,15,.9));border:1px solid rgba(255,255,255,.09);box-shadow:0 16px 40px rgba(0,0,0,.42);backdrop-filter:blur(10px);display:flex;flex-direction:column;gap:8px}
-.dock-row{display:flex;align-items:center;gap:10px;min-height:36px}
-.dock-label{width:26px;flex-shrink:0;font-size:10.5px;font-weight:800;color:rgba(255,235,205,.48);letter-spacing:.12em}
+.menu-dish-note{margin:2px 0 0;font-size:10.5px;font-weight:800;color:rgba(255,232,184,.82);background:rgba(22,15,12,.48);border:1px solid rgba(236,184,116,.26);border-radius:999px;padding:2px 10px;letter-spacing:.04em;text-shadow:0 1px 4px rgba(0,0,0,.85)}
+.menu-dish-note b{color:#ffe08a;font-weight:900}
+.menu-dock{width:100%;max-width:460px;padding:0 14px calc(6px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:4px}
+.menu-panel{width:100%;border-radius:20px;padding:10px 12px 4px;background:linear-gradient(180deg,rgba(28,19,15,.82),rgba(16,11,9,.92));border:1px solid rgba(236,184,116,.2);box-shadow:0 14px 36px rgba(0,0,0,.46);backdrop-filter:blur(10px);display:flex;flex-direction:column;gap:6px}
+.dock-row{display:flex;align-items:center;gap:8px;min-height:34px}
+.dock-label{width:26px;flex-shrink:0;font-size:10.5px;font-weight:800;color:rgba(255,235,205,.52);letter-spacing:.12em}
 .diff-bar{display:flex;align-items:center;gap:6px;flex:1}
-.diff-tab{position:relative;min-height:44px;background:none;border:none;padding:5px 10px 8px;cursor:pointer;color:rgba(255,244,226,.52);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2;font-family:inherit;border-radius:8px;transition:color .15s,transform .1s}
+.diff-tab{position:relative;min-height:44px;background:none;border:none;padding:4px 10px 7px;cursor:pointer;color:rgba(255,244,226,.54);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2;font-family:inherit;border-radius:8px;transition:color .15s,transform .1s}
 .diff-tab .diff-label{display:inline-flex;align-items:center;gap:3px;font-size:13px;font-weight:800;letter-spacing:.04em}
 .diff-tab i{font-style:normal;font-size:9.5px;font-weight:700;opacity:.62;white-space:nowrap}
 .diff-tab.on{color:#fff6de}
-.diff-tab.on i{color:#ffd88a;opacity:.9}
+.diff-tab.on i{color:#ffd88a;opacity:.92}
 .diff-tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:2px;height:2px;border-radius:2px;background:linear-gradient(90deg,#ffd65a,#ff8a3d)}
 .diff-tab:active{transform:scale(.96)}
-.starter-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 4px;flex:1;max-width:320px;margin:0 auto}
-.starter-opt{width:100%;min-height:44px;background:none;border:none;padding:2px 0 3px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;font-family:inherit;transition:transform .1s}
-.starter-opt:active{transform:scale(.95)}
-.starter-ico-wrap{width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;transition:border-color .15s,background .15s,box-shadow .15s}
-.starter-opt img.starter-ico{width:78%;height:78%;object-fit:contain;opacity:.82;transition:opacity .15s}
-.starter-opt:hover .starter-ico-wrap{background:rgba(255,255,255,.1)}
-.starter-opt.on .starter-ico-wrap{border-color:#ffd65a;background:radial-gradient(circle at 50% 35%,rgba(255,214,90,.26),rgba(255,138,61,.12));box-shadow:0 0 14px rgba(255,190,68,.32)}
+/* 主菜固定单行排布：5 把以内等分不换行，6-8 把流畅横滑，面板高度恒定绝不遮挡橘座 */
+.starter-bar{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 2px}
+.starter-bar.scroll-row{justify-content:flex-start}
+.starter-bar::-webkit-scrollbar{display:none}
+.starter-opt{position:relative;flex:0 0 auto;min-width:52px;min-height:44px;background:none;border:none;padding:2px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;transition:transform .1s}
+.starter-opt:active{transform:scale(.94)}
+.starter-ico-wrap{position:relative;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,235,205,.14);background:rgba(255,245,230,.06);display:flex;align-items:center;justify-content:center;transition:border-color .15s,background .15s,box-shadow .15s}
+.starter-opt img.starter-ico{width:76%;height:76%;object-fit:contain;opacity:.84;transition:opacity .15s}
+.starter-opt:hover .starter-ico-wrap{background:rgba(255,245,230,.12)}
+.starter-opt.on .starter-ico-wrap{border-color:#ffd65a;background:radial-gradient(circle at 50% 35%,rgba(255,214,90,.28),rgba(255,138,61,.14));box-shadow:0 0 14px rgba(255,190,68,.36)}
 .starter-opt.on img.starter-ico{opacity:1}
-.starter-name{font-size:11px;font-weight:800;color:rgba(255,244,226,.5);line-height:1.2;white-space:nowrap;letter-spacing:.02em}
+.starter-new{position:absolute;right:-3px;top:-3px;background:#e85442;color:#fff8e6;font-size:9px;font-weight:900;line-height:1;padding:2px 4px;border-radius:999px;border:1px solid #ffd65a;box-shadow:0 2px 6px rgba(232,84,66,.5)}
+.starter-name{font-size:10.5px;font-weight:800;color:rgba(255,244,226,.54);line-height:1.15;white-space:nowrap;letter-spacing:.02em}
 .starter-opt.on .starter-name{color:#fff3d2}
-.starter-info{display:flex;align-items:center;justify-content:center;gap:6px 10px;flex-wrap:wrap;min-height:15px;margin-top:-2px;text-align:center}
-.starter-info-main{font-size:11.5px;font-weight:700;color:rgba(255,244,226,.86);letter-spacing:.02em}
-.starter-info-trait{font-size:10.5px;font-weight:700;color:rgba(255,214,120,.8)}
+.starter-info{display:flex;align-items:center;justify-content:center;gap:4px 8px;flex-wrap:wrap;min-height:15px;margin-top:-2px;text-align:center}
+.starter-info-main{font-size:11.5px;font-weight:700;color:rgba(255,244,226,.88);letter-spacing:.02em}
+.starter-info-trait{font-size:10.5px;font-weight:700;color:rgba(255,214,120,.86)}
 .starter-info-trait::before{content:"·";margin-right:6px;opacity:.55}
-.menu-goal{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:15px;font-size:10.5px;font-weight:700;line-height:1.4;color:rgba(255,233,195,.5);text-align:center}
-.menu-goal::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(255,214,120,.55);flex-shrink:0}
-.btn{width:100%;min-height:44px;border:none;border-radius:15px;padding:13px 16px;font-size:16px;font-weight:900;letter-spacing:.04em;cursor:pointer;transition:transform .1s,filter .15s,border-color .15s,background .15s;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.menu-goal{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:14px;font-size:10.5px;font-weight:700;line-height:1.35;color:rgba(255,233,195,.54);text-align:center}
+.menu-goal::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(255,214,120,.58);flex-shrink:0}
+.btn{width:100%;min-height:44px;border:none;border-radius:14px;padding:11px 16px;font-size:15.5px;font-weight:900;letter-spacing:.04em;cursor:pointer;transition:transform .1s,filter .15s,border-color .15s,background .15s;display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .btn:hover{filter:brightness(1.06)}
-.btn:active{transform:scale(.97)}
-.btn-primary{background:linear-gradient(180deg,#ffd166,#ff6d2d);color:#260c04;box-shadow:0 5px 0 #9b2c0e,0 12px 24px rgba(255,106,43,.4)}
-.btn-start-main{padding:13px 16px;font-size:17px;letter-spacing:.1em;border-radius:15px;background:linear-gradient(180deg,#ffe08a,#ff8a3d 58%,#f2612a);color:#2a1005;box-shadow:0 5px 18px rgba(255,120,40,.32),inset 0 1px 0 rgba(255,255,255,.42)}
+.btn:active{transform:scale(.96)}
+.btn-primary{background:linear-gradient(180deg,#ffd46e,#ff7b32 62%,#e25624);color:#260c04;box-shadow:0 4px 0 #8d290c,0 10px 22px rgba(255,106,43,.38)}
+.btn-start-main{padding:12px 16px;font-size:17px;letter-spacing:.1em;border-radius:14px;background:linear-gradient(180deg,#ffe08a,#ff8a3d 58%,#e85c26);color:#2a1005;box-shadow:0 4px 18px rgba(255,120,40,.34),inset 0 1px 0 rgba(255,255,255,.45)}
 .btn-start-main:hover{filter:brightness(1.05)}
-.btn-secondary{background:rgba(30,21,42,.9);color:#fff4e2;border:1.5px solid rgba(255,214,130,.32);backdrop-filter:blur(4px)}
-.btn-ghost{background:transparent;color:#d6c4dc;border:1px solid rgba(255,255,255,.16);padding:10px 14px;font-size:13.5px}
-.btn-danger{background:rgba(120,24,32,.32);color:#fca5a5;border:1.5px solid rgba(248,113,113,.45);padding:10px 12px;font-size:13px}
+.btn-reward{background:linear-gradient(180deg,#ffe48c,#f59e0b 55%,#d9661e);color:#281104;border:1.5px solid #fff0b8;box-shadow:0 4px 18px rgba(245,158,11,.42),inset 0 1px 0 rgba(255,255,255,.55)}
+.btn-reward-soft{min-height:40px;padding:8px 12px;font-size:13.5px;background:linear-gradient(90deg,rgba(255,214,90,.2),rgba(255,138,61,.24));color:#ffe69c;border:1.5px solid rgba(255,214,90,.62);box-shadow:0 4px 14px rgba(255,168,64,.18)}
+.btn-secondary{background:rgba(42,30,24,.92);color:#fff4e2;border:1.5px solid rgba(236,184,116,.34);backdrop-filter:blur(4px)}
+.btn-ghost{background:transparent;color:#d6c0aa;border:1px solid rgba(236,184,116,.22);padding:10px 14px;font-size:13.5px}
+.btn-danger{background:rgba(130,30,26,.3);color:#ffb3a8;border:1.5px solid rgba(232,84,66,.45);padding:10px 12px;font-size:13px}
 .btn-danger-solid{background:linear-gradient(180deg,#ef4444,#b91c1c);color:#fff;padding:10px 14px;font-size:13.5px}
 .btn-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .btn-badge{position:relative}
-.dot-new{background:#ff4d4f;color:#fff;font-size:10px;font-weight:900;padding:1.5px 6px;border-radius:999px;border:1px solid rgba(255,243,219,.75);box-shadow:0 2px 6px rgba(255,77,79,.35);line-height:1.3;flex-shrink:0}
+.dot-new{background:#e85442;color:#fff;font-size:10px;font-weight:900;padding:1.5px 6px;border-radius:999px;border:1px solid rgba(255,243,219,.75);box-shadow:0 2px 6px rgba(232,84,66,.35);line-height:1.3;flex-shrink:0}
 .dock-links{display:flex;align-items:center;justify-content:center;margin-top:-2px}
-.dock-link{flex:1;min-height:44px;background:none;border:none;padding:0 4px;color:rgba(255,244,226,.74);font-size:12px;font-weight:800;letter-spacing:.03em;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;transition:color .15s,transform .1s;border-radius:10px}
+.dock-link{flex:1;min-height:44px;background:none;border:none;padding:0 4px;color:rgba(255,244,226,.78);font-size:12px;font-weight:800;letter-spacing:.03em;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;transition:color .15s,transform .1s;border-radius:10px}
 .dock-link:hover{color:#ffe6a8}
 .dock-link:active{transform:scale(.97)}
-.dock-link-sep{width:1px;height:12px;background:rgba(255,255,255,.14);flex-shrink:0}
-.dock-link-count{font-size:10.5px;font-weight:800;color:rgba(255,214,120,.68)}
+.dock-link-sep{width:1px;height:12px;background:rgba(236,184,116,.22);flex-shrink:0}
+.dock-link-count{font-size:10.5px;font-weight:800;color:rgba(255,214,120,.74)}
 .upgrade-tag{font-size:10px;font-weight:900;color:#ffd65a;letter-spacing:.02em}
 .menu-footer{display:flex;flex-direction:column;align-items:center}
-.health-advice{font-size:9px;line-height:1.5;color:rgba(235,220,235,.4);text-align:center;padding:0 4px;letter-spacing:.01em}
-.menu-age-link{min-height:44px;padding:0 14px;background:none;border:none;color:rgba(255,240,220,.58);font-size:11px;font-weight:800;letter-spacing:.04em;cursor:pointer;text-decoration:underline;text-underline-offset:3px;transition:color .15s}
+.health-advice{font-size:9px;line-height:1.45;color:rgba(235,220,205,.42);text-align:center;padding:0 4px;letter-spacing:.01em}
+.menu-age-link{min-height:44px;padding:0 14px;background:none;border:none;color:rgba(255,240,220,.6);font-size:11px;font-weight:800;letter-spacing:.04em;cursor:pointer;text-decoration:underline;text-underline-offset:3px;transition:color .15s}
 .menu-age-link:hover{color:#ffe6a8}
 @media (max-width:420px){
   .dot-new{font-size:9.5px;padding:1px 5px}
   .hud-row{gap:4px}
   .pill{padding:3px 7px;font-size:11px}
   .brand-title{font-size:36px}
-  .menu-panel{padding:12px 12px 6px}
+  .menu-panel{padding:10px 10px 4px}
 }
 
-/* 通用弹窗（固定头尾 + 暗色自定义滚动条，永不把关闭按钮挤出视口） */
-.modal-box{width:100%;max-width:416px;background:var(--panel);border:2px solid var(--line);border-radius:22px;display:flex;flex-direction:column;max-height:86%;overflow:hidden;box-shadow:0 20px 54px rgba(0,0,0,.65)}
-.modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px 12px;border-bottom:1px solid rgba(255,255,255,.1);flex-shrink:0;background:rgba(26,18,34,.95)}
+/* 通用暖夜胡桃木漆弹窗（固定头尾 + 暗金滚动条，永不把关闭按钮挤出视口） */
+.modal-box{width:100%;max-width:416px;background:var(--panel);border:1.5px solid var(--line);border-radius:20px;display:flex;flex-direction:column;max-height:86%;overflow:hidden;box-shadow:0 20px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,235,200,.08)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 16px 11px;border-bottom:1px solid rgba(236,184,116,.16);flex-shrink:0;background:rgba(28,20,16,.96)}
 .modal-head-left{display:flex;align-items:center;gap:8px;min-width:0}
 .modal-head-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.modal-title{margin:0;font-size:18px;font-weight:900;color:#fff3d6;white-space:nowrap}
-.modal-close{position:relative;width:34px;height:34px;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#f3e8ff;font-size:19px;font-weight:700;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,transform .1s}
+.modal-title{margin:0;font-size:17.5px;font-weight:900;color:#fff3d6;letter-spacing:.04em;white-space:nowrap}
+.modal-close{position:relative;width:34px;height:34px;border-radius:50%;border:1.5px solid rgba(236,184,116,.28);background:rgba(255,245,230,.06);color:#f5e6d2;font-size:19px;font-weight:700;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,transform .1s,border-color .15s}
 .modal-close::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px}
-.modal-close:hover{background:rgba(255,255,255,.16);border-color:rgba(255,214,90,.55)}
+.modal-close:hover{background:rgba(255,214,90,.16);border-color:rgba(255,214,90,.6)}
 .modal-close:active{transform:scale(.92)}
-.modal-body{position:relative;flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:rgba(255,214,90,.35) transparent}
-.modal-body.has-fade{mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 22px),transparent 100%);-webkit-mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 22px),transparent 100%);padding-bottom:26px}
-.modal-body::-webkit-scrollbar{width:6px}
+.modal-body{position:relative;flex:1;overflow-y:auto;padding:13px 15px;display:flex;flex-direction:column;gap:9px;scrollbar-width:thin;scrollbar-color:rgba(255,214,90,.35) transparent}
+.modal-body.has-fade{mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 20px),transparent 100%);-webkit-mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 20px),transparent 100%);padding-bottom:24px}
+.modal-body::-webkit-scrollbar{width:5px}
 .modal-body::-webkit-scrollbar-track{background:transparent}
 .modal-body::-webkit-scrollbar-thumb{background:rgba(255,214,90,.32);border-radius:999px}
-.modal-body::-webkit-scrollbar-thumb:hover{background:rgba(255,214,90,.52)}
-.modal-foot{padding:12px 16px 14px;border-top:1px solid rgba(255,255,255,.1);flex-shrink:0;background:rgba(26,18,34,.95);display:flex;flex-direction:column;gap:8px}
+.modal-body::-webkit-scrollbar-thumb:hover{background:rgba(255,214,90,.54)}
+.modal-foot{padding:11px 15px 13px;border-top:1px solid rgba(236,184,116,.16);flex-shrink:0;background:rgba(28,20,16,.96);display:flex;flex-direction:column;gap:8px}
 
-/* 金铲铲 / 云顶之弈原味海克斯强化三选一（横向三列竖卡 + 阶位菱形顶冠 + 双层海克斯金属框 + 菱形星芒分割线 + 全局重随） */
-@keyframes hexCardIn{from{opacity:0;transform:translateY(22px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* 中式夜市「招牌木牌点菜卡」三选一（横向三列并排 + 青瓷竹牌 / 朱砂烫金牌 / 锦鲤流金牌 + 锁牌微仪式） */
+@keyframes plaqueIn{from{opacity:0;transform:translateY(20px) scale(.93)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes sheenSweep{0%{transform:translateX(-160%) skewX(-24deg)}35%,100%{transform:translateX(280%) skewX(-24deg)}}
-@keyframes prismEdge{0%,100%{box-shadow:0 0 0 2px #7dd3fc,0 12px 28px rgba(168,85,247,.52),inset 0 24px 32px -16px rgba(56,189,248,.28)}50%{box-shadow:0 0 0 2px #f472b6,0 12px 32px rgba(255,214,90,.52),inset 0 24px 34px -16px rgba(244,114,182,.32)}}
-#level-overlay{padding:12px 8px!important;background:radial-gradient(circle at 50% 42%,rgba(14,26,44,.76),rgba(5,8,15,.88))!important;backdrop-filter:blur(4px)!important}
-.hex-wrap{width:100%;max-width:444px;display:flex;flex-direction:column;align-items:center;gap:16px}
+@keyframes koiEdge{0%,100%{box-shadow:0 0 0 2px #ffd65a,0 12px 28px rgba(232,84,66,.48),inset 0 22px 30px -14px rgba(255,214,90,.3)}50%{box-shadow:0 0 0 2px #ff8a65,0 12px 32px rgba(255,196,64,.56),inset 0 24px 34px -14px rgba(255,138,101,.34)}}
+@keyframes cardPick{0%{transform:scale(1)}45%{transform:scale(1.06) translateY(-6px);filter:brightness(1.22)}100%{transform:scale(1.02) translateY(-3px);filter:brightness(1.12)}}
+#level-overlay{padding:12px 8px!important;background:radial-gradient(circle at 50% 42%,rgba(44,24,16,.78),rgba(14,9,8,.9))!important;backdrop-filter:blur(5px)!important}
+.hex-wrap{width:100%;max-width:444px;display:flex;flex-direction:column;align-items:center;gap:14px}
 .hex-banner{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}
 .hex-head-line{width:100%;display:flex;align-items:center;justify-content:center;gap:10px}
-.hex-wing{flex:1;max-width:86px;height:1.5px;background:linear-gradient(90deg,transparent,rgba(200,155,60,.85));position:relative}
-.hex-wing.right{background:linear-gradient(270deg,transparent,rgba(200,155,60,.85))}
-.hex-wing::after{content:"";position:absolute;top:-2.5px;right:-3px;width:6px;height:6px;background:#f0d28a;transform:rotate(45deg);box-shadow:0 0 8px #f0d28a}
-.hex-wing.right::after{right:auto;left:-3px}
-.hex-title{margin:0;font-size:21px;font-weight:900;letter-spacing:.14em;color:#f5ebd6;text-shadow:0 2px 16px rgba(200,155,60,.65);white-space:nowrap}
-.hex-sub-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
-.hex-lv-tag{font-size:11px;font-weight:900;color:#f0d28a;background:rgba(12,22,36,.85);border:1px solid rgba(200,155,60,.62);padding:2px 9px;border-radius:4px;letter-spacing:.06em}
+.hex-wing{flex:1;max-width:86px;height:1.5px;background:linear-gradient(90deg,transparent,rgba(235,178,90,.88));position:relative}
+.hex-wing.right{background:linear-gradient(270deg,transparent,rgba(235,178,90,.88))}
+.hex-wing::after{content:"";position:absolute;top:-3px;right:-4px;width:7px;height:7px;border-radius:50%;background:#e85442;border:1.5px solid #ffd65a;box-shadow:0 0 8px rgba(255,180,68,.8)}
+.hex-wing.right::after{right:auto;left:-4px}
+.hex-title{margin:0;font-size:22px;font-weight:900;letter-spacing:.16em;color:#fff6e0;text-shadow:0 2px 0 rgba(100,26,12,.9),0 2px 18px rgba(255,168,64,.55);white-space:nowrap}
+.hex-sub-row{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
+.hex-lv-tag{font-size:11px;font-weight:900;color:#281104;background:linear-gradient(180deg,#ffe08a,#d98a26);border:1px solid #fff0b8;padding:2px 9px;border-radius:999px;letter-spacing:.05em}
 .hex-loadout{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
-.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
-.choice-card{position:relative;overflow:hidden;width:100%;min-height:248px;padding:18px 5px 14px;border:none;border-radius:4px;color:#f0e6d2;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .16s ease,filter .18s;animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(180deg,#122238 0%,#0a1320 55%,#060b14 100%)}
+.choice-list{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;align-items:stretch}
+.choice-card{position:relative;overflow:hidden;width:100%;min-height:244px;padding:18px 6px 14px;border:none;border-radius:12px;color:#fff5e4;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:7px;transition:transform .16s ease,filter .18s,opacity .16s;animation:plaqueIn .25s cubic-bezier(.22,1,.36,1) both;background:linear-gradient(180deg,#192b27 0%,#111e1b 58%,#0c1513 100%)}
 .choice-card:nth-child(2){animation-delay:.05s}
 .choice-card:nth-child(3){animation-delay:.1s}
-/* 双层海克斯金属内描边 + 顶部能量冠带 */
-.choice-card::before{content:"";position:absolute;inset:4px;border:1px solid rgba(159,179,200,.26);border-radius:2px;pointer-events:none;z-index:1}
-.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:44%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent);pointer-events:none;opacity:0}
-.choice-card:hover{transform:translateY(-6px);filter:brightness(1.12)}
-.choice-card:active{transform:scale(.97)}
-.choice-card.tier-silver{box-shadow:0 0 0 1.5px #9fb3c8,0 12px 26px rgba(0,0,0,.64),inset 0 22px 28px -14px rgba(186,214,242,.26)}
-.choice-card.tier-gold{background:linear-gradient(180deg,#261e12 0%,#141010 56%,#0a080c 100%);box-shadow:0 0 0 2px #c89b3c,0 12px 28px rgba(200,155,60,.34),inset 0 24px 32px -14px rgba(240,196,86,.34)}
-.choice-card.tier-gold::before{border-color:rgba(200,155,60,.36)}
+/* 双层木牌雕框 + 扫光光泽 */
+.choice-card::before{content:"";position:absolute;inset:5px;border:1px solid rgba(143,204,184,.3);border-radius:8px;pointer-events:none;z-index:1}
+.choice-card::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:44%;background:linear-gradient(90deg,transparent,rgba(255,244,214,.16),transparent);pointer-events:none;opacity:0}
+.choice-card:hover{transform:translateY(-5px);filter:brightness(1.1)}
+.choice-card:active{transform:scale(.96)}
+.choice-card.picked{animation:cardPick .18s ease forwards!important;z-index:4}
+.choice-card.dimmed{opacity:.35;transform:scale(.95);pointer-events:none}
+/* 青瓷竹牌（基础/调料/巧手） */
+.choice-card.tier-silver{box-shadow:0 0 0 1.5px #7eb8a3,0 12px 26px rgba(0,0,0,.62),inset 0 20px 26px -14px rgba(138,214,186,.24)}
+/* 朱砂烫金木牌（主菜/拿手） */
+.choice-card.tier-gold{background:linear-gradient(180deg,#3a1914 0%,#23100d 56%,#160a08 100%);box-shadow:0 0 0 2px #dda242,0 12px 28px rgba(196,84,36,.36),inset 0 24px 32px -14px rgba(255,196,86,.3)}
+.choice-card.tier-gold::before{border-color:rgba(240,192,102,.4)}
 .choice-card.tier-gold::after{opacity:1;animation:sheenSweep 3.8s ease-in-out infinite}
-.choice-card.tier-prism{background:linear-gradient(170deg,#201742 0%,#12132e 55%,#1f112c 100%);animation:hexCardIn .26s cubic-bezier(.22,1,.36,1) both,prismEdge 2.6s ease-in-out infinite}
-.choice-card.tier-prism::before{border-color:rgba(244,114,182,.42)}
-.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(125,211,252,.28),rgba(244,114,182,.26),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
-.hex-crown{position:absolute;top:0;left:0;right:0;height:3px;z-index:2;background:linear-gradient(90deg,transparent,#dbeafe,transparent)}
+/* 锦鲤流金华彩牌（招牌套餐进化/绝活） */
+.choice-card.tier-prism{background:linear-gradient(168deg,#4a1622 0%,#2b1019 54%,#26130e 100%);animation:plaqueIn .25s cubic-bezier(.22,1,.36,1) both,koiEdge 2.4s ease-in-out infinite}
+.choice-card.tier-prism::before{border-color:rgba(255,214,120,.52)}
+.choice-card.tier-prism::after{opacity:1;background:linear-gradient(90deg,transparent,rgba(255,214,90,.28),rgba(255,120,96,.26),transparent);animation:sheenSweep 2.4s ease-in-out infinite}
+.hex-crown{position:absolute;top:0;left:0;right:0;height:3px;z-index:2;background:linear-gradient(90deg,transparent,#a7e0cb,transparent)}
 .tier-gold .hex-crown{background:linear-gradient(90deg,transparent,#ffe082,transparent)}
-.tier-prism .hex-crown{background:linear-gradient(90deg,#38bdf8,#f472b6,#ffe066)}
-.hex-gem{position:absolute;top:4px;left:50%;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);z-index:2;background:linear-gradient(135deg,#f8fafc,#94a3b8);box-shadow:0 0 10px rgba(203,213,225,.9);border:1px solid rgba(255,255,255,.7)}
-.tier-gold .hex-gem{background:linear-gradient(135deg,#fef08a,#d97706);box-shadow:0 0 12px rgba(250,204,21,.95)}
-.tier-prism .hex-gem{background:linear-gradient(135deg,#7dd3fc,#f472b6,#fde047);box-shadow:0 0 14px rgba(244,114,182,.95)}
-.choice-badge{position:relative;z-index:2;font-size:10px;font-weight:900;padding:1px 7px;border-radius:3px;letter-spacing:.06em;background:rgba(159,179,200,.14);color:#cbd5e1;border:1px solid rgba(159,179,200,.34)}
-.tier-gold .choice-badge{background:rgba(200,155,60,.18);color:#f5d88e;border-color:rgba(200,155,60,.55)}
-.tier-prism .choice-badge{background:linear-gradient(90deg,rgba(56,189,248,.3),rgba(244,114,182,.3));color:#fff7d6;border-color:rgba(255,214,120,.72)}
-.choice-ico-wrap{position:relative;z-index:2;width:64px;height:64px;display:flex;align-items:center;justify-content:center;margin:4px 0 2px;flex-shrink:0}
-.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(10px);opacity:.44;pointer-events:none;background:#94a3b8}
-.tier-gold .choice-ico-wrap::before{background:#e8b949;opacity:.6}
-.tier-prism .choice-ico-wrap::before{background:conic-gradient(#38bdf8,#c084fc,#f472b6,#fde047,#38bdf8);opacity:.82}
-.choice-ico{position:relative;width:58px;height:58px;border-radius:50%;border:2px solid #9fb3c8;background:radial-gradient(circle at 50% 35%,rgba(148,163,184,.24),rgba(7,13,22,.96));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 3px rgba(7,13,22,.9)}
-.tier-gold .choice-ico{border-color:#e8b949;background:radial-gradient(circle at 50% 35%,rgba(232,185,73,.3),rgba(18,14,12,.96))}
-.tier-prism .choice-ico{border-color:#f0abfc;background:radial-gradient(circle at 50% 35%,rgba(192,132,252,.36),rgba(18,14,34,.96))}
+.tier-prism .hex-crown{background:linear-gradient(90deg,#ff7a59,#ffe066,#ff8ab4)}
+.hex-gem{position:absolute;top:4px;left:50%;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);z-index:2;background:linear-gradient(135deg,#e2faf0,#6bb39b);box-shadow:0 0 8px rgba(143,214,190,.85);border:1px solid rgba(255,255,255,.65)}
+.tier-gold .hex-gem{background:linear-gradient(135deg,#fff0a8,#e85442);box-shadow:0 0 11px rgba(255,196,72,.92)}
+.tier-prism .hex-gem{background:linear-gradient(135deg,#fff8c2,#ff8a3d,#ff5e78);box-shadow:0 0 14px rgba(255,196,72,.95)}
+.choice-badge{position:relative;z-index:2;font-size:10px;font-weight:900;padding:1.5px 8px;border-radius:999px;letter-spacing:.06em;background:rgba(138,214,186,.16);color:#c7f0e1;border:1px solid rgba(138,214,186,.38)}
+.tier-gold .choice-badge{background:rgba(240,180,72,.18);color:#ffe4a0;border-color:rgba(240,180,72,.56)}
+.tier-prism .choice-badge{background:linear-gradient(90deg,rgba(255,112,72,.35),rgba(255,214,90,.32));color:#fff7d6;border-color:rgba(255,214,120,.78)}
+.choice-ico-wrap{position:relative;z-index:2;width:64px;height:64px;display:flex;align-items:center;justify-content:center;margin:3px 0 1px;flex-shrink:0}
+.choice-ico-wrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;filter:blur(10px);opacity:.4;pointer-events:none;background:#6bb39b}
+.tier-gold .choice-ico-wrap::before{background:#f0a83a;opacity:.58}
+.tier-prism .choice-ico-wrap::before{background:conic-gradient(#ffd65a,#ff6b4a,#ff8ab4,#ffd65a);opacity:.82}
+.choice-ico{position:relative;width:58px;height:58px;border-radius:50%;border:2px solid #88c4ae;background:radial-gradient(circle at 50% 35%,rgba(138,214,186,.22),rgba(13,22,19,.95));display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 0 3px rgba(13,22,19,.9)}
+.tier-gold .choice-ico{border-color:#ebb44c;background:radial-gradient(circle at 50% 35%,rgba(240,180,72,.28),rgba(24,12,10,.95))}
+.tier-prism .choice-ico{border-color:#ffe082;background:radial-gradient(circle at 50% 35%,rgba(255,148,88,.34),rgba(32,12,18,.95))}
 .choice-name{position:relative;z-index:2;font-size:14px;font-weight:900;line-height:1.25;color:#fff7e6;letter-spacing:.01em}
-.tier-gold .choice-name{color:#fde8b2}
-.tier-prism .choice-name{color:#fff7e6}
-/* 经典云顶/金铲铲菱形星芒分割线 */
-.card-rule{position:relative;z-index:2;width:76%;height:1px;margin:2px 0;background:linear-gradient(90deg,transparent,rgba(159,179,200,.62),transparent)}
-.card-rule::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%) rotate(45deg);background:#cbd5e1;box-shadow:0 0 6px rgba(203,213,225,.8)}
-.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(200,155,60,.82),transparent)}
-.tier-gold .card-rule::after{background:#f5d88e;box-shadow:0 0 6px rgba(245,216,142,.9)}
-.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#7dd3fc,#f472b6,transparent)}
-.tier-prism .card-rule::after{background:#fff5d6;box-shadow:0 0 8px #f472b6}
-.choice-desc{position:relative;z-index:2;font-size:12.5px;color:#d6e4f4;line-height:1.45;font-weight:700;white-space:pre-line;flex:1;display:flex;align-items:center;justify-content:center}
-.tier-gold .choice-desc{color:#f5e5c2}
-.tier-prism .choice-desc{color:#f4ebff}
-.key-cap{font-size:10px;font-weight:900;min-width:17px;height:17px;padding:0 4px;border-radius:4px;background:rgba(12,18,30,.85);border:1px solid rgba(200,155,60,.45);color:#f0d28a;display:inline-flex;align-items:center;justify-content:center}
+.tier-gold .choice-name{color:#ffebba}
+.tier-prism .choice-name{color:#fff7dc}
+.card-rule{position:relative;z-index:2;width:74%;height:1px;margin:2px 0;background:linear-gradient(90deg,transparent,rgba(143,214,190,.6),transparent)}
+.card-rule::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%) rotate(45deg);background:#c7f0e1;box-shadow:0 0 6px rgba(143,214,190,.75)}
+.tier-gold .card-rule{background:linear-gradient(90deg,transparent,rgba(235,178,86,.82),transparent)}
+.tier-gold .card-rule::after{background:#ffe08a;box-shadow:0 0 6px rgba(255,214,120,.85)}
+.tier-prism .card-rule{background:linear-gradient(90deg,transparent,#ff8a65,#ffd65a,transparent)}
+.tier-prism .card-rule::after{background:#fff5d6;box-shadow:0 0 8px #ffd65a}
+.choice-desc{position:relative;z-index:2;font-size:12.5px;color:#d6eee5;line-height:1.45;font-weight:700;white-space:pre-line;flex:1;display:flex;align-items:center;justify-content:center}
+.tier-gold .choice-desc{color:#f7e6c4}
+.tier-prism .choice-desc{color:#fff0dc}
+.key-cap{font-size:10px;font-weight:900;min-width:17px;height:17px;padding:0 4px;border-radius:4px;background:rgba(20,13,10,.86);border:1px solid rgba(235,180,90,.5);color:#ffe08a;display:inline-flex;align-items:center;justify-content:center}
 .card-key-corner{position:absolute;right:7px;top:7px;z-index:2}
 .reroll-bar{display:flex;align-items:center;justify-content:center}
-.reroll-btn{position:relative;width:48px;height:48px;padding:0;border-radius:50%;border:2px solid #c89b3c;background:radial-gradient(circle at 35% 30%,#1b2f47,#0b1524);color:#f5d88e;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px rgba(10,18,30,.72),0 6px 18px rgba(0,0,0,.55),inset 0 0 12px rgba(200,155,60,.22);transition:transform .12s,border-color .15s,box-shadow .15s,color .15s}
-.reroll-btn:hover{border-color:#ffe082;color:#fff7dc;box-shadow:0 0 0 3px rgba(10,18,30,.72),0 0 18px rgba(255,214,90,.42),inset 0 0 14px rgba(255,214,90,.3)}
-.reroll-btn:active{transform:scale(.92)}
-.reroll-btn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
-.reroll-count{position:absolute;right:-4px;bottom:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:linear-gradient(180deg,#ffe082,#c89b3c);color:#1c0f04;border:1.5px solid #0b1524;font-size:11px;font-weight:900;line-height:17px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.55)}
+.reroll-btn{position:relative;min-width:48px;height:48px;padding:0 16px;border-radius:999px;border:1.5px solid #dda242;background:radial-gradient(circle at 35% 30%,#382319,#1c120d);color:#ffe296;font-size:13px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 0 0 3px rgba(16,10,8,.7),0 6px 18px rgba(0,0,0,.55),inset 0 0 12px rgba(235,178,86,.18);transition:transform .12s,border-color .15s,box-shadow .15s,color .15s}
+.reroll-btn.ad-reroll{border-color:#ff9452;background:linear-gradient(180deg,#4c2016,#29110c);color:#ffecba}
+.reroll-btn:hover{border-color:#ffe082;color:#fff7dc;box-shadow:0 0 0 3px rgba(16,10,8,.7),0 0 18px rgba(255,214,90,.42)}
+.reroll-btn:active{transform:scale(.93)}
+.reroll-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.reroll-count{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:linear-gradient(180deg,#ffe082,#d48b24);color:#221004;font-size:11px;font-weight:900;line-height:20px;text-align:center}
+.reroll-btn.ad-reroll .reroll-count{background:linear-gradient(180deg,#ffb86c,#e85442);color:#fff7e6}
 
-/* 改造商店 & 图鉴 */
-.shop-item,.book-item{background:var(--panel-light);border:1.5px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+/* 改造商店 & 图鉴 & 销冠排行榜 */
+@keyframes shopFlash{0%{border-color:#ffd65a;box-shadow:0 0 16px rgba(255,214,90,.45)}100%{border-color:var(--line);box-shadow:none}}
+.shop-item,.book-item,.rank-item{background:var(--panel-light);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.shop-item.just-bought{animation:shopFlash .55s ease}
 .shop-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .shop-pips{display:flex;gap:3px;margin-top:1px}
-.shop-pip{width:14px;height:4px;border-radius:999px;background:rgba(255,255,255,.14)}
+.shop-pip{width:14px;height:4px;border-radius:999px;background:rgba(255,240,220,.14)}
 .shop-pip.on{background:linear-gradient(90deg,#ffd65a,#ff8a3d)}
-.shop-stat{font-size:11.5px;color:#d4c4dc;line-height:1.3}
+.shop-stat{font-size:11.5px;color:#d6c3b0;line-height:1.3}
 .shop-stat strong{color:#ffd65a}
-.buy-btn{min-height:44px;border:none;border-radius:12px;padding:0 12px;min-width:98px;font-size:12.5px;font-weight:900;cursor:pointer;background:linear-gradient(180deg,#ffd45a,#f59e0b);color:#261202;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;transition:transform .1s,filter .15s}
+.buy-btn{min-height:44px;border:none;border-radius:12px;padding:0 12px;min-width:98px;font-size:12.5px;font-weight:900;cursor:pointer;background:linear-gradient(180deg,#ffd666,#f08c1a);color:#261202;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;transition:transform .1s,filter .15s}
 .buy-btn:active{transform:scale(.95)}
-.buy-btn.lack{background:rgba(255,255,255,.08);color:#ffe6a8;border:1.5px solid rgba(255,214,90,.32)}
+.buy-btn.lack{background:rgba(255,245,230,.07);color:#ffe4a6;border:1.5px solid rgba(255,214,90,.32)}
 .buy-btn.lack:hover{background:rgba(255,214,90,.16)}
-.buy-btn:disabled{background:#3c3247;color:#a599b2;cursor:default}
+.buy-btn:disabled{background:#3a2c26;color:#a59283;cursor:default}
 .buy-btn.maxed{background:rgba(74,222,128,.16);color:#86efac;border:1px solid rgba(74,222,128,.35)}
-.shop-hint{font-size:11.5px;font-weight:800;color:#ffd88a;background:rgba(255,214,90,.09);border:1px solid rgba(255,214,90,.28);border-radius:10px;padding:7px 10px;text-align:center}
-.book-unlock{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-radius:12px;background:rgba(30,22,38,.72);border:1px solid rgba(255,255,255,.12)}
-.book-unlock-title{font-size:11.5px;font-weight:900;color:#ffd65a;letter-spacing:.05em}
-.book-unlock-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;font-weight:800;color:#fff2dc}
-.book-unlock-row strong{color:#ffe6a8}
-.book-unlock-row span{color:#c9b8cf;font-weight:700}
+.shop-refund-btn{min-height:44px;padding:0 14px;border-radius:14px;background:rgba(255,240,220,.06);border:1.5px solid rgba(236,184,116,.3);color:#f3d7a8;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,transform .1s}
+.shop-refund-btn:hover{background:rgba(255,214,90,.14);border-color:rgba(255,214,90,.55)}
+.shop-refund-btn:active{transform:scale(.96)}
+.shop-foot-row{display:flex;gap:8px;width:100%}
+.shop-foot-row .btn{flex:1}
+
+.rank-idx{width:28px;height:28px;border-radius:50%;background:rgba(255,240,220,.08);border:1px solid rgba(236,184,116,.28);color:#e6d2bc;font-size:13px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.rank-idx.top1{background:linear-gradient(180deg,#ffe484,#d98a1c);color:#281104;border-color:#fff5c2;box-shadow:0 2px 10px rgba(255,214,90,.4)}
+.rank-idx.top2{background:linear-gradient(180deg,#e6f2ed,#8bb8a8);color:#13241e;border-color:#f0faf6}
+.rank-idx.top3{background:linear-gradient(180deg,#f0b884,#b5642e);color:#261004;border-color:#ffdcb8}
+
+.book-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 15px 0;background:rgba(28,20,16,.96);flex-shrink:0}
+.book-tab{min-height:38px;border-radius:10px;border:1px solid rgba(236,184,116,.18);background:rgba(255,245,230,.04);color:#cbb7a3;font-size:13px;font-weight:800;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.book-tab.on{background:linear-gradient(180deg,rgba(255,214,90,.2),rgba(255,138,61,.16));border-color:rgba(255,214,90,.58);color:#fff4d6}
+.book-unlock-pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:#ffd88a;background:rgba(255,138,61,.14);border:1px solid rgba(255,180,90,.34);border-radius:8px;padding:3px 8px}
 
 .book-banner{font-size:12px;color:#ffe6a8;background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.28);border-radius:10px;padding:7px 10px;text-align:center;font-weight:700}
 .city-station-tag{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:linear-gradient(180deg,#ffd65a,#f59e0b);color:#2a1204;font-size:10.5px;font-weight:900;letter-spacing:.04em}
-.city-hashtag{font-size:10.5px;font-weight:800;color:#ffb4a8;background:rgba(239,68,68,.16);border:1px solid rgba(255,140,120,.42);border-radius:999px;padding:1px 7px;white-space:nowrap}
-.diff-clear{font-size:9.5px;font-weight:900;background:rgba(74,222,128,.2);color:#86efac;border:1px solid rgba(74,222,128,.45);border-radius:999px;padding:0 5px}
-.book-city-card{padding:10px 11px;border-radius:12px;background:linear-gradient(180deg,rgba(46,24,20,.86),rgba(26,16,32,.9));border:1.5px solid rgba(255,196,92,.45);display:flex;flex-direction:column;gap:6px}
-.book-city-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#fff3d6}
-.book-city-hook{font-size:12px;font-weight:900;color:#ffe6a8;line-height:1.4}
+.city-hashtag{font-size:10.5px;font-weight:800;color:#ffb4a8;background:rgba(232,84,66,.18);border:1px solid rgba(255,140,120,.42);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.diff-clear{font-size:9.5px;font-weight:900;background:rgba(74,222,128,.2);color:#86efac;border:1px solid rgba(74,222,128,.45);border-radius:999px;padding:1px 6px}
+.book-city-card{padding:12px;border-radius:14px;background:linear-gradient(180deg,rgba(54,28,20,.88),rgba(30,20,16,.92));border:1.5px solid rgba(255,196,92,.44);display:flex;flex-direction:column;gap:8px}
+.book-city-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;color:#fff3d6}
+.book-city-hook{font-size:12.5px;font-weight:900;color:#ffe6a8;line-height:1.45}
 .book-city-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11px;font-weight:800}
-.book-city-meta span{padding:2px 7px;border-radius:999px;background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.28);color:#f5dca0}
-.book-city-lore{font-size:11.5px;color:#d6c6d8;line-height:1.5}
+.book-city-meta span{padding:2.5px 8px;border-radius:999px;background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.28);color:#f5dca0}
+.book-city-lore{font-size:12px;color:#dfd0c0;line-height:1.58}
 .book-item{flex-direction:column;align-items:stretch;gap:6px}
-.book-item.locked{opacity:.72;background:rgba(30,22,38,.7)}
+.book-item.locked{opacity:.78;background:rgba(36,26,22,.74)}
 .book-head{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px}
-.book-recipe{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11.5px;color:#e5d8ec;background:rgba(16,10,22,.5);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:4px 8px}
+.book-recipe{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11.5px;color:#ead9c8;background:rgba(18,12,9,.52);border:1px solid rgba(236,184,116,.18);border-radius:8px;padding:4px 8px}
 .book-effect{font-size:12px;color:#ffe4a3;font-weight:700;line-height:1.45}
-.book-lore{font-size:11.5px;color:#c9b8cf;line-height:1.45}
+.book-lore{font-size:11.5px;color:#cbb7a3;line-height:1.45}
+
+/* 复活弹窗：极简 3 枚效果签 */
+.revive-perks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 0}
+.revive-perk{background:var(--panel-light);border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.revive-perk strong{font-size:13px;font-weight:900;color:#ffe49c}
+.revive-perk span{font-size:10.5px;font-weight:700;color:#cbb7a3}
 
 /* 暂停构筑复盘面板 */
 .pause-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .pause-stat{background:var(--panel-light);border:1px solid var(--line);border-radius:10px;padding:7px 6px;text-align:center}
 .pause-stat-v{font-size:14px;font-weight:900;color:#fff4dc}
-.pause-stat-k{font-size:10.5px;color:#c9b8cf;margin-top:2px}
+.pause-stat-k{font-size:10.5px;color:#cbb7a3;margin-top:2px}
 .pause-section-title{font-size:11.5px;font-weight:900;color:#ffd65a;letter-spacing:.05em;margin-top:2px}
 .build-list{display:flex;flex-direction:column;gap:6px}
-.build-row{background:var(--panel-light);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.build-row{background:var(--panel-light);border:1px solid rgba(236,184,116,.18);border-radius:10px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .build-left{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800;color:#fff4dc;min-width:0}
-.build-right{font-size:11px;font-weight:700;color:#c9b8cf;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.build-right{font-size:11px;font-weight:700;color:#cbb7a3;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
 .build-right.ready{color:#86efac}
 .build-right.evo{color:#ffd65a}
 .pause-spice-row{display:flex;flex-wrap:wrap;gap:6px}
-.pause-spice-chip{background:rgba(16,22,36,.75);border:1px solid rgba(147,197,253,.4);border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800;color:#dbeafe;display:inline-flex;align-items:center;gap:4px}
-.pause-danger-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pause-spice-chip{background:rgba(18,32,28,.8);border:1px solid rgba(125,198,174,.42);border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800;color:#d6f5ea;display:inline-flex;align-items:center;gap:4px}
+.pause-sub-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
-/* 热敏小票 */
-.receipt-shell{width:100%;max-width:366px;max-height:94%;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:10px 2px 4px;scrollbar-width:thin;scrollbar-color:rgba(255,214,90,.35) transparent}
-.receipt{width:100%;background:#faf5e8;color:#221c18;border-radius:2px;padding:20px 18px 16px;box-shadow:0 18px 46px rgba(0,0,0,.62);font-family:"SF Mono","Menlo","PingFang SC",monospace;position:relative}
+/* 热敏小票（中区独立滚动 + 底部操作栏固定贴底永不裁切 + 出纸与盖章仪式感） */
+@keyframes receiptPrint{0%{opacity:0;transform:translateY(-26px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes stampSlam{0%{opacity:0;transform:scale(1.65) rotate(-8deg)}70%{opacity:1;transform:scale(.94) rotate(-1deg)}100%{opacity:1;transform:scale(1) rotate(-2deg)}}
+.receipt-shell{width:100%;max-width:366px;max-height:94%;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+.receipt-scroll{width:100%;flex:1;min-height:0;overflow-y:auto;padding:10px 2px 10px;scrollbar-width:thin;scrollbar-color:rgba(255,214,90,.35) transparent}
+.receipt-scroll::-webkit-scrollbar{width:5px}
+.receipt-scroll::-webkit-scrollbar-thumb{background:rgba(255,214,90,.32);border-radius:999px}
+.receipt{width:100%;background:#faf5e8;color:#221c18;border-radius:2px;padding:18px 17px 14px;box-shadow:0 18px 46px rgba(0,0,0,.62);font-family:"SF Mono","Menlo","PingFang SC",monospace;position:relative;animation:receiptPrint .28s cubic-bezier(.22,1,.36,1) both}
 .receipt::before,.receipt::after{content:"";position:absolute;left:0;right:0;height:8px;background-size:16px 8px}
 .receipt::before{top:-8px;background-image:linear-gradient(135deg,transparent 50%,#faf5e8 50%),linear-gradient(225deg,transparent 50%,#faf5e8 50%)}
 .receipt::after{bottom:-8px;background-image:linear-gradient(45deg,transparent 50%,#faf5e8 50%),linear-gradient(315deg,transparent 50%,#faf5e8 50%)}
-.receipt h2{margin:0;text-align:center;font-size:20px;letter-spacing:.06em}
-.receipt .sub{text-align:center;font-size:11.5px;color:#6e6258;margin:4px 0 8px}
-.receipt .sep{border-top:1.5px dashed #9d8f80;margin:8px 0}
-.receipt .r-row{display:flex;justify-content:space-between;font-size:13px;margin:5px 0;font-weight:700}
-.receipt .r-loadout{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+.receipt h2{margin:0;text-align:center;font-size:19px;letter-spacing:.06em}
+.receipt .sub{text-align:center;font-size:11px;color:#6e6258;margin:4px 0 6px}
+.receipt .sep{border-top:1.5px dashed #9d8f80;margin:7px 0}
+.receipt .r-row{display:flex;justify-content:space-between;font-size:12.5px;margin:4px 0;font-weight:700}
+.receipt .r-loadout{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;margin:5px 0}
 .receipt .r-dish-chip{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;padding:2px 6px;border-radius:6px;background:rgba(34,28,24,.08);border:1px solid rgba(34,28,24,.18)}
 .receipt.black-gold .r-dish-chip{background:rgba(255,214,90,.12);border-color:rgba(255,214,90,.42);color:#fce8b2}
-.receipt .r-bonuses{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.receipt .r-bonuses{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
 .receipt .r-bonus-tag{font-size:11px;font-weight:900;padding:2px 8px;border-radius:999px;background:#c9372c;color:#fff8dc}
 .receipt.black-gold .r-bonus-tag{background:#ffd65a;color:#24140a}
-.receipt .stamp{margin:8px auto;text-align:center;border:2.5px solid #c9372c;color:#c9372c;border-radius:8px;padding:5px 10px;font-weight:900;font-size:14.5px;transform:rotate(-2deg);background:rgba(201,55,44,.06)}
-.barcode{height:22px;margin:8px 14px 4px;background:repeating-linear-gradient(90deg,#221c18 0 2px,transparent 2px 5px,#221c18 5px 9px,transparent 9px 11px,#221c18 11px 12px,transparent 12px 15px);opacity:.78}
+.receipt .stamp{margin:7px auto;text-align:center;border:2.5px solid #c9372c;color:#c9372c;border-radius:8px;padding:4px 10px;font-weight:900;font-size:14.5px;transform:rotate(-2deg);background:rgba(201,55,44,.06);animation:stampSlam .3s cubic-bezier(.22,1,.36,1) .2s both}
+.barcode{height:20px;margin:7px 14px 4px;background:repeating-linear-gradient(90deg,#221c18 0 2px,transparent 2px 5px,#221c18 5px 9px,transparent 9px 11px,#221c18 11px 12px,transparent 12px 15px);opacity:.78}
 .receipt.black-gold .barcode{background:repeating-linear-gradient(90deg,#ffd65a 0 2px,transparent 2px 5px,#ffd65a 5px 9px,transparent 9px 11px,#ffd65a 11px 12px,transparent 12px 15px);opacity:.7}
-.receipt-actions{width:100%;display:flex;flex-direction:column;gap:8px;margin-top:14px}
-.receipt.black-gold{background:linear-gradient(180deg,#1d1720,#120e16);color:#f7e2a8;border:2px solid #ffd65a}
-.receipt.black-gold::before{background-image:linear-gradient(135deg,transparent 50%,#1d1720 50%),linear-gradient(225deg,transparent 50%,#1d1720 50%)}
-.receipt.black-gold::after{background-image:linear-gradient(45deg,transparent 50%,#120e16 50%),linear-gradient(315deg,transparent 50%,#120e16 50%)}
+.receipt-actions{width:100%;flex-shrink:0;display:flex;flex-direction:column;gap:7px;padding-top:10px}
+.receipt.black-gold{background:linear-gradient(180deg,#221814,#140e0b);color:#f7e2a8;border:2px solid #ffd65a}
+.receipt.black-gold::before{background-image:linear-gradient(135deg,transparent 50%,#221814 50%),linear-gradient(225deg,transparent 50%,#221814 50%)}
+.receipt.black-gold::after{background-image:linear-gradient(45deg,transparent 50%,#140e0b 50%),linear-gradient(315deg,transparent 50%,#140e0b 50%)}
 .receipt.black-gold .sub{color:#d4bc84}
 .receipt.black-gold .sep{border-top-color:#8a6d3b}
 .receipt.black-gold .stamp{color:#ffd65a;border-color:#ffd65a}
 .grade-badge{display:inline-block;padding:2px 9px;border-radius:999px;background:#c9372c;color:#fff8dc;font-weight:900;font-size:12.5px;margin-left:6px;vertical-align:middle}
 .receipt.black-gold .grade-badge{background:#ffd65a;color:#24140a}
-/* 小票高清长按保存预览层（适配小红书/微信手机端长按存相册 + 桌面快捷下载） */
-.receipt-preview-box{width:100%;max-width:360px;max-height:94%;display:flex;flex-direction:column;align-items:center;gap:12px}
-.receipt-preview-tip{background:rgba(28,18,36,.92);border:1.5px solid rgba(255,214,90,.6);color:#fff5d6;font-size:13px;font-weight:800;padding:7px 16px;border-radius:999px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+/* 小票高清长按保存预览层（适配手机长按存相册，统一关闭头尾） */
+.receipt-preview-box{width:100%;max-width:360px;max-height:92%;display:flex;flex-direction:column;align-items:center;gap:10px}
+.receipt-preview-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.receipt-preview-tip{flex:1;background:rgba(32,22,18,.92);border:1.5px solid rgba(255,214,90,.58);color:#fff5d6;font-size:12.5px;font-weight:800;padding:7px 14px;border-radius:999px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .receipt-preview-frame{width:100%;flex:1;min-height:0;overflow-y:auto;display:flex;justify-content:center;padding:4px 0}
 .receipt-preview-img{width:100%;max-width:320px;height:auto;border-radius:6px;box-shadow:0 18px 46px rgba(0,0,0,.72);-webkit-touch-callout:default;user-select:auto;display:block}
 /* 结算小票内嵌：可折叠菜品输出明细与占比 */
-.r-dmg-toggle{width:100%;min-height:44px;margin:6px 0 4px;padding:7px 10px;border-radius:8px;border:1.5px dashed rgba(157,143,128,.85);background:rgba(34,28,24,.06);color:#3a2f27;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;transition:background .15s,border-color .15s}
+.r-dmg-toggle{width:100%;min-height:40px;margin:5px 0 3px;padding:6px 10px;border-radius:8px;border:1.5px dashed rgba(157,143,128,.85);background:rgba(34,28,24,.06);color:#3a2f27;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;transition:background .15s,border-color .15s}
 .r-dmg-toggle:hover{background:rgba(34,28,24,.11)}
 .receipt.black-gold .r-dmg-toggle{border-color:rgba(255,214,90,.48);background:rgba(255,214,90,.1);color:#fde8b2}
 .r-dmg-arrow{font-size:11px;opacity:.85;transition:transform .2s}
 .r-dmg-toggle.open .r-dmg-arrow{transform:rotate(180deg)}
-.r-dmg-panel{margin:4px 0 8px;padding:9px 10px;border-radius:8px;background:rgba(34,28,24,.055);border:1px solid rgba(34,28,24,.14);display:flex;flex-direction:column;gap:7px}
+.r-dmg-panel{margin:4px 0 6px;padding:9px 10px;border-radius:8px;background:rgba(34,28,24,.055);border:1px solid rgba(34,28,24,.14);display:flex;flex-direction:column;gap:7px}
 .receipt.black-gold .r-dmg-panel{background:rgba(255,214,90,.07);border-color:rgba(255,214,90,.28)}
 .r-dmg-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:#6e6258;padding-bottom:4px;border-bottom:1px dashed rgba(157,143,128,.55)}
 .receipt.black-gold .r-dmg-head{color:#d4bc84;border-bottom-color:rgba(255,214,90,.3)}
@@ -640,12 +714,12 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .receipt.black-gold .r-dmg-fill{background:linear-gradient(90deg,#f59e0b,#ffd65a)}
 /* 关底博主喂服慢镜烟花终结演出横幅 */
 @keyframes victoryPop{0%{opacity:0;transform:scale(.76) translateY(14px)}55%{opacity:1;transform:scale(1.04) translateY(0)}100%{opacity:1;transform:scale(1) translateY(0)}}
-.victory-overlay{position:absolute;inset:0;z-index:19;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:22%;pointer-events:auto;cursor:pointer;background:radial-gradient(circle at 50% 45%,rgba(255,196,72,.16),rgba(12,8,18,.28) 72%)}
-.victory-plaque{padding:13px 24px;border-radius:18px;text-align:center;background:linear-gradient(180deg,rgba(56,22,20,.92),rgba(26,10,16,.94));border:2.5px solid #ffd65a;box-shadow:0 0 36px rgba(255,180,58,.65),0 12px 30px rgba(0,0,0,.55);animation:victoryPop .42s cubic-bezier(.22,1,.36,1) both}
+.victory-overlay{position:absolute;inset:0;z-index:19;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:22%;pointer-events:auto;cursor:pointer;background:radial-gradient(circle at 50% 45%,rgba(255,196,72,.16),rgba(14,10,8,.28) 72%)}
+.victory-plaque{padding:13px 24px;border-radius:18px;text-align:center;background:linear-gradient(180deg,rgba(56,22,18,.94),rgba(26,11,10,.95));border:2.5px solid #ffd65a;box-shadow:0 0 36px rgba(255,180,58,.65),0 12px 30px rgba(0,0,0,.55);animation:victoryPop .42s cubic-bezier(.22,1,.36,1) both}
 .victory-title{font-size:26px;font-weight:900;letter-spacing:.08em;white-space:nowrap;color:#fff7d6;text-shadow:0 0 18px rgba(255,204,72,.85),0 3px 0 #9a2414}
 .victory-sub{margin-top:5px;font-size:13px;font-weight:800;color:#ffe29a;letter-spacing:.06em}
-.victory-skip{margin-top:10px;font-size:11px;font-weight:700;color:rgba(255,244,214,.76);background:rgba(16,10,22,.62);padding:3px 10px;border-radius:999px}
-@media (max-height:700px){.menu-top{gap:8px;padding-top:calc(8px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px))}.menu-hero{gap:3px;padding-top:0}.brand-title{font-size:32px}.menu-dish-note{display:none}.menu-dock{gap:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom, 0px))}.menu-panel{padding:10px 12px 4px;gap:5px}.dock-row{min-height:32px}.starter-ico-wrap{width:44px;height:44px}.menu-bar{gap:4px}}
+.victory-skip{margin-top:10px;font-size:11px;font-weight:700;color:rgba(255,244,214,.78);background:rgba(22,15,12,.68);padding:3px 10px;border-radius:999px}
+@media (max-height:700px){.menu-top{gap:6px;padding-top:calc(8px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px))}.menu-hero{gap:2px;padding-top:0}.brand-title{font-size:32px}.menu-dish-note{display:none}.menu-dock{gap:3px;padding-bottom:calc(4px + env(safe-area-inset-bottom, 0px))}.menu-panel{padding:9px 10px 4px;gap:5px}.dock-row{min-height:32px}.starter-ico-wrap{width:40px;height:40px}.menu-bar{gap:4px}}
 `;
 
 export function mountWebGame() {
@@ -664,29 +738,27 @@ export function mountWebGame() {
           <div class="xp-dock">
             <div class="xp-strip" id="xp-strip">
               <div class="xp-fill" id="bar-xp" style="width:0%"></div>
-              <div class="xp-overlay">
-                <span class="xp-lv" id="txt-lv">Lv.1</span>
-                <span class="xp-num" id="txt-xp">经验 0 / 48</span>
-                <span style="width:34px"></span>
-              </div>
             </div>
           </div>
           <div class="hud-top">
             <div class="hud-row">
-              <div class="pill" id="hud-clock">19:00 · 05:00</div>
+              <div class="hud-left-group">
+                <span class="lv-chip" id="txt-lv">Lv.1</span>
+                <div class="pill clock-pill" id="hud-clock"><img src="./sprites/guest_boss.png" alt="" /><span id="hud-clock-txt">05:00</span></div>
+              </div>
               <div class="pill" id="hud-stats"><span>喂饱 <span id="hud-fed">0</span></span><span>·</span>${ico(UI_ICONS.coin, 'ico-xs')}<span id="hud-coins">0</span></div>
               <div class="hud-actions">
                 <button class="icon-btn" id="btn-mute" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
-                <button class="icon-btn" id="btn-pause" type="button" aria-label="暂停游戏" title="暂停游戏">暂停</button>
+                <button class="icon-btn" id="btn-pause" type="button" aria-label="暂停游戏" title="暂停游戏"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg></button>
               </div>
             </div>
             <div class="mini-bars">
               <div class="bar-wrap">
-                <div class="bar-fill" id="bar-hp" style="width:100%;background:linear-gradient(90deg,#ff5e57,#ff9f43)"></div>
+                <div class="bar-fill" id="bar-hp" style="width:100%;background:linear-gradient(90deg,#e85442,#ff9b42)"></div>
                 <div class="bar-text" id="txt-hp">耐心 100/100</div>
               </div>
               <div class="bar-wrap">
-                <div class="bar-fill" id="bar-heat" style="width:0%;background:linear-gradient(90deg,#f59e0b,#ef4444)"></div>
+                <div class="bar-fill" id="bar-heat" style="width:0%;background:linear-gradient(90deg,#f59e0b,#e85442)"></div>
                 <div class="bar-text" id="txt-heat">锅气 0%</div>
               </div>
             </div>
@@ -696,6 +768,7 @@ export function mountWebGame() {
             </div>
             <div class="hud-meta-row">
               <div class="equip-strip" id="hud-slots"></div>
+              <div class="equip-tip hidden" id="hud-equip-tip"></div>
               <div class="hud-right-stack">
                 <div class="synergy-bar" id="hud-synergy"></div>
                 <div class="combo-badge hidden" id="hud-combo">10 连喂！</div>
@@ -739,7 +812,7 @@ export function mountWebGame() {
             <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
             <h1 class="brand-title">夜市颠勺王</h1>
             <p class="menu-hook">${CURRENT_CITY.menuHook}</p>
-            <p class="menu-dish-note">城市限定 <b>${CURRENT_CITY.dish}</b> · ${CURRENT_CITY.dishEffect}</p>
+            <p class="menu-dish-note">${CURRENT_CITY.city}限定 · <b>${CURRENT_CITY.dish}</b></p>
           </div>
         </div>
         <div class="menu-dock">
@@ -776,7 +849,7 @@ export function mountWebGame() {
           <div class="hex-banner">
             <div class="hex-head-line">
               <span class="hex-wing"></span>
-              <h2 class="hex-title" id="level-title">选择一个强化</h2>
+              <h2 class="hex-title" id="level-title">添菜上新</h2>
               <span class="hex-wing right"></span>
             </div>
             <div class="hex-sub-row">
@@ -786,7 +859,7 @@ export function mountWebGame() {
           </div>
           <div class="choice-list" id="choice-list"></div>
           <div class="reroll-bar">
-            <button class="reroll-btn hidden" id="btn-reroll" type="button" aria-label="刷新强化"></button>
+            <button class="reroll-btn hidden" id="btn-reroll" type="button" aria-label="刷新菜牌"></button>
           </div>
         </div>
       </div>
@@ -815,10 +888,10 @@ export function mountWebGame() {
           </div>
           <div class="modal-foot">
             <button class="btn btn-primary" id="btn-resume" type="button">继续颠勺</button>
-            <button class="btn btn-secondary" id="btn-settle-pause" type="button">提前收摊结算</button>
-            <div class="pause-danger-row">
-              <button class="btn btn-danger" id="btn-restart-pause" type="button">放弃并重开</button>
-              <button class="btn btn-danger" id="btn-home-pause" type="button">放弃回首页</button>
+            <button class="btn btn-secondary" id="btn-settle-pause" type="button">提前收摊看小票</button>
+            <div class="pause-sub-row">
+              <button class="btn btn-ghost" id="btn-restart-pause" type="button">重新开摊</button>
+              <button class="btn btn-ghost" id="btn-home-pause" type="button">返回首页</button>
             </div>
           </div>
         </div>
@@ -834,37 +907,39 @@ export function mountWebGame() {
 
       <div id="receipt-overlay" class="overlay hidden">
         <div class="receipt-shell">
-          <div class="receipt" id="receipt-card">
-            <h2><span id="rc-heading">夜市销冠小票</span><span class="grade-badge" id="rc-grade">S</span></h2>
-            <div class="sub" id="rc-sub">营业时刻 19:00 · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
-            <div class="r-bonuses hidden" id="rc-bonuses"></div>
-            <div class="sep"></div>
-            <div class="r-row"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
-            <div class="r-row"><span>营业结果</span><span id="rc-result">-</span></div>
-            <div class="r-row"><span>营业时长</span><span id="rc-time">00:00</span></div>
-            <div class="r-row"><span>喂饱食客</span><span id="rc-fed">0 人</span></div>
-            <div class="r-row"><span>最高连喂</span><span id="rc-combo">0 连</span></div>
-            <div class="r-row"><span>完美颠勺</span><span id="rc-perfect">0 次</span></div>
-            <div class="r-row"><span>爆单时刻</span><span id="rc-fever">0 次</span></div>
-            <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
-            <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
-            <div class="sep"></div>
-            <div class="r-loadout" id="rc-loadout"></div>
-            <button class="r-dmg-toggle" id="btn-toggle-damage" type="button" aria-expanded="false">
-              <span id="rc-dmg-summary">查看各菜品输出明细</span>
-              <span class="r-dmg-arrow">▼</span>
-            </button>
-            <div class="r-dmg-panel hidden" id="rc-damage-panel"></div>
-            <div class="stamp" id="rc-title">夜市新锐摊主</div>
-            <div class="barcode"></div>
-            <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
+          <div class="receipt-scroll">
+            <div class="receipt" id="receipt-card">
+              <h2><span id="rc-heading">夜市销冠小票</span><span class="grade-badge" id="rc-grade">S</span></h2>
+              <div class="sub" id="rc-sub">营业时刻 19:00 · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
+              <div class="r-bonuses hidden" id="rc-bonuses"></div>
+              <div class="sep"></div>
+              <div class="r-row" id="rc-row-diff"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
+              <div class="r-row"><span>营业结果</span><span id="rc-result">-</span></div>
+              <div class="r-row"><span>营业时长</span><span id="rc-time">00:00</span></div>
+              <div class="r-row"><span>喂饱食客</span><span id="rc-fed">0 人</span></div>
+              <div class="r-row"><span>最高连喂</span><span id="rc-combo">0 连</span></div>
+              <div class="r-row" id="rc-row-perfect"><span>完美颠勺</span><span id="rc-perfect">0 次</span></div>
+              <div class="r-row" id="rc-row-fever"><span>锅气爆发</span><span id="rc-fever">0 次</span></div>
+              <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
+              <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
+              <div class="sep"></div>
+              <div class="r-loadout" id="rc-loadout"></div>
+              <button class="r-dmg-toggle" id="btn-toggle-damage" type="button" aria-expanded="false">
+                <span id="rc-dmg-summary">查看各菜品输出明细</span>
+                <span class="r-dmg-arrow">▼</span>
+              </button>
+              <div class="r-dmg-panel hidden" id="rc-damage-panel"></div>
+              <div class="stamp" id="rc-title">夜市新锐摊主</div>
+              <div class="barcode"></div>
+              <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
+            </div>
           </div>
           <div class="receipt-actions">
-            <button class="btn btn-reward hidden" id="btn-double-coins" type="button">${ico(UI_ICONS.coin, 'ico-md')} 分享/看视频 · 本局金币 ×2</button>
             <button class="btn btn-primary" id="btn-again" type="button">${ico(UI_ICONS.fire, 'ico-md')} 再来一摊</button>
-            <button class="btn btn-secondary btn-badge hidden" id="btn-upgrade-receipt" type="button">${ico(UI_ICONS.cart, 'ico-md')} 金币够了 · 去小吃车改造<span class="dot-new">可升级</span></button>
+            <button class="btn btn-reward-soft hidden" id="btn-double-coins" type="button">${ico(UI_ICONS.coin, 'ico-sm')} 回头客加赏 · 本局金币 ×2</button>
+            <button class="btn btn-secondary btn-badge hidden" id="btn-upgrade-receipt" type="button">${ico(UI_ICONS.cart, 'ico-sm')} 去改造小吃车<span class="dot-new">可升级</span></button>
             <div class="btn-row">
-              <button class="btn btn-secondary" id="btn-save-receipt" type="button">晒单/保存小票</button>
+              <button class="btn btn-secondary" id="btn-save-receipt" type="button">保存小票</button>
               <button class="btn btn-secondary" id="btn-home-receipt" type="button">返回首页</button>
             </div>
           </div>
@@ -872,17 +947,24 @@ export function mountWebGame() {
       </div>
 
       <div id="revive-overlay" class="overlay hidden" style="z-index:32">
-        <div class="modal-box" style="max-width:340px">
+        <div class="modal-box" style="max-width:348px">
           <div class="modal-head">
-            <h2 class="modal-title">摊位差点爆单！</h2>
-            <span class="pill" id="revive-hint">本局可续命 1 次</span>
+            <h2 class="modal-title">摊位快忙不过来了！</h2>
+            <div class="modal-head-right">
+              <span class="pill" id="revive-hint">本局 1 次</span>
+              <button class="modal-close" id="btn-close-revive-x" type="button" aria-label="跳过续摊">×</button>
+            </div>
           </div>
-          <div class="modal-body" style="text-align:center">
-            <div style="font-size:14px;color:#fff4dc;font-weight:800;line-height:1.6">看一段短片或分享给好友，立刻<strong>回满耐心原地复活</strong>，附带 3 秒无敌护体并震飞全场食客！</div>
+          <div class="modal-body">
+            <div class="revive-perks">
+              <div class="revive-perk"><strong>回满耐心</strong><span>原地续摊</span></div>
+              <div class="revive-perk"><strong>3 秒无敌</strong><span>护体缓冲</span></div>
+              <div class="revive-perk"><strong>震飞全场</strong><span>立刻解围</span></div>
+            </div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-reward" id="btn-revive-go" type="button">${ico(UI_ICONS.fire, 'ico-md')} 免费复活 · 回满耐心</button>
-            <button class="btn btn-ghost" id="btn-revive-skip" type="button">不用了，直接打烊结算</button>
+            <button class="btn btn-reward" id="btn-revive-go" type="button">${ico(UI_ICONS.fire, 'ico-md')} 再添一把火 · 免费续摊</button>
+            <button class="btn btn-ghost" id="btn-revive-skip" type="button">直接收摊结算</button>
           </div>
         </div>
       </div>
@@ -906,7 +988,7 @@ export function mountWebGame() {
             <h2 class="modal-title">适龄提示（8+）</h2>
             <button class="modal-close" id="btn-close-age-x" type="button" aria-label="关闭适龄提示">×</button>
           </div>
-          <div class="modal-body" style="font-size:13px;line-height:1.65;color:#e5d8ec">
+          <div class="modal-body" style="font-size:13px;line-height:1.65;color:#e5d8ca">
             <p style="margin:0">1. 本游戏是一款以中华夜市美食文化为主题的休闲动作生存小游戏，适用于年满 8 周岁及以上的用户，建议未成年人在家长监护下使用游戏产品。</p>
             <p style="margin:0">2. 本游戏画面采用 Q 版手绘卡通风格，不包含暴力、恐怖、赌博等不良内容，玩法积极健康，有助于了解地方美食文化。</p>
             <p style="margin:0">3. 本游戏无需账号登录，纯单机本地存档，不含任何实名外链或强制消费功能。</p>
@@ -919,13 +1001,16 @@ export function mountWebGame() {
 
       <div id="receipt-preview-overlay" class="overlay hidden" style="z-index:35">
         <div class="receipt-preview-box">
-          <div class="receipt-preview-tip" id="receipt-preview-tip">长按下方小票图片保存到相册，发小红书晒单</div>
+          <div class="receipt-preview-head">
+            <div class="receipt-preview-tip" id="receipt-preview-tip">长按下方小票保存到相册</div>
+            <button class="modal-close" id="btn-close-receipt-preview-x" type="button" aria-label="关闭小票预览">×</button>
+          </div>
           <div class="receipt-preview-frame">
             <img id="receipt-preview-img" class="receipt-preview-img" alt="夜市结算小票" />
           </div>
-          <div class="btn-row">
-            <button class="btn btn-primary" id="btn-download-receipt" type="button">直接下载图片</button>
-            <button class="btn btn-secondary" id="btn-close-receipt-preview" type="button">返回结算</button>
+          <div class="btn-row" id="receipt-preview-actions">
+            <button class="btn btn-primary" id="btn-download-receipt" type="button">下载图片</button>
+            <button class="btn btn-secondary" id="btn-close-receipt-preview" type="button">返回</button>
           </div>
         </div>
       </div>
@@ -942,11 +1027,14 @@ export function mountWebGame() {
             </div>
           </div>
           <div class="modal-body">
-            <div class="shop-hint hidden" id="shop-hint">金币不足 · 出摊赚金币后再来升级</div>
             <div id="shop-list" style="display:flex;flex-direction:column;gap:9px"></div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-secondary" id="btn-close-shop" type="button">返回</button>
+            <div class="shop-foot-row">
+              <button class="shop-refund-btn hidden" id="btn-refund-shop" type="button">无损退回金币</button>
+              <button class="btn btn-secondary" id="btn-close-shop" type="button">返回</button>
+              <button class="btn btn-primary hidden" id="btn-start-from-shop" type="button">直接出摊</button>
+            </div>
           </div>
         </div>
       </div>
@@ -962,24 +1050,31 @@ export function mountWebGame() {
               <button class="modal-close" id="btn-close-book-x" type="button" aria-label="关闭图鉴弹窗">×</button>
             </div>
           </div>
+          <div class="book-tabs" role="tablist">
+            <button class="book-tab on" id="tab-book-recipes" type="button" role="tab" aria-selected="true">招牌菜谱</button>
+            <button class="book-tab" id="tab-book-city" type="button" role="tab" aria-selected="false">城市风物</button>
+          </div>
           <div class="modal-body has-fade">
-            <div class="book-city-card" id="book-city-card">
-              <div class="book-city-head">
-                <span class="city-station-tag">${CURRENT_CITY.station}</span>
-                <strong>${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</strong>
-                <span class="city-hashtag">${CURRENT_CITY.hashtag}</span>
-              </div>
-              <div class="book-city-hook">${CURRENT_CITY.menuHook}</div>
-              <div class="book-city-meta">
-                <span>城市限定招牌菜：${CURRENT_CITY.dish}</span>
-                <span>守关：${CURRENT_CITY.bossName}</span>
-                <span>风物：${CURRENT_CITY.culture.join(' · ')}</span>
-              </div>
-              <div class="book-city-lore">${CURRENT_CITY.lore}</div>
+            <div id="book-recipes-pane" style="display:flex;flex-direction:column;gap:9px">
+              <div id="book-list" style="display:flex;flex-direction:column;gap:9px"></div>
             </div>
-            <div class="book-banner" id="book-banner">局内合成招牌套餐即可点亮图鉴，每道永久投喂量 +2%</div>
-            <div class="book-unlock hidden" id="book-unlock"></div>
-            <div id="book-list" style="display:flex;flex-direction:column;gap:9px"></div>
+            <div id="book-city-pane" class="hidden" style="display:flex;flex-direction:column;gap:9px">
+              <div class="book-city-card" id="book-city-card">
+                <div class="book-city-head">
+                  <span class="city-station-tag">${CURRENT_CITY.station}</span>
+                  <strong>${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</strong>
+                  <span class="city-hashtag">${CURRENT_CITY.hashtag}</span>
+                </div>
+                <div class="book-city-hook">${CURRENT_CITY.menuHook}</div>
+                <div class="book-city-meta">
+                  <span>城市限定招牌菜：${CURRENT_CITY.dish}</span>
+                  <span>效果：${CURRENT_CITY.dishEffect}</span>
+                  <span>守关：${CURRENT_CITY.bossName}</span>
+                  <span>风物：${CURRENT_CITY.culture.join(' · ')}</span>
+                </div>
+                <div class="book-city-lore">${CURRENT_CITY.lore}</div>
+              </div>
+            </div>
           </div>
           <div class="modal-foot">
             <button class="btn btn-secondary" id="btn-close-book" type="button">返回</button>
@@ -1258,6 +1353,13 @@ export function mountWebGame() {
   const ageOverlay = $('age-overlay');
   let lastReceiptDataUrl = '';
   let lastReceiptName = '夜市小票.png';
+  let shopFromReceipt = false;
+  let bookTab: 'recipes' | 'city' = 'recipes';
+  let justBoughtIdx = -1;
+  let activeEquipTipKey = '';
+  let equipTipTimer = 0;
+  let pickCommitTimer = 0;
+  const freshUnlockedWeapons = new Set<number>();
 
   // 微信小游戏初始化 & 顶部胶囊按钮安全区避让
   platform.init();
@@ -1268,7 +1370,7 @@ export function mountWebGame() {
   function showToast(msg: string) {
     const el = $('toast');
     el.textContent = msg;
-    // 首页且无弹层时，提示浮在插画留白区，避免盖住顶部入口与底部面板
+    // 首页且无弹层时，提示滑出在顶部金币胶囊正下方，绝不遮挡摊车、橘座或底部面板
     const onHome =
       !menuOverlay.classList.contains('hidden') &&
       shopOverlay.classList.contains('hidden') &&
@@ -1276,18 +1378,7 @@ export function mountWebGame() {
       rankOverlay.classList.contains('hidden') &&
       ageOverlay.classList.contains('hidden');
     el.classList.toggle('menu-toast', onHome);
-    if (onHome) {
-      // 首页提示贴着底部面板上沿浮在插画留白处；等本轮 DOM 更新完成后再量高度，避免面板换行后遮挡入口
-      requestAnimationFrame(() => {
-        if (!el.classList.contains('show')) return;
-        const stageTop = stage.getBoundingClientRect().top;
-        const heroBottom = $('menu-city').getBoundingClientRect().bottom - stageTop;
-        const panelTop = document.querySelector('.menu-panel')!.getBoundingClientRect().top - stageTop;
-        el.style.top = `${Math.round(Math.max(heroBottom + 8, panelTop - 48))}px`;
-      });
-    } else {
-      el.style.top = '';
-    }
+    el.style.top = '';
     el.classList.add('show');
     if (toastTimer) window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => {
@@ -1311,7 +1402,11 @@ export function mountWebGame() {
     prefs.muted = sound.muted;
     persistPrefs(prefs);
     syncMuteButtons();
-    showToast(sound.muted ? '已静音' : '已开启音效');
+    if (!sound.muted) {
+      sound.unlock();
+      sound.play('ui_tap');
+    }
+    showToast(sound.muted ? '已静音' : '已开启声音');
   }
 
   function setInputMode(mode: 'touch' | 'keyboard') {
@@ -1332,12 +1427,23 @@ export function mountWebGame() {
     } else {
       el.classList.add('hidden');
     }
+    $('btn-dash').classList.toggle('kb-compact', inputMode === 'keyboard');
     const guide = $('touch-guide');
     if (inputMode !== 'touch') guide.classList.add('hidden');
   }
 
   function hasAffordableUpgrade(): boolean {
     return save.mods.some((lv) => lv < MAX_MOD_LEVEL && save.coins >= modCost(lv));
+  }
+
+  function hideEquipTip() {
+    activeEquipTipKey = '';
+    if (equipTipTimer) {
+      window.clearTimeout(equipTipTimer);
+      equipTipTimer = 0;
+    }
+    $('hud-equip-tip').classList.add('hidden');
+    $('hud-slots').querySelectorAll('.active-tip').forEach((n) => n.classList.remove('active-tip'));
   }
 
   function resize() {
@@ -1364,26 +1470,46 @@ export function mountWebGame() {
     delete shotGrad.teaEvo;
   }
 
-  function openShop() {
+  function openShop(fromReceipt = false) {
+    sound.play('ui_tap');
+    shopFromReceipt = fromReceipt;
+    justBoughtIdx = -1;
     renderShop();
     shopOverlay.classList.remove('hidden');
   }
 
-  function closeShop() {
+  function closeShop(silent = false) {
+    if (!silent) sound.play('ui_tap');
+    shopFromReceipt = false;
     shopOverlay.classList.add('hidden');
   }
 
+  function setBookTab(tab: 'recipes' | 'city') {
+    bookTab = tab;
+    const isRecipes = tab === 'recipes';
+    $('tab-book-recipes').classList.toggle('on', isRecipes);
+    $('tab-book-recipes').setAttribute('aria-selected', isRecipes ? 'true' : 'false');
+    $('tab-book-city').classList.toggle('on', !isRecipes);
+    $('tab-book-city').setAttribute('aria-selected', isRecipes ? 'false' : 'true');
+    $('book-recipes-pane').classList.toggle('hidden', !isRecipes);
+    $('book-city-pane').classList.toggle('hidden', isRecipes);
+  }
+
   function openBook() {
+    sound.play('ui_tap');
+    setBookTab('recipes');
     renderBook();
     bookOverlay.classList.remove('hidden');
   }
 
-  function closeBook() {
+  function closeBook(silent = false) {
+    if (!silent) sound.play('ui_tap');
     bookOverlay.classList.add('hidden');
   }
 
   function openPause() {
-    if (!game || game.result || game.choices.length) return;
+    if (!game || game.result || game.choices.length || game.pendingRevive || victoryPhase === 'playing') return;
+    hideEquipTip();
     paused = true;
     keys.clear();
     joy.active = false;
@@ -1393,9 +1519,11 @@ export function mountWebGame() {
     pauseOverlay.classList.remove('hidden');
   }
 
-  function closePause() {
+  function closePause(silent = false) {
+    if (!silent) sound.play('ui_tap');
     paused = false;
     pauseOverlay.classList.add('hidden');
+    game?.grantBriefGrace(0.4);
   }
 
   function renderPauseBuild() {
@@ -1403,8 +1531,10 @@ export function mountWebGame() {
     $('ps-time').textContent = formatDuration(game.time + game.overtime);
     $('ps-fed').textContent = `${game.fed} 人`;
     $('ps-coins').textContent = `${game.coins} 金币`;
-    $('btn-settle-pause').textContent =
-      game.coins > 0 ? `提前收摊结算（保留 ${game.coins} 金币）` : '提前收摊结算';
+    const settleBtn = $('btn-settle-pause');
+    const canReceipt = game.fed > 0 || game.coins > 0 || game.time >= 10;
+    settleBtn.classList.toggle('hidden', !canReceipt);
+    settleBtn.textContent = game.coins > 0 ? `提前收摊看小票（${game.coins} 金币）` : '提前收摊看小票';
 
     const wEl = $('ps-weapons');
     wEl.innerHTML = '';
@@ -1466,12 +1596,16 @@ export function mountWebGame() {
         autoReward += m.reward;
       }
     }
+    const coinChip = $('menu-coins');
     if (autoReward > 0) {
       persistSave(save);
       showToast(`里程碑达成 · 自动入账 +${autoReward} 金币`);
+      coinChip.classList.remove('bump');
+      void coinChip.offsetWidth;
+      coinChip.classList.add('bump');
     }
 
-    $('menu-coins').innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} 金币 ${save.coins}`;
+    coinChip.innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} 金币 ${save.coins}`;
     const unlocked = save.book.filter(Boolean).length;
     const bookCountEl = $('menu-book-count');
     bookCountEl.textContent = unlocked > 0 ? `${unlocked}/${WEAPON_COUNT}` : '';
@@ -1510,19 +1644,19 @@ export function mountWebGame() {
         difficultyIdx = d.id;
         prefs.difficultyIdx = d.id;
         persistPrefs(prefs);
-        sound.play('hex_hover');
+        sound.play('ui_tap');
         refreshMenu();
       };
       diffBar.appendChild(btn);
     }
 
-    // 首页只展示已解锁主菜（带菜名），未解锁主菜与解锁条件统一收进图鉴
+    // 首页只展示已解锁主菜并保持单行排布（绝不换行遮挡橘座），新解锁主菜带轻量「新」角标
     if (!isWeaponUnlocked(save, starterIdx)) starterIdx = 0;
     const bar = $('starter-bar');
     bar.innerHTML = '';
     const unlockedWeapons: number[] = [];
     for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) unlockedWeapons.push(i);
-    bar.style.gridTemplateColumns = `repeat(${Math.min(unlockedWeapons.length, 4)}, minmax(0, 1fr))`;
+    bar.classList.toggle('scroll-row', unlockedWeapons.length > 5);
     for (const i of unlockedWeapons) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1530,9 +1664,11 @@ export function mountWebGame() {
       btn.title = `${dishes[i]} · ${DISH_ROLES[i]} · ${starterTraits[i]}`;
       btn.setAttribute('aria-label', `${starterIdx === i ? '已选主菜 ' : '选择主菜 '}${dishes[i]}`);
       btn.setAttribute('aria-pressed', starterIdx === i ? 'true' : 'false');
-      btn.innerHTML = `<span class="starter-ico-wrap"><img class="starter-ico" src="${DISH_ICONS[i]}" alt="" /></span><span class="starter-name">${DISH_SHORT_NAMES[i]}</span>`;
+      const newBadge = freshUnlockedWeapons.has(i) ? '<span class="starter-new">新</span>' : '';
+      btn.innerHTML = `<span class="starter-ico-wrap"><img class="starter-ico" src="${DISH_ICONS[i]}" alt="" />${newBadge}</span><span class="starter-name">${DISH_SHORT_NAMES[i]}</span>`;
       btn.onclick = () => {
-        sound.play('hex_hover');
+        sound.play('ui_tap');
+        freshUnlockedWeapons.delete(i);
         starterIdx = i;
         prefs.starterIdx = i;
         persistPrefs(prefs);
@@ -1540,7 +1676,7 @@ export function mountWebGame() {
       };
       bar.appendChild(btn);
     }
-    $('starter-desc').textContent = `${dishes[starterIdx]} · ${DISH_ROLES[starterIdx]}`;
+    $('starter-desc').textContent = `${dishes[starterIdx]} · ${DISH_SHORT_ROLES[starterIdx]}`;
     $('starter-trait').textContent = starterTraits[starterIdx];
   }
 
@@ -1548,23 +1684,21 @@ export function mountWebGame() {
     $('shop-coins').innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} 金币 ${save.coins}`;
     const list = $('shop-list');
     list.innerHTML = '';
-    let anyLack = false;
     for (let i = 0; i < mods.length; i++) {
       const lv = save.mods[i] || 0;
       const cost = modCost(lv);
       const maxed = lv >= MAX_MOD_LEVEL;
       const lack = Math.max(0, cost - save.coins);
-      if (!maxed && lack > 0) anyLack = true;
       const pips = Array.from({ length: MAX_MOD_LEVEL }, (_, p) => `<span class="shop-pip${p < lv ? ' on' : ''}"></span>`).join('');
       const statLine = maxed
-        ? `当前 <strong>${modStatText(i, lv)}</strong>（已达最高级）`
+        ? `当前 <strong>${modStatText(i, lv)}</strong> · 已满级`
         : lv === 0
           ? `升至 Lv.1：<strong>${modStatText(i, 1)}</strong>`
           : `${modStatText(i, lv)} → <strong>${modStatText(i, lv + 1)}</strong>`;
       const btnLabel = maxed ? '已满级' : `升级 · ${cost} 金币`;
       const btnCls = `buy-btn${maxed ? ' maxed' : lack > 0 ? ' lack' : ''}`;
       const row = document.createElement('div');
-      row.className = 'shop-item';
+      row.className = `shop-item${justBoughtIdx === i ? ' just-bought' : ''}`;
       row.innerHTML = `
         <div class="shop-info">
           <div style="font-weight:900;font-size:14.5px;display:flex;align-items:center;gap:6px">${ico(MOD_ICONS[i] || UI_ICONS.fire, 'ico-md')} ${mods[i]} <span style="color:#ffd65a;font-size:12px">Lv.${lv}/${MAX_MOD_LEVEL}</span></div>
@@ -1577,53 +1711,41 @@ export function mountWebGame() {
       btn.onclick = () => {
         if (maxed) return;
         if (buy(save, i)) {
+          justBoughtIdx = i;
           persistSave(save);
           sound.play(2);
           showToast(`${mods[i]} 升至 Lv.${save.mods[i]}`);
           renderShop();
           refreshMenu();
         } else if (lack > 0) {
-          sound.play('hex_hover');
+          sound.play('ui_tap');
           showToast(`还差 ${lack} 金币，出摊赚金币后可升级`);
         }
       };
       list.appendChild(row);
     }
-    $('shop-hint').classList.toggle('hidden', !anyLack);
+    const spent = spentModCoins(save);
+    const refundBtn = $('btn-refund-shop');
+    refundBtn.classList.toggle('hidden', spent <= 0);
+    refundBtn.textContent = spent > 0 ? `退回 ${spent} 金币` : '无损退回金币';
+    $('btn-start-from-shop').classList.toggle('hidden', !shopFromReceipt);
   }
 
   function renderBook() {
     const unlocked = save.book.filter(Boolean).length;
     $('book-progress').textContent = `${unlocked} / ${WEAPON_COUNT} · +${unlocked * 2}% 投喂`;
-    $('book-banner').textContent =
-      unlocked >= WEAPON_COUNT
-        ? `已集齐全部 ${WEAPON_COUNT} 道招牌套餐 · 全局永久 +${unlocked * 2}% 投喂`
-        : '合成招牌套餐点亮图鉴 · 每道永久 +2% 投喂';
-    // 首页隐藏的未解锁主菜，其解锁条件统一收进图鉴
-    const unlockEl = $('book-unlock');
-    const lockedWeapons: number[] = [];
-    for (let i = 0; i < WEAPON_COUNT; i++) if (!isWeaponUnlocked(save, i)) lockedWeapons.push(i);
-    if (lockedWeapons.length > 0) {
-      unlockEl.classList.remove('hidden');
-      unlockEl.innerHTML =
-        `<div class="book-unlock-title">主菜解锁条件</div>` +
-        lockedWeapons
-          .map((i) => {
-            const extra = i === 6 ? `（${Math.min(200, save.totalFed)}/200）` : '';
-            return `<div class="book-unlock-row">${ico(DISH_ICONS[i], 'ico-sm')}<strong>${dishes[i]}</strong><span>${WEAPON_UNLOCK_HINTS[i]}${extra}</span></div>`;
-          })
-          .join('');
-    } else {
-      unlockEl.classList.add('hidden');
-      unlockEl.innerHTML = '';
-    }
     const list = $('book-list');
     list.innerHTML = '';
     for (let i = 0; i < WEAPON_COUNT; i++) {
       const has = save.book[i];
+      const weaponOpen = isWeaponUnlocked(save, i);
       const item = document.createElement('div');
       item.className = `book-item${has ? '' : ' locked'}`;
       const recipeHtml = `<div class="book-recipe">${ico(DISH_ICONS[i], 'ico-sm')}<span>${dishes[i]} Lv.${MAX_WEAPON_LV}</span><span style="opacity:.6">+</span>${ico(SPICE_ICONS[i], 'ico-sm')}<span>${spices[i]}</span></div>`;
+      const unlockExtra = i === 6 ? `（${Math.min(200, save.totalFed)}/200）` : '';
+      const unlockRow = !weaponOpen
+        ? `<div class="book-unlock-pill">${ico(UI_ICONS.lock, 'ico-xs')} 主菜解锁：${WEAPON_UNLOCK_HINTS[i]}${unlockExtra}</div>`
+        : '';
       if (has) {
         item.innerHTML = `
           <div class="book-head">
@@ -1637,9 +1759,10 @@ export function mountWebGame() {
       } else {
         item.innerHTML = `
           <div class="book-head">
-            <strong style="font-size:14px;display:flex;align-items:center;gap:6px;color:#d0c4da">${ico(UI_ICONS.lock, 'ico-sm')} 未解锁招牌套餐</strong>
-            <span style="font-size:11px;color:#a89bb4">点亮后 +2% 投喂</span>
+            <strong style="font-size:14px;display:flex;align-items:center;gap:6px;color:#dfd0c0">${ico(UI_ICONS.lock, 'ico-sm')} 未解锁招牌套餐</strong>
+            <span style="font-size:11px;color:#b8a594">点亮后 +2% 投喂</span>
           </div>
+          ${unlockRow}
           ${recipeHtml}
         `;
       }
@@ -1649,6 +1772,13 @@ export function mountWebGame() {
 
   function startRun() {
     sound.unlock();
+    sound.play('ui_tap');
+    if (pickCommitTimer) {
+      window.clearTimeout(pickCommitTimer);
+      pickCommitTimer = 0;
+    }
+    hideEquipTip();
+    shopFromReceipt = false;
     save = loadSave();
     runStartBookCount = save.book.filter(Boolean).length;
     runStartCleared = !!save.clears[difficultyIdx];
@@ -1697,6 +1827,14 @@ export function mountWebGame() {
   }
 
   function goHome(openShopAfter = false) {
+    if (pickCommitTimer) {
+      window.clearTimeout(pickCommitTimer);
+      pickCommitTimer = 0;
+    }
+    hideEquipTip();
+    if (game) {
+      for (const nw of game.newlyUnlocked) freshUnlockedWeapons.add(nw);
+    }
     game = null;
     paused = false;
     victoryPhase = 'idle';
@@ -1714,7 +1852,7 @@ export function mountWebGame() {
     levelOverlay.classList.add('hidden');
     menuOverlay.classList.remove('hidden');
     refreshMenu();
-    if (openShopAfter) openShop();
+    if (openShopAfter) openShop(true);
   }
 
   function buildReceiptDataUrl(): { dataUrl: string; filename: string } | null {
@@ -1723,15 +1861,27 @@ export function mountWebGame() {
     const heading = receiptHeading(game.result);
     const dmgReport = game.getDamageReport();
     const dmgRows = dmgReport.filter((r) => r.damage > 0);
-    const tableTop = 592;
+    const showDiff = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id)).length > 1 || game.difficulty > 0;
+    const rows: [string, string][] = [];
+    if (showDiff) rows.push(['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`]);
+    rows.push(['营业结果', game.result]);
+    rows.push(['营业时长', formatDuration(game.time + game.overtime)]);
+    rows.push(['喂饱食客', `${game.fed} 人`]);
+    rows.push(['最高连喂', `${game.maxCombo} 连`]);
+    if (game.perfectCount > 0) rows.push(['完美颠勺', `${game.perfectCount} 次`]);
+    if (game.bursts > 0) rows.push(['锅气爆发', `${game.bursts} 次`]);
+    rows.push(['王牌菜品', game.ace]);
+    rows.push(['本局收入', `${game.coins} 金币`]);
+
+    const tableTop = 186 + rows.length * 46;
     const tableEnd = tableTop + 72 + Math.max(1, dmgRows.length) * 32 + 10;
-    const canvasHeight = Math.max(900, tableEnd + 224);
+    const canvasHeight = Math.max(820, tableEnd + 224);
     const c = document.createElement('canvas');
     c.width = 560;
     c.height = canvasHeight;
     const g = c.getContext('2d')!;
-    const bg = isBlackGold ? '#17121b' : '#faf5e8';
-    g.fillStyle = '#0d0912';
+    const bg = isBlackGold ? '#1c1410' : '#faf5e8';
+    g.fillStyle = '#0e0a08';
     g.fillRect(0, 0, c.width, c.height);
 
     // 锯齿热敏纸底板
@@ -1773,17 +1923,6 @@ export function mountWebGame() {
     g.lineTo(506, 146);
     g.stroke();
 
-    const rows: [string, string][] = [
-      ['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`],
-      ['营业结果', game.result],
-      ['营业时长', formatDuration(game.time + game.overtime)],
-      ['喂饱食客', `${game.fed} 人`],
-      ['最高连喂', `${game.maxCombo} 连`],
-      ['完美颠勺', `${game.perfectCount} 次`],
-      ['爆单时刻', `${game.bursts} 次`],
-      ['王牌菜品', game.ace],
-      ['本局收入', `${game.coins} 金币`],
-    ];
     g.setLineDash([]);
     g.font = 'bold 21px "PingFang SC", sans-serif';
     rows.forEach(([k, v], idx) => {
@@ -1889,31 +2028,58 @@ export function mountWebGame() {
     lastReceiptName = built.filename;
     const img = $('receipt-preview-img') as HTMLImageElement;
     img.src = built.dataUrl;
-    $('receipt-preview-tip').textContent =
-      inputMode === 'touch'
-        ? '长按下方小票图片保存到相册，发小红书晒单'
-        : '右键图片或点下方按钮保存高清小票';
+    const isTouch = inputMode === 'touch';
+    $('receipt-preview-tip').textContent = isTouch
+      ? '长按下方小票保存到相册'
+      : '右键小票或点击下载保存图片';
+    $('btn-download-receipt').classList.toggle('hidden', isTouch);
+    $('receipt-preview-actions').style.gridTemplateColumns = isTouch ? '1fr' : '1fr 1fr';
     receiptPreviewOverlay.classList.remove('hidden');
   }
 
-  function closeReceiptPreview() {
+  function closeReceiptPreview(silent = false) {
+    if (!silent) sound.play('ui_tap');
     receiptPreviewOverlay.classList.add('hidden');
   }
 
   function triggerDirectDownload() {
     if (!lastReceiptDataUrl) return;
+    sound.play('ui_tap');
     const a = document.createElement('a');
     a.href = lastReceiptDataUrl;
     a.download = lastReceiptName;
     a.click();
-    showToast(inputMode === 'touch' ? '若未自动保存，请长按上方小票图片存相册' : '高清热敏小票已保存到本地');
+    showToast('高清小票已保存到本地');
   }
 
   $('btn-start').onclick = startRun;
   $('btn-again').onclick = startRun;
-  $('btn-home-receipt').onclick = () => goHome(false);
+  $('btn-home-receipt').onclick = () => {
+    sound.play('ui_tap');
+    goHome(false);
+  };
   $('btn-upgrade-receipt').onclick = () => goHome(true);
+  $('btn-start-from-shop').onclick = startRun;
+  $('btn-refund-shop').onclick = () => {
+    const refunded = refundMods(save);
+    if (refunded <= 0) return;
+    justBoughtIdx = -1;
+    persistSave(save);
+    sound.play('refund');
+    showToast(`已无损退回 ${refunded} 金币`);
+    renderShop();
+    refreshMenu();
+  };
+  $('tab-book-recipes').onclick = () => {
+    sound.play('ui_tap');
+    setBookTab('recipes');
+  };
+  $('tab-book-city').onclick = () => {
+    sound.play('ui_tap');
+    setBookTab('city');
+  };
   $('btn-toggle-damage').onclick = () => {
+    sound.play('ui_tap');
     const panel = $('rc-damage-panel');
     const btn = $('btn-toggle-damage');
     const summary = $('rc-dmg-summary');
@@ -1933,6 +2099,7 @@ export function mountWebGame() {
   };
   victoryOverlay.onclick = () => {
     if (victoryPhase === 'playing') {
+      sound.play('ui_tap');
       victoryPhase = 'done';
       victoryTimer = 0;
       victoryOverlay.classList.add('hidden');
@@ -1944,73 +2111,88 @@ export function mountWebGame() {
     const records = platform.loadLocalRank();
     const wxNote = platform.isWechat()
       ? '<div class="book-banner">已同步微信好友排行榜 · 本机历史巅峰记录</div>'
-      : '<div class="book-banner">历史巅峰销冠榜 · 微信小游戏环境自动同步好友排行</div>';
+      : '';
     if (!records.length) {
-      list.innerHTML = `${wxNote}<div style="text-align:center;color:#c9b8cf;font-size:13px;padding:24px 0">还没有营业记录，快出摊抢占夜市榜首！</div>`;
+      list.innerHTML = `${wxNote}<div style="text-align:center;color:#cbb7a3;font-size:13px;padding:24px 0">还没有营业记录，快出摊抢占夜市榜首！</div>`;
       return;
     }
     list.innerHTML =
       wxNote +
       records
-        .map(
-          (r, idx) => `
+        .map((r, idx) => {
+          const rankCls = idx === 0 ? ' top1' : idx === 1 ? ' top2' : idx === 2 ? ' top3' : '';
+          return `
       <div class="rank-item">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="rank-idx">${idx + 1}</span>
-          <div>
-            <div style="font-weight:900;color:#fff4dc">${r.title} <span style="color:#ffd65a;font-size:11px">${r.grade}</span></div>
-            <div style="font-size:11px;color:#c9b8cf">${DIFFICULTIES[r.difficulty]?.name ?? '夜市试营业'}</div>
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span class="rank-idx${rankCls}">${idx + 1}</span>
+          <div style="min-width:0">
+            <div style="font-weight:900;color:#fff4dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.title} <span style="color:#ffd65a;font-size:11px">${r.grade}</span></div>
+            <div style="font-size:11px;color:#cbb7a3">${DIFFICULTIES[r.difficulty]?.name ?? '夜市试营业'}</div>
           </div>
         </div>
-        <div style="text-align:right">
+        <div style="text-align:right;flex-shrink:0">
           <div style="font-weight:900;color:#ffd65a">喂饱 ${r.fed} 人</div>
-          <div style="font-size:11px;color:#c9b8cf">${r.coins} 金币</div>
+          <div style="font-size:11px;color:#cbb7a3">${r.coins} 金币</div>
         </div>
-      </div>`
-        )
+      </div>`;
+        })
         .join('');
   }
 
   $('btn-rank').onclick = () => {
+    sound.play('ui_tap');
     renderRank();
     rankOverlay.classList.remove('hidden');
   };
-  const closeRank = () => rankOverlay.classList.add('hidden');
-  $('btn-close-rank').onclick = closeRank;
-  $('btn-close-rank-x').onclick = closeRank;
+  const closeRank = (silent = false) => {
+    if (!silent) sound.play('ui_tap');
+    rankOverlay.classList.add('hidden');
+  };
+  $('btn-close-rank').onclick = () => closeRank();
+  $('btn-close-rank-x').onclick = () => closeRank();
   rankOverlay.addEventListener('click', (e) => {
     if (e.target === rankOverlay) closeRank();
   });
 
-  $('btn-age-tip').onclick = () => ageOverlay.classList.remove('hidden');
-  const closeAge = () => ageOverlay.classList.add('hidden');
-  $('btn-close-age').onclick = closeAge;
-  $('btn-close-age-x').onclick = closeAge;
+  $('btn-age-tip').onclick = () => {
+    sound.play('ui_tap');
+    ageOverlay.classList.remove('hidden');
+  };
+  const closeAge = (silent = false) => {
+    if (!silent) sound.play('ui_tap');
+    ageOverlay.classList.add('hidden');
+  };
+  $('btn-close-age').onclick = () => closeAge();
+  $('btn-close-age-x').onclick = () => closeAge();
   ageOverlay.addEventListener('click', (e) => {
     if (e.target === ageOverlay) closeAge();
   });
 
-  $('btn-revive-go').onclick = () => {
+  const skipRevive = () => {
     if (!game || !game.pendingRevive) return;
-    sound.unlock();
-    platform.requestReward('revive', '我快在《夜市颠勺王》顶不住了，快来帮我加把火回满耐心！', () => {
-      if (game && game.revive()) {
-        reviveOverlay.classList.add('hidden');
-        showToast('耐心回满！3 秒无敌护体！');
-        updateHud();
-      }
-    });
-  };
-  $('btn-revive-skip').onclick = () => {
-    if (!game || !game.pendingRevive) return;
+    sound.play('ui_tap');
     reviveOverlay.classList.add('hidden');
     game.declineRevive();
     updateHud();
   };
+  $('btn-revive-go').onclick = () => {
+    if (!game || !game.pendingRevive) return;
+    sound.unlock();
+    sound.play('ui_tap');
+    platform.requestReward('revive', '我快在《夜市颠勺王》忙不过来了，快来帮我加把火回满耐心！', () => {
+      if (game && game.revive()) {
+        reviveOverlay.classList.add('hidden');
+        updateHud();
+      }
+    });
+  };
+  $('btn-revive-skip').onclick = skipRevive;
+  $('btn-close-revive-x').onclick = skipRevive;
 
   $('btn-double-coins').onclick = () => {
     if (!game || game.doubleClaimed || game.coins <= 0) return;
     sound.unlock();
+    sound.play('ui_tap');
     const baseCoins = game.coins;
     platform.requestReward('double_coins', `我在《夜市颠勺王》一局喂饱 ${game.fed} 人，帮我翻倍今夜营业额！`, () => {
       if (game && game.claimDoubleCoins()) {
@@ -2023,47 +2205,100 @@ export function mountWebGame() {
   };
 
   $('btn-save-receipt').onclick = () => {
+    sound.play('ui_tap');
     if (game && platform.isWechat()) {
       platform.shareResult(`我在《夜市颠勺王》荣获「${game.title}」(${game.grade})，一局喂饱 ${game.fed} 人！`);
+    }
+    if (inputMode === 'keyboard' && !platform.isWechat()) {
+      const built = buildReceiptDataUrl();
+      if (built) {
+        lastReceiptDataUrl = built.dataUrl;
+        lastReceiptName = built.filename;
+        triggerDirectDownload();
+        return;
+      }
     }
     openReceiptPreview();
   };
   $('btn-download-receipt').onclick = triggerDirectDownload;
-  $('btn-close-receipt-preview').onclick = closeReceiptPreview;
+  $('btn-close-receipt-preview').onclick = () => closeReceiptPreview();
+  $('btn-close-receipt-preview-x').onclick = () => closeReceiptPreview();
   receiptPreviewOverlay.addEventListener('click', (e) => {
     if (e.target === receiptPreviewOverlay) closeReceiptPreview();
   });
-  $('btn-shop').onclick = openShop;
-  $('btn-close-shop').onclick = closeShop;
-  $('btn-close-shop-x').onclick = closeShop;
+  $('btn-shop').onclick = () => openShop(false);
+  $('btn-close-shop').onclick = () => closeShop();
+  $('btn-close-shop-x').onclick = () => closeShop();
   shopOverlay.addEventListener('click', (e) => {
     if (e.target === shopOverlay) closeShop();
   });
 
   $('btn-book').onclick = openBook;
-  $('btn-close-book').onclick = closeBook;
-  $('btn-close-book-x').onclick = closeBook;
+  $('btn-close-book').onclick = () => closeBook();
+  $('btn-close-book-x').onclick = () => closeBook();
   bookOverlay.addEventListener('click', (e) => {
     if (e.target === bookOverlay) closeBook();
   });
-  // 桌面宽屏点击舞台两侧暗区同样可关闭改造/图鉴弹窗
+  pauseOverlay.addEventListener('click', (e) => {
+    if (e.target === pauseOverlay) closePause();
+  });
+  // 桌面宽屏点击舞台两侧暗区统一关闭全部可收回弹窗
   app.addEventListener('click', (e) => {
     if (e.target !== app) return;
-    if (!shopOverlay.classList.contains('hidden')) closeShop();
+    if (!receiptPreviewOverlay.classList.contains('hidden')) closeReceiptPreview();
+    else if (!ageOverlay.classList.contains('hidden')) closeAge();
+    else if (!rankOverlay.classList.contains('hidden')) closeRank();
+    else if (!shopOverlay.classList.contains('hidden')) closeShop();
     else if (!bookOverlay.classList.contains('hidden')) closeBook();
+    else if (paused) closePause();
   });
 
   $('btn-mute').onclick = toggleMute;
   $('btn-mute-menu').onclick = toggleMute;
   $('btn-mute-pause').onclick = toggleMute;
-  $('btn-pause').onclick = openPause;
-  $('btn-resume').onclick = closePause;
-  $('btn-close-pause').onclick = closePause;
-  $('btn-restart-pause').onclick = startRun;
-  $('btn-home-pause').onclick = () => goHome(false);
+  $('btn-pause').onclick = () => {
+    sound.play('ui_tap');
+    openPause();
+  };
+  $('btn-resume').onclick = () => closePause();
+  $('btn-close-pause').onclick = () => closePause();
+  $('btn-restart-pause').onclick = () => {
+    const banked = game ? game.bankRunProgress() : 0;
+    startRun();
+    if (banked > 0) showToast(`上局 +${banked} 金币已自动入账`);
+  };
+  $('btn-home-pause').onclick = () => {
+    sound.play('ui_tap');
+    const banked = game ? game.bankRunProgress() : 0;
+    goHome(false);
+    if (banked > 0) showToast(`本局 +${banked} 金币已自动入账`);
+  };
+
+  function commitChoice(cid: number, cardEl?: HTMLElement) {
+    if (!game || !game.choices.length || performance.now() < choiceUnlockAt || pickCommitTimer) return;
+    sound.unlock();
+    const list = $('choice-list');
+    const chosen = cardEl ?? (list.children[game.choices.indexOf(cid)] as HTMLElement | undefined);
+    if (chosen) {
+      chosen.classList.add('picked');
+      Array.from(list.children).forEach((el) => {
+        if (el !== chosen) el.classList.add('dimmed');
+      });
+      sound.play('ui_tap');
+      pickCommitTimer = window.setTimeout(() => {
+        pickCommitTimer = 0;
+        if (!game) return;
+        game.choose(cid);
+        updateHud();
+      }, 140);
+    } else {
+      game.choose(cid);
+      updateHud();
+    }
+  }
 
   function doReroll() {
-    if (!game || !game.choices.length || performance.now() < choiceUnlockAt) return;
+    if (!game || !game.choices.length || performance.now() < choiceUnlockAt || pickCommitTimer) return;
     sound.unlock();
     const afterReroll = () => {
       if (!game) return;
@@ -2081,9 +2316,9 @@ export function mountWebGame() {
       return;
     }
     if (game.adRerollsLeft > 0) {
-      platform.requestReward('reroll', '来《夜市颠勺王》帮我刷新一手招牌神装！', () => {
+      platform.requestReward('reroll', '来《夜市颠勺王》帮我刷新一手招牌菜牌！', () => {
         if (game && game.grantAdReroll()) {
-          showToast('激励刷新成功！');
+          showToast('菜牌已刷新！');
           afterReroll();
         }
       });
@@ -2093,6 +2328,7 @@ export function mountWebGame() {
 
   $('btn-settle-pause').onclick = () => {
     if (!game) return;
+    sound.play('ui_tap');
     paused = false;
     pauseOverlay.classList.add('hidden');
     game.finish('提前打烊');
@@ -2100,7 +2336,7 @@ export function mountWebGame() {
   };
 
   function triggerDash() {
-    if (!game || paused || game.result || game.choices.length) return;
+    if (!game || paused || game.result || game.choices.length || game.pendingRevive) return;
     let ix = joy.active ? joy.dx : 0;
     let iy = joy.active ? joy.dy : 0;
     if (keys.has('w') || keys.has('arrowup')) iy -= 1;
@@ -2123,41 +2359,68 @@ export function mountWebGame() {
     const k = e.key.toLowerCase();
     setInputMode('keyboard');
     keys.add(k);
-    if ((e.code === 'Space' || k === 'shift') && game && !paused && !game.result && !game.choices.length) {
+    if ((e.code === 'Space' || k === 'shift') && game && !paused && !game.result && !game.choices.length && !game.pendingRevive) {
       e.preventDefault();
       triggerDash();
+      return;
     }
     if (game && game.choices.length && performance.now() >= choiceUnlockAt) {
       if (k === '1' || k === '2' || k === '3') {
-        sound.unlock();
         const choice = game.choices[Number(k) - 1];
-        if (choice !== undefined) {
-          game.choose(choice);
-          updateHud();
-        }
-      } else if (k === 'r' && game.rerolls > 0) {
+        if (choice !== undefined) commitChoice(choice);
+      } else if (k === 'r' && (game.rerolls > 0 || game.adRerollsLeft > 0)) {
         doReroll();
+      }
+      return;
+    }
+    if (k === 'enter' || e.code === 'Space') {
+      const noSubModal =
+        shopOverlay.classList.contains('hidden') &&
+        bookOverlay.classList.contains('hidden') &&
+        rankOverlay.classList.contains('hidden') &&
+        ageOverlay.classList.contains('hidden') &&
+        receiptPreviewOverlay.classList.contains('hidden');
+      if (!menuOverlay.classList.contains('hidden') && noSubModal) {
+        e.preventDefault();
+        startRun();
+        return;
+      }
+      if (!receiptOverlay.classList.contains('hidden') && receiptPreviewOverlay.classList.contains('hidden')) {
+        e.preventDefault();
+        startRun();
+        return;
+      }
+      if (paused && k === 'enter') {
+        e.preventDefault();
+        closePause();
+        return;
       }
     }
     if (k === 'escape') {
       if (!receiptPreviewOverlay.classList.contains('hidden')) {
         closeReceiptPreview();
+      } else if (!ageOverlay.classList.contains('hidden')) {
+        closeAge();
+      } else if (!rankOverlay.classList.contains('hidden')) {
+        closeRank();
       } else if (!shopOverlay.classList.contains('hidden')) {
         closeShop();
       } else if (!bookOverlay.classList.contains('hidden')) {
         closeBook();
+      } else if (!reviveOverlay.classList.contains('hidden')) {
+        skipRevive();
       } else if (paused) {
         closePause();
-      } else if (game && !game.result && !game.choices.length) {
+      } else if (game && !game.result && !game.choices.length && victoryPhase !== 'playing') {
         openPause();
       }
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
-  // 切后台或窗口失焦时自动暂停，保护战斗中不掉血
+  // 切后台或窗口失焦时自动暂停，保护战斗中不掉血（排除复活与胜利烟花防止弹窗叠罗汉）
   const autoPauseIfPlaying = () => {
-    if (game && !paused && !game.result && !game.choices.length) {
+    if (game && !paused && !game.result && !game.choices.length && !game.pendingRevive && victoryPhase !== 'playing') {
       openPause();
     }
   };
@@ -2176,8 +2439,9 @@ export function mountWebGame() {
 
   canvas.addEventListener('pointerdown', (e) => {
     sound.unlock();
+    hideEquipTip();
     if (e.pointerType === 'touch') setInputMode('touch');
-    if (!game || paused || game.result || game.choices.length) return;
+    if (!game || paused || game.result || game.choices.length || game.pendingRevive) return;
     const pt = stagePoint(e);
     joy.active = true;
     joy.id = e.pointerId;
@@ -2210,35 +2474,90 @@ export function mountWebGame() {
   canvas.addEventListener('pointerup', releaseJoy);
   canvas.addEventListener('pointercancel', releaseJoy);
 
-  function renderLoadoutIcons(target: HTMLElement, g: Game) {
+  $('hud-equip-tip').addEventListener('click', (e) => {
+    e.stopPropagation();
+    hideEquipTip();
+  });
+
+  function renderLoadoutIcons(target: HTMLElement, g: Game, interactive = false, showEmptySlots = false) {
     const eqW: { i: number; lv: number }[] = [];
     const eqP: { i: number; lv: number }[] = [];
     for (let i = 0; i < WEAPON_COUNT; i++) {
       if (g.weapons[i] > 0) eqW.push({ i, lv: g.weapons[i] });
       if (g.passives[i] > 0) eqP.push({ i, lv: g.passives[i] });
     }
-    let html = '';
-    for (const it of eqW) {
-      const isEvo = it.lv === 6;
-      html += `<div class="equip-cell${isEvo ? ' evo' : ''}" title="${isEvo ? packageNames[it.i] : dishes[it.i]}">${ico(DISH_ICONS[it.i], 'ico-sm')}<span class="equip-lv">${isEvo ? '满' : it.lv}</span></div>`;
+    target.innerHTML = '';
+    const appendCell = (kind: 'w' | 'p', id: number, lv: number) => {
+      const isEvo = kind === 'w' && lv === 6;
+      const cell = document.createElement(interactive ? 'button' : 'div');
+      if (interactive) (cell as HTMLButtonElement).type = 'button';
+      cell.className = `equip-cell${kind === 'p' ? ' spice' : ''}${isEvo ? ' evo' : ''}`;
+      const name = kind === 'w' ? (isEvo ? packageNames[id] : dishes[id]) : spices[id];
+      const detail =
+        kind === 'w'
+          ? isEvo
+            ? packageEffects[id]
+            : DISH_ROLES[id]
+          : effects[id];
+      cell.title = `${name} · ${detail}`;
+      cell.innerHTML = `${ico(kind === 'w' ? DISH_ICONS[id] : SPICE_ICONS[id], kind === 'w' ? 'ico-sm' : 'ico-xs')}<span class="equip-lv">${isEvo ? '满' : lv}</span>`;
+      if (interactive) {
+        const key = `${kind}_${id}`;
+        cell.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        cell.onclick = (ev) => {
+          ev.stopPropagation();
+          sound.play('ui_tap');
+          if (activeEquipTipKey === key) {
+            hideEquipTip();
+            return;
+          }
+          hideEquipTip();
+          activeEquipTipKey = key;
+          cell.classList.add('active-tip');
+          const tip = $('hud-equip-tip');
+          tip.innerHTML = `${name} ${isEvo ? '招牌套餐' : `Lv.${lv}`}<span>${detail}</span>`;
+          tip.classList.remove('hidden');
+          equipTipTimer = window.setTimeout(hideEquipTip, 2800);
+        };
+      }
+      target.appendChild(cell);
+    };
+    for (const it of eqW) appendCell('w', it.i, it.lv);
+    if (showEmptySlots) {
+      for (let k = eqW.length; k < MAX_SLOTS; k++) {
+        const emp = document.createElement('div');
+        emp.className = 'equip-cell empty';
+        emp.title = '空主菜槽位';
+        target.appendChild(emp);
+      }
     }
-    if (eqW.length && eqP.length) html += '<span class="equip-div"></span>';
-    for (const it of eqP) {
-      html += `<div class="equip-cell spice" title="${spices[it.i]}">${ico(SPICE_ICONS[it.i], 'ico-xs')}<span class="equip-lv">${it.lv}</span></div>`;
+    if ((eqW.length || showEmptySlots) && (eqP.length || showEmptySlots)) {
+      const div = document.createElement('span');
+      div.className = 'equip-div';
+      target.appendChild(div);
     }
-    target.innerHTML = html;
+    for (const it of eqP) appendCell('p', it.i, it.lv);
+    if (showEmptySlots) {
+      for (let k = eqP.length; k < MAX_SLOTS; k++) {
+        const emp = document.createElement('div');
+        emp.className = 'equip-cell spice empty';
+        emp.title = '空调料槽位';
+        target.appendChild(emp);
+      }
+    }
   }
 
   function updateHud() {
     if (!game) return;
     const clockEl = $('hud-clock');
+    const clockTxt = $('hud-clock-txt');
     if (game.boss && game.boss.life > 0) {
       clockEl.classList.add('boss-time');
-      setText(clockEl, `决战 · ${formatDuration(game.overtime)}`);
+      setText(clockTxt, `决战 ${formatDuration(game.overtime)}`);
     } else {
       clockEl.classList.remove('boss-time');
       const remain = Math.max(0, BOSS_SPAWN_TIME - game.time);
-      setText(clockEl, `${formatNightClock(game.time)} · 距博主 ${formatDuration(remain)}`);
+      setText(clockTxt, formatDuration(remain));
     }
     // 高频更新数值只改文本节点，避免每 60ms 重新解析 innerHTML 并重建金币图标
     setText($('hud-fed'), `${game.fed}`);
@@ -2247,7 +2566,6 @@ export function mountWebGame() {
 
     const xpPct = Math.max(0, Math.min(100, (game.xp / game.need) * 100));
     $('bar-xp').style.width = `${xpPct}%`;
-    setText($('txt-xp'), `经验 ${Math.floor(game.xp)} / ${game.need}`);
     $('xp-strip').classList.toggle('near', xpPct >= 80);
 
     const hpPct = Math.max(0, Math.min(100, (game.hp / game.max) * 100));
@@ -2257,7 +2575,7 @@ export function mountWebGame() {
 
     const heatPct = game.fever > 0 ? Math.min(100, (game.fever / 8) * 100) : Math.min(100, (game.heat / game.heatThreshold) * 100);
     $('bar-heat').style.width = `${heatPct}%`;
-    setText($('txt-heat'), game.fever > 0 ? `爆单 ${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatPct)}%`);
+    setText($('txt-heat'), game.fever > 0 ? `锅气爆发 ${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatPct)}%`);
 
     const bossWrap = $('boss-wrap');
     if (game.boss && game.boss.life > 0) {
@@ -2270,11 +2588,11 @@ export function mountWebGame() {
       bossWrap.classList.add('hidden');
     }
 
-    // 仅渲染已装备槽位，且变化时才更新 DOM
+    // 仅渲染已装备槽位，且变化时才更新 DOM（支持轻触看详情、再点收回）
     const slotKey = `${game.weapons.join(',')}|${game.passives.join(',')}`;
     if (slotKey !== lastSlotKey) {
       lastSlotKey = slotKey;
-      renderLoadoutIcons($('hud-slots'), game);
+      renderLoadoutIcons($('hud-slots'), game, true, false);
     }
 
     // 极简羁绊徽章（仅激活 2/3 件套时展示）
@@ -2363,11 +2681,11 @@ export function mountWebGame() {
     if (game.messageTime > 0 && game.notice) {
       noticeText = game.notice;
     } else if (game.banquet) {
-      noticeText = `团建大圆桌 · 坚持 ${game.banquet.progress.toFixed(1)}/${game.banquet.need}s (剩 ${Math.ceil(game.banquet.timeLeft)}s)`;
+      noticeText = `团建大圆桌 · ${game.banquet.progress.toFixed(1)}/${game.banquet.need}s (剩 ${Math.ceil(game.banquet.timeLeft)}s)`;
     } else if (game.rush > 0) {
-      noticeText = `爆单客流潮 · 剩 ${Math.ceil(game.rush)}s`;
+      noticeText = `夜宵高峰 · 剩 ${Math.ceil(game.rush)}s`;
     } else if (game.time > 10 && game.time < BOSS_SPAWN_TIME - 5 && secToRush <= 3) {
-      noticeText = `客流高峰 ${Math.ceil(secToRush)} 秒后涌来！`;
+      noticeText = `夜宵高峰 ${Math.ceil(secToRush)} 秒后涌来！`;
     }
     if (game.tauntTime > 0 && game.tauntBanner) {
       setText($('rival-text'), game.tauntBanner);
@@ -2406,23 +2724,27 @@ export function mountWebGame() {
       const wasHidden = levelOverlay.classList.contains('hidden');
       lastChoicesKey = choicesKey;
       if (game.choices.length) {
-        if (wasHidden) choiceUnlockAt = performance.now() + 280;
-        $('level-title').textContent = game.chest ? '开启热搜宝箱' : '选择一个强化';
+        hideEquipTip();
+        if (wasHidden) choiceUnlockAt = performance.now() + 260;
+        $('level-title').textContent = game.chest ? '大胃王赏菜' : '添菜上新';
         $('level-badge').textContent = `Lv.${game.level}`;
-        renderLoadoutIcons($('level-loadout'), game);
+        renderLoadoutIcons($('level-loadout'), game, false, true);
 
         const rerollSvg =
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>';
         const rerollBtn = $('btn-reroll') as HTMLButtonElement;
+        const rKeyHint = inputMode === 'keyboard' ? '<span class="key-cap">R</span>' : '';
         if (game.rerolls > 0) {
           rerollBtn.classList.remove('hidden', 'ad-reroll');
-          rerollBtn.innerHTML = `${rerollSvg}<span class="reroll-count">${game.rerolls}</span>`;
-          rerollBtn.setAttribute('aria-label', `刷新强化，剩余 ${game.rerolls} 次`);
+          rerollBtn.innerHTML = `${rerollSvg}<span>换一批</span><span class="reroll-count">${game.rerolls}</span>${rKeyHint}`;
+          rerollBtn.setAttribute('aria-label', `换一批菜牌，剩余 ${game.rerolls} 次`);
         } else if (game.adRerollsLeft > 0) {
+          const rMode = platform.rewardMode('reroll');
+          const rLabel = rMode === 'ad' ? '看短片再换' : rMode === 'share' ? '分享再换' : '再换一批';
           rerollBtn.classList.remove('hidden');
           rerollBtn.classList.add('ad-reroll');
-          rerollBtn.innerHTML = `${rerollSvg}<span class="reroll-count">赠</span>`;
-          rerollBtn.setAttribute('aria-label', `看视频或分享免费再刷 1 次（剩 ${game.adRerollsLeft} 次）`);
+          rerollBtn.innerHTML = `${rerollSvg}<span>${rLabel}</span><span class="reroll-count">${game.adRerollsLeft}</span>${rKeyHint}`;
+          rerollBtn.setAttribute('aria-label', `${rLabel}，剩余 ${game.adRerollsLeft} 次`);
         } else {
           rerollBtn.classList.add('hidden');
           rerollBtn.classList.remove('ad-reroll');
@@ -2447,12 +2769,7 @@ export function mountWebGame() {
             <div class="choice-desc">${m.desc}</div>
           `;
           card.onmouseenter = () => sound.play('hex_hover');
-          card.onclick = () => {
-            if (performance.now() < choiceUnlockAt) return;
-            sound.unlock();
-            game?.choose(cid);
-            updateHud();
-          };
+          card.onclick = () => commitChoice(cid, card);
           list.appendChild(card);
         });
         levelOverlay.classList.remove('hidden');
@@ -2461,7 +2778,14 @@ export function mountWebGame() {
       }
     }
 
-    // 倒地复活挽留弹窗
+    // 倒地续摊弹窗（按运行环境自动匹配激励文案）
+    if (game.pendingRevive) {
+      const mode = platform.rewardMode('revive');
+      const goLabel = mode === 'ad' ? '看短片 · 免费续摊' : mode === 'share' ? '分享好友 · 免费续摊' : '再添一把火 · 免费续摊';
+      const goBtn = $('btn-revive-go');
+      const expected = `${ico(UI_ICONS.fire, 'ico-md')} ${goLabel}`;
+      if (goBtn.innerHTML !== expected) goBtn.innerHTML = expected;
+    }
     reviveOverlay.classList.toggle('hidden', !game.pendingRevive);
 
     // 喂服 500 万粉毒舌博主：先放 1.35 秒慢镜烟花终结演出，再顺滑拉出夜市销冠小票
@@ -2484,8 +2808,10 @@ export function mountWebGame() {
 
     if (game.result && !receiptShown && victoryPhase !== 'playing') {
       receiptShown = true;
+      hideEquipTip();
       victoryOverlay.classList.add('hidden');
       reviveOverlay.classList.add('hidden');
+      for (const nw of game.newlyUnlocked) freshUnlockedWeapons.add(nw);
       platform.reportScore({
         fed: game.fed,
         coins: game.coins,
@@ -2496,6 +2822,11 @@ export function mountWebGame() {
       const card = $('receipt-card');
       const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
       card.classList.toggle('black-gold', isBlackGold);
+      const showDiffRow = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id)).length > 1 || game.difficulty > 0;
+      $('rc-row-diff').classList.toggle('hidden', !showDiffRow);
+      $('rc-row-perfect').classList.toggle('hidden', game.perfectCount <= 0);
+      $('rc-row-fever').classList.toggle('hidden', game.bursts <= 0);
+
       $('rc-heading').textContent = receiptHeading(game.result);
       $('rc-grade').textContent = game.grade;
       $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
@@ -2591,13 +2922,22 @@ export function mountWebGame() {
         bonusEl.classList.add('hidden');
       }
 
-      // 结算金币翻倍激励入口 & 去改造直达按钮
+      // 结算金币翻倍激励入口（环境自适应文案）& 去改造直达按钮
+      const dblMode = platform.rewardMode('double_coins');
+      const dblLabel =
+        dblMode === 'ad'
+          ? '看短片 · 本局金币 ×2'
+          : dblMode === 'share'
+            ? '分享好友 · 本局金币 ×2'
+            : '回头客加赏 · 本局金币 ×2';
+      $('btn-double-coins').innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} ${dblLabel}`;
       $('btn-double-coins').classList.toggle('hidden', game.coins <= 0 || game.doubleClaimed);
       $('btn-upgrade-receipt').classList.toggle('hidden', !hasAffordableUpgrade());
 
       const allBook = save.book.every(Boolean);
       $('rc-foot').textContent = allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃';
       receiptOverlay.classList.remove('hidden');
+      setTimeout(() => sound.play('stamp'), 220);
     }
   }
 
@@ -3315,6 +3655,18 @@ export function mountWebGame() {
     // 6. 玩家手绘小吃车
     ctx.save();
     ctx.translate(game.player.x, game.player.y);
+    if (game.canPerfectDash) {
+      const pPulse = 0.5 + 0.5 * Math.sin(now * 0.02);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 224, 102, ${(0.58 + pPulse * 0.36).toFixed(2)})`;
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([12, 8]);
+      ctx.rotate(now * 0.004);
+      ctx.beginPath();
+      ctx.arc(0, 0, 64 + pPulse * 6, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (game.shield > 0) {
       ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
       ctx.lineWidth = 4;
@@ -3588,15 +3940,21 @@ export function mountWebGame() {
 
     ctx.restore();
 
-    // 10. 夜市头顶灯笼串、边缘柔暗角聚焦与 Fever/进化光幕（渐变对象按视口尺寸缓存复用）
-    drawLanterns(now);
+    // 10. 屏外关键目标方向指示箭头 + 边缘柔暗角聚焦与爆发/进化光幕（去掉与顶栏穿帮的头顶灯笼串）
+    drawOffscreenArrows(now, camX, camY);
     if (!vigGrad) {
       vigGrad = ctx.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.62, cx, cy, Math.max(cx, cy) * 1.15);
-      vigGrad.addColorStop(0, 'rgba(10, 6, 16, 0)');
-      vigGrad.addColorStop(1, 'rgba(10, 6, 16, 0.34)');
+      vigGrad.addColorStop(0, 'rgba(14, 9, 8, 0)');
+      vigGrad.addColorStop(1, 'rgba(14, 9, 8, 0.34)');
     }
     ctx.fillStyle = vigGrad;
     ctx.fillRect(0, 0, VIEW_W, viewH);
+    if (game.hp / Math.max(1, game.max) < 0.28) {
+      const lowPulse = 0.14 + 0.1 * Math.sin(now * 0.01);
+      ctx.strokeStyle = `rgba(232, 68, 52, ${lowPulse.toFixed(2)})`;
+      ctx.lineWidth = 24;
+      ctx.strokeRect(0, 0, VIEW_W, viewH);
+    }
     if (game.evoFlash > 0) {
       ctx.fillStyle = `rgba(255, 224, 110, ${(game.evoFlash * 0.7).toFixed(2)})`;
       ctx.fillRect(0, 0, VIEW_W, viewH);
@@ -3630,6 +3988,83 @@ export function mountWebGame() {
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  /** 屏外关键目标方向箭头（大圆桌 / 橘座 / 美食探子 / 吸金磁铁 / 大胃王礼盒 / 精英与博主）：不靠长文字，余光即知往哪边走 */
+  function drawOffscreenArrows(now: number, camX: number, camY: number) {
+    if (!game) return;
+    const markers: { x: number; y: number; color: string; tag: string }[] = [];
+    if (game.banquet) {
+      markers.push({ x: game.banquet.x, y: game.banquet.y, color: '#ffd65a', tag: '桌' });
+    }
+    for (const e of game.guests.items) {
+      if (e.life <= 0 || e.leave > 0) continue;
+      if (e.kind === 6) markers.push({ x: e.x, y: e.y, color: '#fb923c', tag: '猫' });
+      else if (e.kind === 9) markers.push({ x: e.x, y: e.y, color: '#ffe066', tag: '探' });
+      else if (e.kind === 5) markers.push({ x: e.x, y: e.y, color: '#ff8a3d', tag: '胃' });
+      else if (e.kind === 7) markers.push({ x: e.x, y: e.y, color: '#ef4444', tag: '博' });
+    }
+    for (const l of game.loot.items) {
+      if (l.life <= 0) continue;
+      if (l.kind === 2) markers.push({ x: l.x, y: l.y, color: '#ffd65a', tag: '礼' });
+      else if (l.kind === 3) markers.push({ x: l.x, y: l.y, color: '#f87171', tag: '磁' });
+    }
+    if (!markers.length) return;
+
+    const minX = 44;
+    const maxX = VIEW_W - 44;
+    const minY = 178;
+    const maxY = viewH - 96;
+    const cx = VIEW_W / 2;
+    const cy = viewH / 2;
+    const pulse = 1 + Math.sin(now * 0.008) * 0.08;
+
+    for (const m of markers) {
+      const sx = m.x - camX + cx;
+      const sy = m.y - camY + cy;
+      if (sx >= 24 && sx <= VIEW_W - 24 && sy >= 132 && sy <= viewH - 44) continue;
+      const ang = Math.atan2(sy - cy, sx - cx);
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      const tx = dx > 0.001 ? (maxX - cx) / dx : dx < -0.001 ? (minX - cx) / dx : Infinity;
+      const ty = dy > 0.001 ? (maxY - cy) / dy : dy < -0.001 ? (minY - cy) / dy : Infinity;
+      const t = Math.min(tx, ty);
+      const px = Math.max(minX, Math.min(maxX, cx + dx * t));
+      const py = Math.max(minY, Math.min(maxY, cy + dy * t));
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(pulse, pulse);
+      // 指向箭头
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = m.color;
+      ctx.strokeStyle = '#1c120d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(26, 0);
+      ctx.lineTo(13, -9);
+      ctx.lineTo(13, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // 圆形底牌 + 单字徽章
+      ctx.fillStyle = 'rgba(26, 17, 13, 0.92)';
+      ctx.strokeStyle = m.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff7e6';
+      ctx.font = '900 13px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(m.tag, 0, 1);
+      ctx.restore();
+    }
+    ctx.textBaseline = 'alphabetic';
   }
 
   function drawLanterns(now: number) {
@@ -3676,7 +4111,7 @@ export function mountWebGame() {
     last = now;
     const dt = Math.min(0.05, rawDt);
 
-    const playing = !!(game && !paused && !game.result && !game.choices.length);
+    const playing = !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive);
     if (playing && game) {
       let ix = joy.active ? joy.dx : 0;
       let iy = joy.active ? joy.dy : 0;

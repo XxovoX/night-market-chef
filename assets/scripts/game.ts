@@ -22,7 +22,7 @@ export const DEFAULT_UNLOCKED_WEAPONS = [0, 1, 4]
 export const WEAPON_UNLOCK_HINTS = [
   '初始开放',
   '初始开放',
-  '单局触发 2 次爆单解锁',
+  '单局触发 2 次锅气爆发解锁',
   '单局达成 30 连喂解锁',
   '初始开放',
   '单局喂饱 1 只深夜大胃王解锁',
@@ -189,7 +189,7 @@ export const effects = [
   '暴击 +8% · 弹速 +10%（满级：暴击弹丸）',
   '穿透 +1 · 移速 +5%（满级：颠勺冷却 -20%）',
   '暴伤 +15% · 打Boss +15%（满级：Boss暴伤+30%）',
-  '锅气 +20% · 击退+（满级：撞击追加 40 投喂）',
+  '锅气 +20% · 击退 +18%（满级：撞击追加 40 投喂）',
   '拾取 +18% · 升级回复耐心（满级：拾取加速）',
 ]
 
@@ -200,7 +200,7 @@ export const benefits = [
   '拾取范围 +12%',
   '耐心上限 +15',
   '经验 +8% · Lv.3/6/8重随+1',
-  '爆单所需锅气 -3',
+  '爆发所需锅气 -3',
 ]
 export const MOD_COSTS = [40, 80, 140, 240, 380, 560, 800, 1100]
 
@@ -217,7 +217,7 @@ export interface IDifficulty {
 export const DIFFICULTIES: IDifficulty[] = [
   { id: 0, name: '夜市试营业', desc: '标准客流与难度 · 适合首局开荒', hpMul: 1.0, spdMul: 1.0, coinMul: 1.0, badge: '普通' },
   { id: 1, name: '周末黄金周', desc: '食客胃口 1.45x · 移速 1.15x · 金币 1.6x', hpMul: 1.45, spdMul: 1.15, coinMul: 1.6, badge: '进阶' },
-  { id: 2, name: '网红爆单夜', desc: '食客胃口 2.0x · 移速 1.25x · 金币 2.4x', hpMul: 2.0, spdMul: 1.25, coinMul: 2.4, badge: '地狱' },
+  { id: 2, name: '网红不夜城', desc: '食客胃口 2.0x · 移速 1.25x · 金币 2.4x', hpMul: 2.0, spdMul: 1.25, coinMul: 2.4, badge: '地狱' },
 ]
 
 export type HexTier = 'silver' | 'gold' | 'prism'
@@ -245,7 +245,7 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 35, tier: 'prism', name: '吃饱二次爆香', desc: '食客吃饱原地炸香投喂周围' },
   { id: 36, tier: 'prism', name: '飞签一分二', desc: '任意暴击或喂饱分裂 2 根追踪签' },
   { id: 37, tier: 'prism', name: '全街辣味传染', desc: '所有食客吃辣都有概率喷火乱撞', requireTag: 'spicy' },
-  { id: 38, tier: 'prism', name: '爆单永动机', desc: '锅气翻倍 · 爆单降落全屏金币雨' },
+  { id: 38, tier: 'prism', name: '锅气永动机', desc: '锅气翻倍 · 爆发降落全屏金币雨' },
   // 2.0 新增海克斯 (39..40)
   { id: 39, tier: 'silver', name: '铁锅热得快', desc: '颠勺滑步冷却 -25% · 气浪范围 +30%' },
   { id: 40, tier: 'prism', name: '双灶并炒', desc: '全武器冷却 -20% · 耐心上限 -20%' },
@@ -302,7 +302,7 @@ export interface IMilestone {
 
 export const MILESTONES: IMilestone[] = [
   { id: 0, title: '累计喂饱 50 名食客', reward: 50, target: 50, progress: (s) => s.totalFed },
-  { id: 1, title: '累计触发 2 次爆单', reward: 80, target: 2, progress: (s) => s.totalBursts },
+  { id: 1, title: '累计触发 2 次锅气爆发', reward: 80, target: 2, progress: (s) => s.totalBursts },
   { id: 2, title: '合成点亮 1 道招牌套餐', reward: 120, target: 1, progress: (s) => s.book.filter(Boolean).length },
   { id: 3, title: '喂服 500 万粉毒舌博主', reward: 200, target: 1, progress: (s) => s.wins },
 ]
@@ -550,6 +550,21 @@ export function buy(s: Save, i: number) {
   s.coins -= cost
   s.mods[i]++
   return true
+}
+export function spentModCoins(s: Save): number {
+  let total = 0
+  for (let i = 0; i < mods.length; i++) {
+    const lv = Math.min(MAX_MOD_LEVEL, Math.max(0, s.mods[i] || 0))
+    for (let k = 0; k < lv; k++) total += modCost(k)
+  }
+  return total
+}
+export function refundMods(s: Save): number {
+  const total = spentModCoins(s)
+  if (total <= 0) return 0
+  s.coins += total
+  for (let i = 0; i < mods.length; i++) s.mods[i] = 0
+  return total
 }
 
 export type EffectKind = 'hit' | 'crit' | 'fed' | 'fever' | 'boom' | 'hurt' | 'evo' | 'dash' | 'pickup_xp' | 'pickup_coin'
@@ -849,7 +864,7 @@ export class Game {
     const totalOut = this.output.reduce((a, b) => a + b, 0)
     if (spicyOut > totalOut * 0.6 && this.fed >= 20) return '川渝辣椒终结者'
     if (this.output[7] > totalOut * 0.45 && this.fed >= 20) return '非遗糖画传人'
-    if (this.bursts >= 3) return '满街爆单王'
+    if (this.bursts >= 3) return '满街锅气王'
     if (this.gotCat) return '橘猫御用厨神'
     if (this.result === '夜市销冠') return '今夜夜市销冠'
     if (this.fed >= 120) return '深夜颠勺大师'
@@ -1119,7 +1134,26 @@ export class Game {
   declineRevive() {
     if (!this.pendingRevive) return
     this.pendingRevive = false
-    this.finish('爆单崩溃')
+    this.finish('忙不过来')
+  }
+
+  grantBriefGrace(sec = 0.4) {
+    this.dashInvuln = Math.max(this.dashInvuln, sec)
+  }
+
+  bankRunProgress(): number {
+    if (this.result) return 0
+    const earned = this.coins
+    if (earned > 0 || this.fed > 0 || this.bursts > 0) {
+      this.save.coins += earned
+      this.save.totalFed += this.fed
+      this.save.totalBursts += this.bursts
+      this.coins = 0
+      this.fed = 0
+      this.bursts = 0
+      this.persist()
+    }
+    return earned
   }
 
   claimDoubleCoins(): boolean {
@@ -1177,6 +1211,7 @@ export class Game {
     }
     this.choices = []
     this.offer()
+    if (!this.choices.length) this.grantBriefGrace(0.4)
   }
 
   ignite(duration = 8) {
@@ -1193,7 +1228,7 @@ export class Game {
         c.power = 2
       }
     }
-    this.say('满街爆单！')
+    this.say('锅气爆发！')
   }
 
   finish(reason: string) {
@@ -1281,7 +1316,7 @@ export class Game {
     const x = Math.max(-ARENA_HALF_W + 210, Math.min(ARENA_HALF_W - 210, this.player.x + Math.cos(a) * 260))
     const y = Math.max(-ARENA_HALF_H + 210, Math.min(ARENA_HALF_H - 210, this.player.y + Math.sin(a) * 220))
     this.banquet = { x, y, r: 180, timeLeft: 25, progress: 0, need: 12 }
-    this.say('突发大单：公司团建包场！进大圆桌坚持 12 秒赢宝箱')
+    this.say('团建大圆桌！守 12 秒赢礼盒')
   }
 
   schedule(dt: number) {
@@ -1303,7 +1338,7 @@ export class Game {
       v.x = Math.max(-ARENA_HALF_W + 90, Math.min(ARENA_HALF_W - 90, v.x))
       v.y = Math.max(-ARENA_HALF_H + 90, Math.min(ARENA_HALF_H - 90, v.y))
       this.vents = [v]
-      this.say('热辣井盖喷气啦！踩上去移速火力飙升！')
+      this.say('蒸汽井盖喷气！踩上增伤提速')
     }
     if (at(30)) {
       for (let j = 0; j < 7; j++) {
@@ -1318,16 +1353,16 @@ export class Game {
       const my = Math.max(-ARENA_HALF_H + 80, Math.min(ARENA_HALF_H - 80, this.player.y + Math.sin(ma) * 135))
       const mag = this.loot.add(3, mx, my, 24)
       mag.power = 1
-      this.say('开市福利！捡起吸金磁铁，全屏一键收割！')
+      this.say('吸金磁铁出现了！')
     }
     if (at(60)) {
       this.spawnRingSwarm(1, 14, cap)
-      this.say('大学生夜宵团包场来袭！')
+      this.say('大学生夜宵团来袭！')
     }
     if (at(135) || at(225)) {
       // 避开 90s 首只大胃王与井盖潮重叠，阶梯合围（135s 12人 / 225s 16人）
       this.spawnRingSwarm(t >= 200 ? 1 : 0, t >= 200 ? 16 : 12, cap)
-      this.say('食客合围！善用颠勺滑步破围！')
+      this.say('食客合围！颠勺滑步突围')
     }
     if (at(75) || at(240) || (this.difficulty >= 1 && at(135))) {
       this.startBanquet()
@@ -1339,20 +1374,20 @@ export class Game {
     }
     if (at(165)) {
       this.spawn(9)
-      this.say('神秘美食探子现身！18 秒内追上喂饱触发超级爆单')
+      this.say('美食探子现身！18 秒内追上喂饱')
     }
     if (at(this.nextCat)) {
       this.spawn(6)
-      this.say('喂饱橘猫，帮你捡金币')
+      this.say('橘座来了！喂饱帮你吸金')
       this.nextCat += 100 + rand(40)
     }
     if (at(180)) {
       this.spawnRingSwarm(1, 16, cap)
-      this.say('网红打卡潮 · 20 秒人海来袭！')
+      this.say('网红打卡潮 · 20 秒人海来袭')
       this.rivalSay(CURRENT_CITY.bossTauntWave)
       if (this.difficulty === 2) {
         this.spawn(5)
-        this.say('地狱加码：探店副手提前进场！')
+        this.say('地狱加码：探店副手进场！')
       }
     }
     if (!this.boss && at(BOSS_SPAWN_TIME)) {
@@ -1369,7 +1404,7 @@ export class Game {
       const b = this.guests.add(8, bx, by)
       b.hp = b.maxHp = stats[8][0]
       b.r = stats[8][5]
-      if (isFirstBarrel) this.say('发现爆香辣油桶！打爆它清场撒金币！')
+      if (isFirstBarrel) this.say('辣油桶出现！打爆清场掉金币')
     }
     if (Math.floor(t / 45) > Math.floor((t - dt) / 45)) {
       const a = rand(TAU)
@@ -1381,7 +1416,7 @@ export class Game {
         return v
       })
       this.rush = 10
-      this.say('爆单客流潮！踩井盖辣味飙升！')
+      this.say('夜宵高峰！踩井盖火力飙升')
     }
     const ventDur = (this.hexes[6] ? 28 : 15) + (this.starterWeapon === 2 ? 4 : 0)
     if (t >= 30 && t < 45) this.vents = []
@@ -1652,7 +1687,7 @@ export class Game {
       // 神秘美食探子被喂饱
       this.vipCoinBonus += 0.25
       this.ignite(12)
-      this.say('神秘探子五星盛赞！12 秒超级爆单 + 金币永久 +25%')
+      this.say('探子盛赞！12 秒超级爆发 · 金币 +25%')
       this.loot.add(1, e.x, e.y).power = Math.round(60 * this.diffCfg.coinMul)
       return
     }
@@ -2195,7 +2230,7 @@ export class Game {
         if (this.enableRevivePrompt && this.revivesLeft > 0) {
           this.pendingRevive = true
         } else {
-          this.finish('爆单崩溃')
+          this.finish('忙不过来')
         }
       }
     }
@@ -2312,7 +2347,7 @@ export class Game {
           this.heal(30)
           this.sound('pickup_chest')
           this.onEffect('evo', p.x, p.y)
-          this.say('团建大单达成！热搜宝箱 + 120 金币 + 30 耐心')
+          this.say('团建达成！礼盒 +120 金币 +30 耐心')
           this.banquet = null
         }
       }
@@ -2459,7 +2494,7 @@ export class Game {
           this.bossInvuln = 1.5 // 1.5 秒狂暴转场无敌保护，防止高爆发直接蒸发跳过二阶段演出
           this.camZoomPulse = 0.08
           this.rivalSay(CURRENT_CITY.bossTauntPhase2)
-          this.say('Boss 狂暴二阶段！躲开聚光灯，打爆辣油桶反杀！')
+          this.say('博主二阶段！躲聚光灯打辣油桶')
           this.spotlights = [
             { x: e.x - 160, y: e.y, r: 68 },
             { x: e.x + 160, y: e.y, r: 68 },
@@ -2713,7 +2748,7 @@ export class Game {
         } else if (q.kind === 3) {
           this.magnet = 1.6
           this.sound('pickup_magnet')
-          this.say('吸金大磁铁！全屏一键收摊！')
+          this.say('全屏吸金收摊！')
         } else {
           this.heal(q.power)
           this.sound('pickup_chest')

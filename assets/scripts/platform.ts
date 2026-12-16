@@ -45,6 +45,14 @@ export const platform = {
     return getWx() !== null;
   },
 
+  /** 按当前运行环境判断激励路径：激励视频 / 微信分享 / 离线直领 */
+  rewardMode(scene: RewardScene): 'ad' | 'share' | 'offline' {
+    const wx = getWx();
+    if (wx?.createRewardedVideoAd && WX_AD_UNIT_IDS[scene]) return 'ad';
+    if (wx?.shareAppMessage) return 'share';
+    return 'offline';
+  },
+
   init() {
     const wx = getWx();
     if (wx?.showShareMenu) {

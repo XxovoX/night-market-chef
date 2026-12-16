@@ -638,12 +638,12 @@ export class SoundEngine {
     src.stop(t + dur + 0.015);
   }
 
-  play(ev: number | SoundEvent | 'hex_hover') {
+  play(ev: number | SoundEvent | 'hex_hover' | 'ui_tap' | 'stamp' | 'refund') {
     if (this.muted) return;
     const key = typeof ev === 'number' ? (ev === 0 ? 'hit_0' : ev === 1 ? 'fed' : ev === 2 ? 'hex_reveal_gold' : 'fever') : ev;
     const nowMs = performance.now();
     const throttle =
-      key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory' || key === 'level_up'
+      key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory' || key === 'level_up' || key === 'ui_tap' || key === 'stamp' || key === 'refund'
         ? 18
         : key === 'pickup_xp'
           ? 34
@@ -789,9 +789,27 @@ export class SoundEngine {
         this.tone(360, 1480, 0.24, 'triangle', 0.045, 0.04);
         break;
       case 'hex_hover':
-        // 金铲铲海克斯悬停：极脆金属齿轮微动“咔哒”轻触
+        // 轻脆竹木轻触声
         this.fmBell(1480, 2.756, 1.4, 0.045, 0.065, 0, 0, false);
         this.noise(0.014, 'highpass', 4200, 0.035, 0, 0, false);
+        break;
+      case 'ui_tap':
+        // 全站通用轻脆竹木按键声：干脆克制，有独立游戏手绘微触感
+        this.tone(540 * jit(), 340, 0.04, 'triangle', 0.085, 0, 0, false);
+        this.fmBell(1240, 2.2, 0.8, 0.038, 0.055, 0, 0, false);
+        this.noise(0.012, 'bandpass', 2600, 0.028, 0, 0, false);
+        break;
+      case 'stamp':
+        // 结算小票称号红印章“啪”盖章顿挫声
+        this.tone(170, 52, 0.13, 'sine', 0.24, 0, 0, false);
+        this.noise(0.042, 'bandpass', 1400, 0.12, 0, 0, false);
+        this.fmBell(740, 1.8, 1.1, 0.09, 0.075, 0.01, 0, false);
+        break;
+      case 'refund':
+        // 无损退回改造金币：三声清亮回袋铜钱声
+        this.tone(784, 987, 0.065, 'triangle', 0.11, 0, -0.2, false);
+        this.tone(987, 1175, 0.065, 'triangle', 0.11, 0.055, 0, false);
+        this.tone(1175, 1568, 0.12, 'sine', 0.13, 0.11, 0.2, true);
         break;
       case 'hex_reroll': {
         // 1:1 复刻金铲铲 / 云顶之弈 D 牌刷新：金属拨杆咔嗒 + 左中右三卡高速黄铜滚翻 + 收银机清脆落锁（连刷音高微升）
@@ -914,7 +932,7 @@ export class SoundEngine {
   }
 }
 
-/** 轻快国风夜市循环背景音乐（优先播放离线古筝/竹笛/堂鼓采样循环，爆单自动提速升温；解码前无缝五声音阶兜底） */
+/** 轻快国风夜市循环背景音乐（优先播放离线古筝/竹笛/堂鼓采样循环，锅气爆发自动提速升温；解码前无缝五声音阶兜底） */
 export class NightMarketBGM {
   private step = 0;
   private accum = 0;
