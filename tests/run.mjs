@@ -22,6 +22,9 @@ const {
   isWeaponUnlocked,
   isDifficultyUnlocked,
   packageNames,
+  effects,
+  spiceMaxEffects,
+  spiceTotalEffect,
   WEAPON_COUNT,
   MAX_SLOTS,
   MAX_WEAPON_LV,
@@ -808,6 +811,29 @@ assert.ok(
   webSrc.indexOf('id="order-dock"') > webSrc.indexOf('id="hud"') &&
     webSrc.indexOf('id="order-dock"') < webSrc.indexOf('id="menu-overlay"'),
   '局内临时订单面板 #order-dock 必须位于 #hud 内部，禁止误放进暂停弹窗导致战斗时不可见'
+);
+
+// 22. 升级选卡“只写本次增量、满级才揭晓满级效果”文案规范守卫
+assert.equal(effects.length, WEAPON_COUNT, '调料基础效果数组长度必须等于主菜数量');
+assert.equal(spiceMaxEffects.length, WEAPON_COUNT, '调料满级质变数组长度必须等于主菜数量');
+for (let i = 0; i < WEAPON_COUNT; i++) {
+  assert.ok(!effects[i].includes('满级'), `effects[${i}] 不得在基础文案中剧透满级效果，请仅写单级增量`);
+  const lv1 = spiceTotalEffect(i, 1);
+  const lv2 = spiceTotalEffect(i, 2);
+  const lv3 = spiceTotalEffect(i, 3);
+  assert.ok(!lv1.includes(spiceMaxEffects[i]) && !lv2.includes(spiceMaxEffects[i]), `调料 ${i} 在 Lv.1/Lv.2 提示中不得提前显示满级效果`);
+  assert.ok(lv3.includes(spiceMaxEffects[i]), `调料 ${i} 满级 Lv.3 提示必须包含对应满级效果`);
+}
+assert.ok(spiceTotalEffect(0, 1).includes('-8%') && spiceTotalEffect(0, 2).includes('-16%') && spiceTotalEffect(0, 3).includes('-24%'));
+const deltaBlock = webSrc.match(/const SPICE_DELTA_DESC = \[([\s\S]*?)\];/);
+const maxBlock = webSrc.match(/const SPICE_MAX_DESC = \[([\s\S]*?)\];/);
+assert.ok(deltaBlock && maxBlock, 'web.ts 必须将调料升级文案拆分为 SPICE_DELTA_DESC（常规增量）与 SPICE_MAX_DESC（升至满级）');
+assert.ok(!deltaBlock[1].includes('满级') && !webSrc.includes('满级：'), '未满级调料选卡禁止标注“满级：”未来效果');
+assert.ok(
+  webSrc.includes('desc: hitsMax ? SPICE_MAX_DESC[idx] : SPICE_DELTA_DESC[idx]') &&
+    webSrc.includes('spiceTotalEffect(id, lv)') &&
+    !HEX_AUGMENTS.some((h) => h.desc.includes('顿帧') || h.desc.includes('辣味投喂量 +35%')),
+  '升级三选一必须仅在升至满级时显示满级质变，装备提示需按当前等级汇总，且绝活文案不得含术语黑话或与数值不符'
 );
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

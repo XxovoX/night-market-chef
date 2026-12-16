@@ -31,6 +31,7 @@ import {
   refundMods,
   restore,
   spentModCoins,
+  spiceTotalEffect,
   spices,
   starterTraits,
 } from './assets/scripts/game';
@@ -156,15 +157,37 @@ function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: numb
   g.fill();
 }
 
-const SPICE_SHORT_DESC = [
-  '冷却\u00A0-8%\n满级：焦香回锅气',
-  '范围\u00A0+12%\n满级：减速增伤\u00A015%',
-  '投喂量\u00A0+12%\n满级：快饱一口喂满',
-  '暴击\u00A0+8% · 弹速\u00A0+10%\n满级：暴击弹丸',
-  '穿透\u00A0+1 · 移速\u00A0+5%\n满级：颠勺冷却\u00A0-20%',
-  '暴伤\u00A0+15% · Boss\u00A0+15%\n满级：Boss暴伤\u00A0+30%',
-  '锅气\u00A0+20% · 击退\u00A0+18%\n满级：撞击追伤\u00A040',
-  '拾取\u00A0+18% · 升级回耐心\n满级：拾取加速',
+const DISH_CARD_ROLES = [
+  '扇形齐射烤串\n穿透前方食客',
+  '环绕护身蒸笼\n贴身持续投喂',
+  '抛投沸腾红油\n持续范围灼烧',
+  '高弹牛肉丸\n食客间连续弹射',
+  '直线回旋冷面\n去程返程双倍',
+  '高压工夫茶柱\n远距穿透锁敌',
+  '周身香气冲击\n击退并附易伤',
+  '召唤糖画小兽\n自动寻敌巡猎',
+];
+
+const SPICE_DELTA_DESC = [
+  '全菜冷却\u00A0-8%',
+  '投喂范围\u00A0+12%',
+  '全菜投喂\u00A0+12%',
+  '暴击率\u00A0+8%\n弹速\u00A0+10%',
+  '穿透\u00A0+1\n移速\u00A0+5%',
+  '暴伤\u00A0+15%\n对Boss\u00A0+15%',
+  '锅气\u00A0+20%\n击退\u00A0+18%',
+  '拾取\u00A0+18%\n升级回\u00A08\u00A0耐心',
+];
+
+const SPICE_MAX_DESC = [
+  '全菜冷却\u00A0-8%\n命中几率回锅气',
+  '投喂范围\u00A0+12%\n减速目标\u00A0+15%',
+  '全菜投喂\u00A0+12%\n快饱一口喂满',
+  '暴击率\u00A0+8%\n弹速\u00A0+10%\n暴击溅射弹丸',
+  '穿透\u00A0+1\n移速\u00A0+5%\n颠勺冷却\u00A0-20%',
+  '暴伤\u00A0+15%\n对Boss\u00A0+15%\nBoss暴伤\u00A0+30%',
+  '锅气\u00A0+20%\n击退\u00A0+18%\n撞击加\u00A040\u00A0投喂',
+  '拾取\u00A0+18%\n升级回\u00A08\u00A0耐心\n拾取短暂提速',
 ];
 
 const CHOICE_META = (game: Game, id: number) => {
@@ -173,33 +196,33 @@ const CHOICE_META = (game: Game, id: number) => {
     const next = lv + 1;
     let desc = '';
     if (lv === 0) {
-      desc = DISH_ROLES[id];
+      desc = DISH_CARD_ROLES[id] || DISH_ROLES[id];
     } else if (id === 0) {
-      desc = `齐射 ${lv}→${next} 根\n投喂量提升`;
+      desc = next === 2 || next === 4 ? '齐射\u00A0+1\u00A0根\n穿透\u00A0+1\n投喂与攻速提升' : '齐射\u00A0+1\u00A0根\n投喂与攻速提升';
     } else if (id === 1) {
       const curN = Math.min(5, lv + 1);
       const nextN = Math.min(5, next + 1);
-      desc = nextN > curN ? `蒸笼 ${curN}→${nextN} 只\n转速与投喂提升` : '5 只蒸笼提速\n投喂量大幅提升';
+      desc = nextN > curN ? '蒸笼\u00A0+1\u00A0只\n转速与投喂提升' : '转速加快\n投喂大幅提升';
     } else if (id === 2) {
-      desc = next === 3 ? '一次落 2 锅\n范围扩大' : next === 5 ? '一次落 3 锅\n灼烧大增' : '红油范围扩大\n灼烧提升';
+      desc = next === 3 || next === 5 ? '热油锅\u00A0+1\u00A0口\n范围与灼烧提升' : '红油范围扩大\n灼烧与持续提升';
     } else if (id === 3) {
-      desc = next === 4 ? '双丸齐发\n弹射 +1 次' : '弹射 +1 次\n弹速提升';
+      desc = next === 4 ? '齐发\u00A0+1\u00A0颗\n弹射\u00A0+1\u00A0次' : '弹射\u00A0+1\u00A0次\n投喂与攻速提升';
     } else if (id === 4) {
-      desc = lv < 4 ? `${lv}→${next} 张齐飞\n面皮加大` : '面皮加大加宽\n往返投喂提升';
+      desc = lv < 4 ? '冷面\u00A0+1\u00A0张\n面皮加宽' : '面皮大幅加宽\n投喂与攻速提升';
     } else if (id === 5) {
-      desc = next === 3 ? '双茶柱齐喷\n射程提升' : next === 5 ? '三茶柱横扫\n投喂提升' : '茶柱加粗\n投喂提升';
+      desc = next === 3 || next === 5 ? '茶柱\u00A0+1\u00A0道\n射程与投喂提升' : '射程与持续提升\n投喂量增加';
     } else if (id === 6) {
-      desc = '香气圈扩大\n击退与投喂提升';
+      desc = '香气范围扩大\n击退与投喂提升';
     } else {
       const counts = [2, 2, 3, 3, 4];
       const curN = counts[Math.min(4, lv - 1)];
       const nextN = counts[Math.min(4, next - 1)];
-      desc = nextN > curN ? `糖兽 ${curN}→${nextN} 只\n巡猎提速` : '糖兽移速加快\n巡猎续航提升';
+      desc = nextN > curN ? '糖兽\u00A0+1\u00A0只\n巡猎与投喂提升' : '糖兽体型加大\n续航与投喂提升';
     }
 
     return {
       icon: DISH_ICONS[id],
-      badge: lv === 0 ? '新主菜' : `Lv.${lv}→${next}`,
+      badge: lv === 0 ? '新主菜' : next === MAX_WEAPON_LV ? 'Lv.4→满' : `Lv.${lv}→${next}`,
       title: dishes[id],
       desc,
       tier: 'gold' as const,
@@ -208,11 +231,15 @@ const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT * 2) {
     const idx = id - WEAPON_COUNT;
     const lv = game.passives[idx];
+    const next = lv + 1;
+    const hitsMax = next >= 3;
+    const hasPartner = game.weapons[idx] > 0 && game.weapons[idx] < 6;
+    const badge = hitsMax ? 'Lv.2→满' : lv === 0 ? (hasPartner ? `配${DISH_SHORT_NAMES[idx]}` : '新调料') : `Lv.${lv}→${next}`;
     return {
       icon: SPICE_ICONS[idx],
-      badge: lv === 0 ? '调料' : `Lv.${lv}→${lv + 1}`,
+      badge,
       title: spices[idx],
-      desc: SPICE_SHORT_DESC[idx] || effects[idx],
+      desc: hitsMax ? SPICE_MAX_DESC[idx] : SPICE_DELTA_DESC[idx] || effects[idx],
       tier: 'silver' as const,
     };
   }
@@ -224,7 +251,7 @@ const CHOICE_META = (game: Game, id: number) => {
       '九宫格连片沸腾\n高额热油灼烧',
       '五弹爆香掉金币\n单挑往返连弹',
       '巨型面皮全屏扫\n返程高伤灼烧',
-      '三道高压茶瀑\n打Boss +40%',
+      '三道高压茶瀑\n对Boss\u00A0+40%',
       '核爆香气击退\n附带易伤毒雾',
       '三条金龙巡猎\n游走糖丝减速',
     ][idx];
@@ -237,13 +264,13 @@ const CHOICE_META = (game: Game, id: number) => {
     };
   }
   if (id === WEAPON_COUNT * 3) {
-    return { icon: UI_ICONS.drink, badge: '补给', title: '冰镇酸梅汤', desc: '立刻恢复\n35 点耐心', tier: 'silver' as const };
+    return { icon: UI_ICONS.drink, badge: '补给', title: '冰镇酸梅汤', desc: '立刻恢复\n35\u00A0点耐心', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客打赏', desc: '立刻获得\n30 金币', tier: 'gold' as const };
+    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客打赏', desc: '立刻获得\n30\u00A0金币', tier: 'gold' as const };
   }
   if (id === WEAPON_COUNT * 3 + 2) {
-    return { icon: UI_ICONS.fire, badge: '爆发', title: '猛火颠勺', desc: '立刻触发\n锅气爆发', tier: 'prism' as const };
+    return { icon: UI_ICONS.fire, badge: '爆发', title: '猛火颠勺', desc: '立刻触发\n8\u00A0秒锅气爆发', tier: 'prism' as const };
   }
   const hexIdx = HEX_AUGMENTS.findIndex((h) => h.id === id);
   const hex = hexIdx >= 0 ? HEX_AUGMENTS[hexIdx] : undefined;
@@ -266,7 +293,10 @@ const CHOICE_META = (game: Game, id: number) => {
   ];
   const tierBadge = hex?.tier === 'prism' ? '绝活' : hex?.tier === 'gold' ? '拿手' : '巧手';
   const rawDesc = hex?.desc || '';
-  const fmtDesc = (rawDesc.includes(' · ') ? rawDesc.replace(' · ', '\n') : rawDesc.replace('并回复', '\n并回复')).replace(/ ([+-]\d)/g, '\u00A0$1');
+  const fmtDesc = rawDesc
+    .replace(' · ', '\n')
+    .replace(/ ([+-]?\d)/g, '\u00A0$1')
+    .replace(/(\d) ([人根秒点金耐])/g, '$1\u00A0$2');
   return {
     icon: hexIcons[hexIdx] || UI_ICONS.fire,
     badge: tierBadge,
@@ -2642,7 +2672,7 @@ export function mountWebGame() {
           ? isEvo
             ? packageEffects[id]
             : DISH_ROLES[id]
-          : effects[id];
+          : spiceTotalEffect(id, lv);
       cell.title = `${name} · ${detail}`;
       cell.innerHTML = `${ico(kind === 'w' ? DISH_ICONS[id] : SPICE_ICONS[id], kind === 'w' ? 'ico-sm' : 'ico-xs')}<span class="equip-lv">${isEvo ? '满' : lv}</span>`;
       if (interactive) {

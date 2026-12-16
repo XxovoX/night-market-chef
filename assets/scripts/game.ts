@@ -186,15 +186,41 @@ export const spices = [
 ]
 
 export const effects = [
-  '冷却缩短 8%（满级：15%焦香回锅气）',
-  '投喂范围 +12%（满级：对减速目标 +15% 投喂）',
-  '投喂量 +12%（满级：快饱一口喂满）',
-  '暴击 +8% · 弹速 +10%（满级：暴击弹丸）',
-  '穿透 +1 · 移速 +5%（满级：颠勺冷却 -20%）',
-  '暴伤 +15% · 打Boss +15%（满级：Boss暴伤+30%）',
-  '锅气 +20% · 击退 +18%（满级：撞击追加 40 投喂）',
-  '拾取 +18% · 升级回复耐心（满级：拾取加速）',
+  '全菜冷却 -8%',
+  '投喂范围 +12%',
+  '全菜投喂 +12%',
+  '暴击率 +8% · 弹速 +10%',
+  '穿透 +1 · 移速 +5%',
+  '暴伤 +15% · 对Boss +15%',
+  '锅气 +20% · 击退 +18%',
+  '拾取 +18% · 升级回 8 耐心',
 ]
+
+export const spiceMaxEffects = [
+  '命中几率回锅气',
+  '对减速目标 +15% 投喂',
+  '快饱食客一口喂满',
+  '暴击溅射沙茶弹丸',
+  '颠勺冷却 -20%',
+  'Boss暴伤 +30%',
+  '撞击追加 40 投喂',
+  '拾取物品短暂提速',
+]
+
+export function spiceTotalEffect(idx: number, lv: number): string {
+  const n = Math.max(1, Math.min(3, lv | 0))
+  const base = [
+    `全菜冷却 -${n * 8}%`,
+    `投喂范围 +${n * 12}%`,
+    `全菜投喂 +${n * 12}%`,
+    `暴击率 +${n * 8}% · 弹速 +${n * 10}%`,
+    `穿透 +${n} · 移速 +${n * 5}%`,
+    `暴伤 +${n * 15}% · 对Boss +${n * 15}%`,
+    `锅气 +${n * 20}% · 击退 +${n * 18}%`,
+    `拾取 +${n * 18}% · 升级回 ${n * 8} 耐心`,
+  ][idx] || effects[idx] || ''
+  return n >= 3 && spiceMaxEffects[idx] ? `${base} · ${spiceMaxEffects[idx]}` : base
+}
 
 export const mods = ['炉灶火力', '防滑车轮', '叫卖大喇叭', '招牌稳固', '备菜效率', '旺火炉芯']
 export const benefits = [
@@ -263,22 +289,22 @@ export interface IHexAugment {
 export const HEX_AUGMENTS: IHexAugment[] = [
   // 白银海克斯 (27..30, 39)
   { id: 27, tier: 'silver', name: '轻便小推车', desc: '移速 +15% · 拾取范围 +25%' },
-  { id: 28, tier: 'silver', name: '加量不加价', desc: '全菜品投喂量 +18%' },
-  { id: 29, tier: 'silver', name: '备用酸梅汤', desc: '耐心上限 +25 并回复 40 耐心' },
+  { id: 28, tier: 'silver', name: '加量不加价', desc: '全菜投喂 +18%' },
+  { id: 29, tier: 'silver', name: '备用酸梅汤', desc: '耐心上限 +25 · 回复 40 耐心' },
   { id: 30, tier: 'silver', name: '旺火煤气罐', desc: '锅气 +35% · 全攻速 +10%' },
   // 黄金海克斯 (31..34)
-  { id: 31, tier: 'gold', name: '铁板重击', desc: '暴击率 +20% · 暴击击退顿帧' },
-  { id: 32, tier: 'gold', name: '老顾客回头', desc: '每喂饱 25 人爆 10 金币红包' },
-  { id: 33, tier: 'gold', name: '加辣不手软', desc: '辣味投喂量 +35% · 井盖更持久', requireTag: 'spicy' },
+  { id: 31, tier: 'gold', name: '铁板重击', desc: '暴击率 +20% · 暴击重击击退' },
+  { id: 32, tier: 'gold', name: '老顾客回头', desc: '每喂饱 25 人 · 爆 10 金币红包' },
+  { id: 33, tier: 'gold', name: '加辣不手软', desc: '辣味投喂 +30% · 热气井盖更持久', requireTag: 'spicy' },
   { id: 34, tier: 'gold', name: '招财猫巡街', desc: '每 15 秒全屏吸物 · 经验金币 +20%' },
   // 棱彩海克斯 (35..38, 40)
-  { id: 35, tier: 'prism', name: '吃饱二次爆香', desc: '食客吃饱原地炸香投喂周围' },
-  { id: 36, tier: 'prism', name: '飞签一分二', desc: '任意暴击或喂饱分裂 2 根追踪签' },
-  { id: 37, tier: 'prism', name: '全街辣味传染', desc: '所有食客吃辣都有概率喷火乱撞', requireTag: 'spicy' },
-  { id: 38, tier: 'prism', name: '锅气永动机', desc: '锅气翻倍 · 爆发降落全屏金币雨' },
+  { id: 35, tier: 'prism', name: '吃饱二次爆香', desc: '食客吃饱原地 · 炸香投喂周围' },
+  { id: 36, tier: 'prism', name: '飞签一分二', desc: '暴击或喂饱 · 分裂 2 根追踪签' },
+  { id: 37, tier: 'prism', name: '全街辣味传染', desc: '食客吃辣几率 · 喷火乱撞周围', requireTag: 'spicy' },
+  { id: 38, tier: 'prism', name: '锅气永动机', desc: '锅气获取翻倍 · 爆发落金币雨' },
   // 2.0 新增海克斯 (39..40)
   { id: 39, tier: 'silver', name: '铁锅热得快', desc: '颠勺冷却 -25% · 气浪范围 +30%' },
-  { id: 40, tier: 'prism', name: '双灶并炒', desc: '全武器冷却 -20% · 耐心上限 -20%' },
+  { id: 40, tier: 'prism', name: '双灶并炒', desc: '全菜冷却 -20% · 耐心上限 -20%' },
 ]
 
 export const HEX_NAMES = HEX_AUGMENTS.map((h) => h.name)
