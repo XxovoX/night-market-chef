@@ -2643,64 +2643,45 @@ export function mountWebGame() {
       ctx.drawImage(im, lx - sz / 2, ly - sz / 2, sz, sz);
     }
 
-    // 1. 锅气增益光阵（翡翠绿 + 暖金镶边 + 向上箭头 + 清晰增益标牌，彻底与敌方红圈预警区分）
+    // 1. 锅气增益光阵（纯视觉语言：柔和翡翠绿地面光环 + 缓慢旋转内环 + 上浮柔光粒子与轻盈向上弧线，绝不贴文字、绝不像红圈炸弹）
     for (const v of game.vents) {
       if (v.x < visL - 120 || v.x > visR + 120 || v.y < visT - 120 || v.y > visB + 120) continue;
       const standing = (v.x - game.player.x) ** 2 + (v.y - game.player.y) ** 2 <= 78 ** 2;
-      const pulse = 1 + Math.sin(now * 0.006) * 0.04;
+      const pulse = 1 + Math.sin(now * 0.005) * 0.035;
       ctx.save();
       ctx.translate(v.x, v.y);
-      // 柔和翠绿增益光圈（绝不用红圈免得像炸弹）
-      ctx.fillStyle = standing ? 'rgba(74, 222, 128, 0.28)' : 'rgba(52, 211, 153, 0.16)';
+      // 外层柔和翠绿/暖金光晕
+      ctx.fillStyle = standing ? 'rgba(134, 239, 172, 0.24)' : 'rgba(52, 211, 153, 0.14)';
       ctx.beginPath();
       ctx.arc(0, 0, 78 * pulse, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = standing ? '#ffe066' : '#4ade80';
-      ctx.lineWidth = standing ? 4 : 3;
+      ctx.strokeStyle = standing ? 'rgba(255, 224, 102, 0.92)' : 'rgba(74, 222, 128, 0.78)';
+      ctx.lineWidth = standing ? 3.5 : 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, 76, 0, TAU);
       ctx.stroke();
-      // 内圈旋转翠绿虚线环
+      // 内圈缓慢旋转细光环
       ctx.save();
-      ctx.rotate(now * 0.0012);
-      ctx.strokeStyle = standing ? 'rgba(255, 224, 102, 0.85)' : 'rgba(134, 239, 172, 0.72)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([12, 10]);
+      ctx.rotate(now * 0.001);
+      ctx.strokeStyle = standing ? 'rgba(255, 224, 102, 0.7)' : 'rgba(134, 239, 172, 0.52)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([14, 12]);
       ctx.beginPath();
-      ctx.arc(0, 0, 62, 0, TAU);
+      ctx.arc(0, 0, 58, 0, TAU);
       ctx.stroke();
       ctx.restore();
-      // 3 枚循环缓缓上升的“增益 ↑”箭头
-      for (let aIdx = 0; aIdx < 3; aIdx++) {
-        const phase = ((now * 0.0014 + aIdx * 0.33) % 1);
-        const ax = (aIdx - 1) * 26;
-        const ay = 26 - phase * 52;
-        ctx.save();
-        ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.92;
-        ctx.strokeStyle = standing ? '#ffe066' : '#86efac';
-        ctx.lineWidth = 3;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+      // 柔和上升的增益光点与轻盈向上气浪微纹（无文字，纯靠上升感与翠绿色传达“有益增益”）
+      for (let aIdx = 0; aIdx < 5; aIdx++) {
+        const phase = (now * 0.0009 + aIdx * 0.2) % 1;
+        const angle = aIdx * 1.26;
+        const px = Math.cos(angle) * (18 + (aIdx % 2) * 20);
+        const py = 24 - phase * 56;
+        const alpha = Math.sin(phase * Math.PI) * (standing ? 0.9 : 0.65);
+        ctx.fillStyle = standing ? `rgba(255, 236, 153, ${alpha.toFixed(2)})` : `rgba(167, 243, 208, ${alpha.toFixed(2)})`;
         ctx.beginPath();
-        ctx.moveTo(ax - 7, ay + 5);
-        ctx.lineTo(ax, ay - 3);
-        ctx.lineTo(ax + 7, ay + 5);
-        ctx.stroke();
-        ctx.restore();
+        ctx.arc(px, py, 2.8 + (aIdx % 2), 0, TAU);
+        ctx.fill();
       }
-      // 清晰增益标牌（让玩家一眼敢踩进去）
-      const label = standing ? '增益生效 · 加速加伤!' : '踩上增益 · 移速+30%';
-      ctx.font = 'bold 12px "PingFang SC", sans-serif';
-      const lw = ctx.measureText(label).width + 18;
-      ctx.fillStyle = standing ? 'rgba(20, 68, 42, 0.92)' : 'rgba(14, 42, 34, 0.88)';
-      ctx.strokeStyle = standing ? '#ffe066' : '#4ade80';
-      ctx.lineWidth = 2;
-      drawRoundedRect(-lw / 2, -98, lw, 22, 11);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = standing ? '#fff7d6' : '#bbf7d0';
-      ctx.textAlign = 'center';
-      ctx.fillText(label, 0, -83);
       ctx.restore();
     }
 

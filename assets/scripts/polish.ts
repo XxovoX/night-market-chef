@@ -119,11 +119,13 @@ export class FxPool {
           this.spawn(x, y, Math.cos(a) * 115, Math.sin(a) * 115 - 28, 0.26, 5, '#ff4d2e', 'dot', 180);
         }
       } else if (weaponIdx === 3) {
-        this.shake = Math.max(this.shake, 2.8);
-        this.spawn(x, y, 0, 0, 0.2, 32, '#ffe082', 'ring');
-        for (let i = 0; i < 5; i++) {
+        this.shake = Math.max(this.shake, 3.8);
+        this.spawn(x, y, 0, 0, 0.22, 40, '#ffe066', 'ring');
+        this.spawn(x, y, 0, 0, 0.14, 22, '#ffffff', 'ring');
+        for (let i = 0; i < 7; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 140, Math.sin(a) * 140, 0.24, 4.8, '#ffd166', 'spark');
+          const sp = 120 + Math.random() * 110;
+          this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.26, 6, i % 2 === 0 ? '#fff5c0' : '#ffb347', 'spark');
         }
       } else if (weaponIdx === 4) {
         this.shake = Math.max(this.shake, 2.0);
@@ -386,9 +388,7 @@ export class SoundEngine {
   private lastVoiceMs = 0;
   private rerollStreak = 0;
   private lastRerollMs = 0;
-  private readonly xpScale = [
-    523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093.0, 2349.32, 2637.02,
-  ];
+  private readonly xpScale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
 
   unlock() {
     if (this.muted) return;
@@ -638,20 +638,10 @@ export class SoundEngine {
     if (this.muted) return;
     const key = typeof ev === 'number' ? (ev === 0 ? 'hit_0' : ev === 1 ? 'fed' : ev === 2 ? 'hex_reveal_gold' : 'fever') : ev;
     const nowMs = performance.now();
-    // 精细分流节流：吸豆/吸金/连杀保持连珠炮解压节奏，海克斯与胜利仪式绝不丢音
-    const throttle =
-      key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory'
-        ? 18
-        : key === 'pickup_xp'
-          ? 28
-          : key === 'pickup_coin'
-            ? 36
-            : key === 'fed'
-              ? 42
-              : 55;
+    const throttle = key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory' ? 18 : 60;
     if (nowMs - (this.lastPlayed.get(key) || 0) < throttle) return;
-    // 全武器命中音全局节流：后期 8 把武器同时高频命中时避免每秒上百个 WebAudio 节点拖累手机主线程
-    if (key.startsWith('hit_')) {
+    // 全武器命中音全局节流：后期多把武器同时高频命中时避免节点风暴（牛肉丸等低频强特征弹击音单独放行防被吞音）
+    if (key.startsWith('hit_') && key !== 'hit_3') {
       if (nowMs - this.lastHitAnyMs < 34) return;
       this.lastHitAnyMs = nowMs;
     }
@@ -680,9 +670,10 @@ export class SoundEngine {
         }
         this.tone(320 * jit(), 145, 0.06, 'triangle', 0.085);
         break;
-      case 'hit_3': // 手打牛肉丸：极有弹性的 Duang! 脆弹打击
-        this.tone(210 * jit(), 540 * jit(), 0.09, 'sine', 0.16);
-        this.tone(160 * jit(), 95, 0.05, 'triangle', 0.09);
+      case 'hit_3': // 手打牛肉丸：高穿透力 Q 弹实心撞击（嘭弹 + 脆击瞬态，绝不被混音吞掉）
+        this.tone(185 * jit(), 680 * jit(), 0.11, 'triangle', 0.22);
+        this.tone(360 * jit(), 150, 0.065, 'sine', 0.18);
+        this.noise(0.032, 'bandpass', 1900 * jit(), 0.11);
         break;
       case 'hit_4': // 铁板烤冷面铲：铁铲清脆横扫切击
         this.noise(0.065, 'bandpass', 2100 * jit(), 0.095);
@@ -715,13 +706,11 @@ export class SoundEngine {
         break;
       }
       case 'pickup_xp': {
-        // 经典《吸血鬼幸存者》零混响、零延迟清脆五声音阶吸豆：音量稳压 BGM，每颗落袋即响、粒粒分明！
-        this.xpStreak = nowMs - this.lastXpMs < 600 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
+        // 恢复原始 Vampire Survivors 式五声音阶递增（不改动音色与节奏）
+        this.xpStreak = nowMs - this.lastXpMs < 550 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
         this.lastXpMs = nowMs;
         const f = this.xpScale[this.xpStreak];
-        const pan = Math.sin(this.xpStreak * 0.85) * 0.22;
-        this.tone(f, f * 1.05, 0.068, 'triangle', 0.155, 0, pan, false);
-        this.tone(f * 2.0, f * 2.04, 0.042, 'sine', 0.065, 0, pan, false);
+        this.tone(f, f * 1.06, 0.075, 'sine', 0.052);
         break;
       }
       case 'pickup_coin': {
@@ -905,8 +894,8 @@ export class NightMarketBGM {
         s.buffer = bgmBuf;
         s.loop = true;
         const g = ctx.createGain();
-        // BGM 柔和退居底层铺垫，把清晰听觉空间完全让给打击音和吸豆音阶
-        g.gain.value = fever ? 0.105 : 0.075;
+        // BGM 轻柔铺底，确保原始吸豆音效和所有武器打击音清澈通透
+        g.gain.value = fever ? 0.062 : 0.045;
         s.playbackRate.value = fever ? 1.1 : 1.0;
         s.connect(g);
         g.connect(ctx.destination);
@@ -915,7 +904,7 @@ export class NightMarketBGM {
         this.gain = g;
       } else if (this.gain) {
         const targetRate = fever ? 1.1 : 1.0;
-        const targetVol = fever ? 0.105 : 0.075;
+        const targetVol = fever ? 0.062 : 0.045;
         this.src.playbackRate.setTargetAtTime(targetRate, ctx.currentTime, 0.15);
         this.gain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.15);
       }

@@ -2147,6 +2147,7 @@ export class Game {
           : 12 + (l - 1) * 1.2
         this.hit(e, i, baseHit, isSplit || isSataySub)
         if (i === 0 && up && e.life > 0) this.knockback(e, q.angle, 24)
+        if (i === 3 && e.life > 0 && e.kind !== 7 && e.kind !== 8) this.knockback(e, q.angle, 18)
         if (i === 3 && !isSataySub) {
           q.power++
           if (up && q.power % 5 === 0) {
@@ -2685,12 +2686,12 @@ export class Game {
       const d = dist(q, p)
       if (!q.wait && (this.cat > 0 || this.magnet > 0 || d < pickupR ** 2)) {
         q.wait = 1
-        q.pullDelay = 0.045 // 极短弹性预备动作，紧接着高速回吸，消除“收豆延迟”体感
+        q.pullDelay = 0.11 // 《吸血鬼幸存者》经典预备动作：先反方向轻弹再高速回吸！
       }
       if (!q.wait) continue
       if (q.pullDelay > 0) {
         q.pullDelay -= dt
-        move(q, aim(p, q), dt * 95)
+        move(q, aim(p, q), dt * 135)
         continue
       }
       if (d < 32 ** 2) {
@@ -2717,7 +2718,7 @@ export class Game {
           this.popup(p, `+${q.power} 耐心`, '#4ade80')
         }
         q.life = 0
-      } else move(q, aim(q, p), Math.min(Math.sqrt(d), dt * (920 + Math.sqrt(d) * 3.8)))
+      } else move(q, aim(q, p), Math.min(Math.sqrt(d), dt * (700 + Math.sqrt(d) * 3)))
     }
     for (const t of this.texts.items) {
       t.life -= dt

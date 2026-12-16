@@ -593,7 +593,7 @@ for (const ref of audioRefs) {
   audioBytes += statSync(diskPath).size;
 }
 assert.ok(audioBytes <= 500 * 1024, `离线音频总体积 ${(audioBytes / 1024).toFixed(1)} KB 超出 500 KB 红线`);
-assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('stepFrame') && webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客 2 帧步态与翠绿增益井盖光阵');
+assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('stepFrame') && !webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客 2 帧步态与纯视觉翠绿增益光阵（禁止在地面井盖硬贴说明文字）');
 
 // 验证前 45 秒脚本化高潮：15s 热辣井盖、22s 首只辣油桶、38s 开市吸金磁铁
 const gOpen = new Game(restore(null));
