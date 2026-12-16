@@ -146,7 +146,7 @@ function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: numb
 const SPICE_SHORT_DESC = [
   '冷却 -8%\n满级：焦香回锅气',
   '范围 +12%\n满级：减速增伤15%',
-  '投喂量 +12%\n满级：残血一口喂饱',
+  '投喂量 +12%\n满级：快饱一口喂满',
   '暴击+8% · 弹速+10%\n满级：暴击弹丸',
   '穿透+1 · 移速+5%\n满级：颠勺冷却-20%',
   '暴伤+15% · Boss+15%\n满级：Boss暴伤+30%',
@@ -300,7 +300,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .bar-wrap{position:relative;height:15px;border-radius:999px;background:rgba(12,8,16,.84);border:1px solid rgba(255,255,255,.16);overflow:hidden}
 .bar-fill{height:100%;border-radius:999px;transition:width .12s linear}
 .bar-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:.02em}
-.boss-bar{height:17px;background:rgba(48,10,16,.92);border-color:#ff5e5e;box-shadow:0 2px 12px rgba(255,70,70,.35)}
+.boss-bar{height:17px;background:rgba(42,16,12,.92);border-color:#ffaa4c;box-shadow:0 2px 12px rgba(255,158,67,.35)}
 .hud-meta-row{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;min-height:0}
 .equip-strip{display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:74%}
 .equip-cell{position:relative;width:28px;height:28px;border-radius:7px;background:rgba(18,12,24,.78);border:1.5px solid rgba(255,204,102,.58);display:flex;align-items:center;justify-content:center;flex-shrink:0}
@@ -384,7 +384,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .diff-chip.locked,.starter-chip.locked{opacity:.52;filter:grayscale(.6);border-style:dashed}
 .starter-lock{position:absolute;top:4px;right:4px;width:13px;height:13px;opacity:.92}
 .menu-top{width:100%;padding:calc(12px + var(--wx-top, 0px) + env(safe-area-inset-top, 0px)) calc(14px + var(--wx-right, 0px)) 0 14px;display:flex;flex-direction:column;align-items:center;gap:8px}
-.hud-top{padding-top:calc(var(--wx-top, 0px) + env(safe-area-inset-top, 0px));padding-right:var(--wx-right, 0px)}
+.hud-top{padding:calc(6px + var(--wx-top, 0px)) calc(10px + var(--wx-right, 0px)) 0 10px}
 .age-badge{border:1.5px solid #4ade80;background:rgba(16,42,28,.85);color:#bbf7d0;border-radius:8px;padding:3px 7px;font-size:10.5px;font-weight:900;cursor:pointer;line-height:1.2}
 .health-advice{font-size:9.5px;line-height:1.35;color:rgba(225,212,232,.62);text-align:center;padding:2px 4px 0}
 .reroll-btn.ad-reroll{border-color:#4ade80;box-shadow:0 0 0 3px rgba(10,18,30,.72),0 0 16px rgba(74,222,128,.45)}
@@ -413,9 +413,17 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .btn-danger-solid{background:linear-gradient(180deg,#ef4444,#b91c1c);color:#fff;padding:10px 14px;font-size:13.5px}
 .btn-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .menu-sub-row{margin-top:4px}
+.menu-sub-row .btn{white-space:nowrap;padding:13px 10px;font-size:15px;gap:5px}
 .btn-badge{position:relative}
-.dot-new{background:#ff4d4f;color:#fff;font-size:10.5px;font-weight:900;padding:1.5px 7px;border-radius:999px;border:1px solid rgba(255,243,219,.75);box-shadow:0 2px 6px rgba(255,77,79,.35);line-height:1.3;flex-shrink:0}
-.btn-sub-pill{font-size:11px;font-weight:900;padding:1px 7px;border-radius:999px;background:rgba(255,214,90,.18);color:#ffe49c;border:1px solid rgba(255,214,90,.35)}
+.dot-new{background:#ff4d4f;color:#fff;font-size:10px;font-weight:900;padding:1.5px 6px;border-radius:999px;border:1px solid rgba(255,243,219,.75);box-shadow:0 2px 6px rgba(255,77,79,.35);line-height:1.3;flex-shrink:0}
+.btn-sub-pill{font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:999px;background:rgba(255,214,90,.18);color:#ffe49c;border:1px solid rgba(255,214,90,.35);flex-shrink:0}
+@media (max-width:420px){
+  .menu-sub-row .btn{font-size:13.5px;padding:12px 7px;gap:4px}
+  .menu-sub-row .ico-md{width:18px;height:18px}
+  .dot-new{font-size:9.5px;padding:1px 5px}
+  .hud-row{gap:4px}
+  .pill{padding:3px 7px;font-size:11px}
+}
 
 /* 通用弹窗（固定头尾 + 暗色自定义滚动条，永不把关闭按钮挤出视口） */
 .modal-box{width:100%;max-width:416px;background:var(--panel);border:2px solid var(--line);border-radius:22px;display:flex;flex-direction:column;max-height:86%;overflow:hidden;box-shadow:0 20px 54px rgba(0,0,0,.65)}
@@ -658,7 +666,7 @@ export function mountWebGame() {
               </div>
             </div>
             <div class="bar-wrap boss-bar hidden" id="boss-wrap">
-              <div class="bar-fill" id="bar-boss" style="width:100%;background:linear-gradient(90deg,#ef4444,#f97316)"></div>
+              <div class="bar-fill" id="bar-boss" style="width:0%;background:linear-gradient(90deg,#f59e0b,#ffd65a)"></div>
               <div class="bar-text" id="txt-boss">500万粉毒舌探店博主</div>
             </div>
             <div class="hud-meta-row">
@@ -993,6 +1001,8 @@ export function mountWebGame() {
   let victoryFxAccum = 0;
   let victoryPopIdx = 0;
   let steamAccum = 0;
+  let wheelAngle = 0;
+  let dustAccum = 0;
   let starterIdx = prefs.starterIdx;
   let difficultyIdx = prefs.difficultyIdx;
   let runStartBookCount = 0;
@@ -2175,10 +2185,10 @@ export function mountWebGame() {
     const danmakuEl = $('boss-danmaku');
     if (game.boss && game.boss.life > 0) {
       bossWrap.classList.remove('hidden');
-      const bp = Math.max(0, (game.boss.hp / Math.max(1, game.boss.maxHp)) * 100);
-      $('bar-boss').style.width = `${bp}%`;
-      const phaseTag = game.bossPhase === 2 ? '二阶段狂暴' : '一阶段挑刺';
-      setText($('txt-boss'), `500万粉博主 (${phaseTag}) · ${Math.ceil(game.boss.hp)}`);
+      const fedPct = Math.max(0, Math.min(100, (1 - game.boss.hp / Math.max(1, game.boss.maxHp)) * 100));
+      $('bar-boss').style.width = `${fedPct}%`;
+      const phaseTag = game.bossPhase === 2 ? '二阶段嘴硬' : '一阶段挑刺';
+      setText($('txt-boss'), `500万粉博主 (${phaseTag}) · 喂服 ${Math.floor(fedPct)}%`);
       if (game.bossPhase === 2) {
         danmakuEl.classList.remove('hidden');
         const idx = Math.floor(game.overtime * 0.45) % BOSS_DANMAKU.length;
@@ -2374,6 +2384,7 @@ export function mountWebGame() {
       fx.emitFirework(game.player.x + 110, game.player.y - 90);
       game.popup({ x: bx, y: by - 20 }, CURRENT_CITY.bossFeedPopup, '#ffe066', -3, true);
       victoryOverlay.classList.remove('hidden');
+      hud.classList.add('hidden');
     }
 
     if (game.result && !receiptShown && victoryPhase !== 'playing') {
@@ -2562,10 +2573,12 @@ export function mountWebGame() {
       ctx.drawImage(warmGlowTex, game.player.x - 190, game.player.y - 190, 380, 380);
     }
 
-    // 0.2 首站城市文旅打卡匾额：杭州 · 南宋御街（仅当镜头看得到时绘制；渐变缓存复用，去掉昂贵的实时 shadowBlur）
-    if (-252 + 110 > visL && -252 - 110 < visR && -420 + 60 > visT && -420 - 60 < visB) {
+    // 0.2 首站城市文旅打卡匾额：杭州 · 南宋御街（置于广场正上方中轴，桌面与手机开局第一眼完整可见）
+    const plaqueX = 0;
+    const plaqueY = -350;
+    if (plaqueX + 110 > visL && plaqueX - 110 < visR && plaqueY + 60 > visT && plaqueY - 60 < visB) {
       ctx.save();
-      ctx.translate(-252, -420);
+      ctx.translate(plaqueX, plaqueY);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
       ctx.beginPath();
       ctx.ellipse(0, 38, 92, 14, 0, 0, TAU);
@@ -2607,7 +2620,7 @@ export function mountWebGame() {
       [0, 540, 0, 118],
     ];
     for (const [lx, ly, idx, sz] of landmarks) {
-      if (lx + sz > visR + 40 || lx - sz < visL - 40 || ly + sz > visB + 40 || ly - sz < visT - 40) continue;
+      if (lx - sz > visR + 40 || lx + sz < visL - 40 || ly - sz > visB + 40 || ly + sz < visT - 40) continue;
       const im = propSprites[idx];
       if (!im || !im.complete || !im.naturalWidth) continue;
       ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -2893,9 +2906,13 @@ export function mountWebGame() {
     }
     ctx.lineCap = 'butt';
 
-    // 4. 食客渲染（含预警线、拍客闪光扇区、Q弹动画、血条、吃饱开心离场；屏外食客直接剔除）
+    // 4. 食客渲染（含预警线、拍客闪光扇区、Q弹动画、饱腹进度条、吃饱开心离场；屏外蓄力冲锋怪放宽边距防预警红线丢失）
     for (const e of game.guests.items) {
-      if (e.x < visL - 140 || e.x > visR + 140 || e.y < visT - 170 || e.y > visB + 120) continue;
+      const isTelegraph = (e.kind === 4 || e.kind === 7) && e.wait > 0 && e.leave <= 0;
+      const padX = isTelegraph ? 460 : 140;
+      const padT = isTelegraph ? 460 : 170;
+      const padB = isTelegraph ? 460 : 120;
+      if (e.x < visL - padX || e.x > visR + padX || e.y < visT - padT || e.y > visB + padB) continue;
       // 4.0 已喂饱食客：不倒地、不凭空消失，而是暖光爱心环绕、蹦蹦跳跳走向场外并淡出
       if (e.leave > 0) {
         const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
@@ -3005,19 +3022,28 @@ export function mountWebGame() {
         ctx.restore();
       }
 
-      const bounce = 1 + Math.sin(e.age * 11 + e.id) * 0.08;
-      const sq = e.squish > 0 ? Math.sin((e.squish / 0.14) * Math.PI) * 0.24 : 0;
-      const tilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
+      // 2 帧交替迈步步态（每 0.16s 切换左右迈步倾角与起落）+ 弹性受击挤压形变（Squash & Stretch）
+      const isStaticProp = e.kind === 8;
+      const stepFrame = isStaticProp ? 0 : Math.floor((e.age * 6.2 + e.id * 0.7) % 2);
+      const strideTilt = isStaticProp ? 0 : (stepFrame === 0 ? -0.075 : 0.075) * (e.fire > 0 ? 1.55 : 1);
+      const strideLift = isStaticProp ? 0 : stepFrame === 0 ? 2.4 : 0;
+      const sqWave = e.squish > 0 ? Math.sin((e.squish / 0.14) * Math.PI) : 0;
+      const kbTilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
+      const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.28;
+      const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.22;
       ctx.save();
       ctx.translate(e.x, e.y);
-      if (tilt !== 0) ctx.rotate(tilt);
-      ctx.scale(2 - bounce + sq, bounce - sq * 0.75);
 
-      // 底部阴影
+      // 底部阴影随 2 帧步态呼吸微缩（不随角色倾角旋转）
       ctx.fillStyle = 'rgba(0,0,0,0.34)';
       ctx.beginPath();
-      ctx.ellipse(0, e.r * 0.84, e.r * 0.85, e.r * 0.34, 0, 0, TAU);
+      const shadowScale = 1 - strideLift * 0.035;
+      ctx.ellipse(0, e.r * 0.84, e.r * 0.85 * shadowScale, e.r * 0.34 * shadowScale, 0, 0, TAU);
       ctx.fill();
+
+      ctx.translate(0, -strideLift);
+      if (strideTilt + kbTilt !== 0) ctx.rotate(strideTilt + kbTilt);
+      ctx.scale(scaleX, scaleY);
 
       const pack = guestPacks[e.kind];
       const sp = guestSprites[e.kind];
@@ -3082,16 +3108,19 @@ export function mountWebGame() {
       }
       ctx.restore();
 
-      // 饥饿条（非满血或精英/Boss/VIP时显示）
+      // 饱腹度条（从空往满涨，越接近吃饱越亮金，告别打怪扣血感）
       const mhp = Math.max(1, e.maxHp || e.hp);
       if (e.hp < mhp || e.kind === 5 || e.kind === 7 || e.kind === 9) {
         const bw = e.r * 1.9;
         const bx = e.x - bw / 2;
         const by = e.y - e.r - 14;
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.fillRect(bx, by, bw, 6);
-        ctx.fillStyle = e.kind === 9 ? '#ffd65a' : e.kind === 6 ? '#fb923c' : '#ff6b6b';
-        ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, e.hp / mhp)), 6);
+        const fullRatio = Math.max(0, Math.min(1, 1 - e.hp / mhp));
+        ctx.fillStyle = 'rgba(20, 12, 18, 0.72)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+        if (fullRatio > 0.01) {
+          ctx.fillStyle = e.kind === 9 || fullRatio >= 0.75 ? '#ffd65a' : e.kind === 6 ? '#fb923c' : '#ff9f43';
+          ctx.fillRect(bx, by, bw * fullRatio, 5);
+        }
       }
       // 精英/Boss/VIP 名称小签 或 食客催单反差气泡
       if (e.kind === 5 || e.kind === 6 || e.kind === 7 || e.kind === 9) {
@@ -3198,7 +3227,32 @@ export function mountWebGame() {
     ctx.beginPath();
     ctx.ellipse(0, 34, 42, 13, 0, 0, TAU);
     ctx.fill();
-    const wob = Math.sin(now * 0.012) * 0.035 + game.moveVx * 0.14;
+    // 摊车底盘双轮（随实际移动速度实时旋转辐条，彻底告别静态贴图滑行感）
+    const moveMag = Math.hypot(game.moveVx, game.moveVy);
+    const roadBump = moveMag > 0.05 ? Math.sin(wheelAngle * 2.2) * 1.8 : 0;
+    for (const wx of [-24, 24]) {
+      ctx.save();
+      ctx.translate(wx, 29);
+      ctx.rotate(wheelAngle);
+      ctx.fillStyle = '#2d1c16';
+      ctx.strokeStyle = '#d49a52';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#f5d292';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.lineTo(7, 0);
+      ctx.moveTo(0, -7);
+      ctx.lineTo(0, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const wob = Math.sin(now * 0.012) * 0.03 + game.moveVx * 0.14;
+    ctx.translate(0, roadBump);
     ctx.rotate(wob);
     if (cartSprite.complete && cartSprite.naturalWidth > 0) {
       const cartImg: CanvasImageSource = game.hurt > 0.12 ? (cartPack.flash ?? cartSprite) : cartSprite;
@@ -3264,7 +3318,8 @@ export function mountWebGame() {
     // 8. 飞行投射物、高压茶柱与召唤糖画（手绘贴图 + 火焰/流光拖尾；视口外剔除 + 本地渐变缓存）
     for (const q of game.shots.items) {
       if (q.kind === 2 || q.kind === 6 || q.kind === 8) continue;
-      if (q.x < visL - 130 || q.x > visR + 130 || q.y < visT - 130 || q.y > visB + 130) continue;
+      const pad = q.kind === 5 ? q.r + 60 : 130;
+      if (q.x < visL - pad || q.x > visR + pad || q.y < visT - pad || q.y > visB + pad) continue;
       ctx.save();
       ctx.translate(q.x, q.y);
       ctx.rotate(q.angle);
@@ -3526,9 +3581,19 @@ export function mountWebGame() {
       if (ix !== 0 || iy !== 0) movedInRun = true;
       game.tick(dt, ix, iy);
       steamAccum += dt;
+      const moveSpd = Math.hypot(game.moveVx, game.moveVy);
+      if (moveSpd > 0.05) {
+        wheelAngle += dt * (game.moveVx >= 0 ? 1 : -1) * (8 + moveSpd * 7);
+        dustAccum += dt;
+        if (dustAccum >= 0.11) {
+          dustAccum = 0;
+          fx.emitWheelDust(game.player.x, game.player.y, game.moveVx * 110, game.moveVy * 110);
+        }
+      }
       if (steamAccum >= 0.14) {
         steamAccum = 0;
         fx.emitSteam(game.player.x, game.player.y);
+        if (Math.random() < (game.fever > 0 ? 0.85 : 0.38)) fx.emitEmber(game.player.x, game.player.y);
         if (game.comboTier === 3) fx.emitFlame(game.player.x, game.player.y + 18);
         for (const e of game.guests.items) {
           if (e.fire > 0) fx.emitFlame(e.x, e.y);
@@ -3545,6 +3610,7 @@ export function mountWebGame() {
         const ox = (Math.random() - 0.5) * 360;
         const oy = -60 + (Math.random() - 0.5) * 260;
         fx.emitFirework(game.player.x + ox, game.player.y + oy);
+        sound.play('firework');
         const cheers = [`${CURRENT_CITY.city}不是美食荒漠！`, '老板封神！', '毒舌博主当场真香！', '全街追着锅气跑！', '直播间炸了！'];
         game.popup(
           { x: game.player.x + ox * 0.8, y: game.player.y + oy * 0.6 },
@@ -3605,7 +3671,7 @@ export function mountWebGame() {
       slowAccum = 0;
       fastAccum = 0;
     }
-    bgm.tick(dt, sound.ctx, playing, sound.muted, !!(game && game.fever > 0));
+    bgm.tick(dt, sound.ctx, playing, sound.muted, !!(game && game.fever > 0), sound.getSample('bgm'));
 
     // 仅战斗与关底烟花演出逐帧重绘；暂停、三选一、弹窗、结算与首页时把画布刷新降到 10fps / 跳过
     const menuCover = !menuOverlay.classList.contains('hidden');

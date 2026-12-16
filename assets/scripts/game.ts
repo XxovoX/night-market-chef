@@ -185,7 +185,7 @@ export const spices = [
 export const effects = [
   '冷却缩短 8%（满级：15%焦香回锅气）',
   '投喂范围 +12%（满级：对减速 +15% 伤）',
-  '投喂量 +12%（满级：残血一口喂饱）',
+  '投喂量 +12%（满级：快饱一口喂满）',
   '暴击 +8% · 弹速 +10%（满级：暴击弹丸）',
   '穿透 +1 · 移速 +5%（满级：颠勺冷却 -20%）',
   '暴伤 +15% · 打Boss +15%（满级：Boss暴伤+30%）',
@@ -580,6 +580,9 @@ export type SoundEvent =
   | 'hurt'
   | 'finish'
   | 'victory'
+  | 'firework'
+  | 'vo_spicy'
+  | 'vo_yummy'
   | 'dash'
 
 export interface IDamageReportItem {
@@ -1152,6 +1155,7 @@ export class Game {
       this.persist()
       this.evoFlash = 0.45
       this.camZoomPulse = 0.08
+      this.sound('vo_yummy')
       this.onEffect('evo', this.player.x, this.player.y)
       this.say('招牌套餐：' + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
@@ -1292,13 +1296,30 @@ export class Game {
     const cap = cfg.cap
 
     if (at(2)) this.rivalSay(CURRENT_CITY.bossTauntStart)
-    // 脚本化密集阵型潮（参考吸血鬼幸存者/弹壳特攻队节奏波峰）
+    // 前 45 秒脚本化微型高潮：15s 提前喷井盖 → 22s 首次打爆辣油桶 → 30s 两翼下班潮 → 38s 首颗吸金磁铁瀑布收割
+    if (at(15)) {
+      const a = rand(TAU)
+      const v = { ...this.player }
+      move(v, a, 165)
+      v.x = Math.max(-ARENA_HALF_W + 90, Math.min(ARENA_HALF_W - 90, v.x))
+      v.y = Math.max(-ARENA_HALF_H + 90, Math.min(ARENA_HALF_H - 90, v.y))
+      this.vents = [v]
+      this.say('热辣井盖喷气啦！踩上去移速火力飙升！')
+    }
     if (at(30)) {
       for (let j = 0; j < 7; j++) {
         this.spawn(0, 0, (j - 3) * 44)
         this.spawn(0, Math.PI, (j - 3) * 44)
       }
       this.say('下班人潮两翼涌来！')
+    }
+    if (at(38)) {
+      const ma = rand(TAU)
+      const mx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ma) * 135))
+      const my = Math.max(-ARENA_HALF_H + 80, Math.min(ARENA_HALF_H - 80, this.player.y + Math.sin(ma) * 135))
+      const mag = this.loot.add(3, mx, my, 24)
+      mag.power = 1
+      this.say('开市福利！捡起吸金磁铁，全屏一键收割！')
     }
     if (at(60)) {
       this.spawnRingSwarm(1, 14, cap)
@@ -1341,13 +1362,15 @@ export class Game {
       this.rivalSay(CURRENT_CITY.bossTauntSpawn)
     }
     if (at(this.nextBarrel)) {
+      const isFirstBarrel = this.nextBarrel <= 22
       this.nextBarrel += 24
       const ba = rand(TAU)
-      const bx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ba) * 280))
-      const by = Math.max(-ARENA_HALF_H + 80, Math.min(ARENA_HALF_H - 80, this.player.y + Math.sin(ba) * 280))
+      const bx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ba) * (isFirstBarrel ? 210 : 280)))
+      const by = Math.max(-ARENA_HALF_H + 80, Math.min(ARENA_HALF_H - 80, this.player.y + Math.sin(ba) * (isFirstBarrel ? 210 : 280)))
       const b = this.guests.add(8, bx, by)
       b.hp = b.maxHp = stats[8][0]
       b.r = stats[8][5]
+      if (isFirstBarrel) this.say('发现爆香辣油桶！打爆它清场撒金币！')
     }
     if (Math.floor(t / 45) > Math.floor((t - dt) / 45)) {
       const a = rand(TAU)
@@ -1362,7 +1385,8 @@ export class Game {
       this.say('爆单客流潮！踩井盖辣味飙升！')
     }
     const ventDur = (this.hexes[6] ? 28 : 15) + (this.starterWeapon === 2 ? 4 : 0)
-    if (t % 45 >= ventDur) this.vents = []
+    if (t >= 30 && t < 45) this.vents = []
+    else if (t >= 45 && t % 45 >= ventDur) this.vents = []
     this.hot = this.vents.some((v) => dist(v, this.player) <= 78 ** 2)
 
     // 核心刷怪循环：最低同屏配额（Minimum Quota）强制补怪 + 常规波次涌入
@@ -1594,6 +1618,7 @@ export class Game {
         e.fire = 1.5
         e.angle = rand(TAU)
         e.hits.clear()
+        this.sound('vo_spicy')
       }
       return
     }

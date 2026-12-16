@@ -565,4 +565,20 @@ assert.ok(gPop.texts.items.length <= 40, '普通飘字必须有硬上限，避�
 gPop.popup(gPop.player, '关键播报', '#fff', -3, true);
 assert.ok(gPop.texts.items.length <= 41, '关键播报允许在满上限时强制插入');
 
+// 18. 视口剔除正确性、饱腹进度条与双端离场同步守卫
+assert.ok(
+  webSrc.includes('lx - sz > visR + 40 || lx + sz < visL - 40'),
+  'web.ts 地标视口剔除条件不得写反符号（应为完全移出屏幕才跳过）'
+);
+assert.ok(
+  webSrc.includes('isTelegraph') && webSrc.includes('padX = isTelegraph ? 460 : 140'),
+  'web.ts 屏外蓄力冲锋的骑手与 Boss 必须放宽剔除边距，防止 420px 冲锋预警红线丢失'
+);
+assert.ok(
+  webSrc.includes('1 - e.hp / mhp') && !webSrc.includes('残血一口喂饱') && !gameSrc.includes('残血一口喂饱'),
+  '投喂中应使用从空涨满的饱腹进度条且文案统一避免打怪残血口吻'
+);
+const cocosSrc = readFileSync('assets/scripts/NightMarket.ts', 'utf8');
+assert.ok(cocosSrc.includes('e.leave > 0'), 'NightMarket.ts 微信/Cocos 端渲染必须同步区分吃饱离场食客');
+
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张海克斯）通过！`);

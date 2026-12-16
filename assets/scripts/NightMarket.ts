@@ -158,9 +158,14 @@ export class NightMarket extends Component {
       pen.fill();
     }
 
-    // 食客
+    // 食客（区分已喂饱开心离场态与待喂食客）
     for (const e of g.guests.items) {
-      pen.fillColor = e.fire > 0 ? new Color(255, 59, 48, 255) : new Color(250, 204, 21, 255);
+      if (e.leave > 0) {
+        const alpha = Math.max(40, Math.min(220, Math.round((e.leave / 0.95) * 220)));
+        pen.fillColor = new Color(255, 168, 198, alpha);
+      } else {
+        pen.fillColor = e.fire > 0 ? new Color(255, 59, 48, 255) : new Color(250, 204, 21, 255);
+      }
       pen.circle(e.x - cx, cy - e.y, e.r);
       pen.fill();
     }
