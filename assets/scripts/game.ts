@@ -581,8 +581,6 @@ export type SoundEvent =
   | 'finish'
   | 'victory'
   | 'firework'
-  | 'vo_spicy'
-  | 'vo_yummy'
   | 'dash'
 
 export interface IDamageReportItem {
@@ -1155,7 +1153,6 @@ export class Game {
       this.persist()
       this.evoFlash = 0.45
       this.camZoomPulse = 0.08
-      this.sound('vo_yummy')
       this.onEffect('evo', this.player.x, this.player.y)
       this.say('招牌套餐：' + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
@@ -1530,8 +1527,8 @@ export class Game {
 
     this.output[i] += Math.min(e.hp, dmg)
     e.hp -= dmg
-    e.flash = 0.09
-    e.squish = 0.14
+    e.flash = 0.12
+    e.squish = 0.16
     // 普攻默认 0 击退，将击退保留为稀缺构筑属性（臭豆腐/老坛酸笋/烤串超武/铁板重击/颠勺滑步）
     this.sound(`hit_${i}` as SoundEvent)
 
@@ -1618,7 +1615,6 @@ export class Game {
         e.fire = 1.5
         e.angle = rand(TAU)
         e.hits.clear()
-        this.sound('vo_spicy')
       }
       return
     }
@@ -2689,12 +2685,12 @@ export class Game {
       const d = dist(q, p)
       if (!q.wait && (this.cat > 0 || this.magnet > 0 || d < pickupR ** 2)) {
         q.wait = 1
-        q.pullDelay = 0.11 // 《吸血鬼幸存者》经典预备动作：先反方向轻弹再高速回吸！
+        q.pullDelay = 0.045 // 极短弹性预备动作，紧接着高速回吸，消除“收豆延迟”体感
       }
       if (!q.wait) continue
       if (q.pullDelay > 0) {
         q.pullDelay -= dt
-        move(q, aim(p, q), dt * 135)
+        move(q, aim(p, q), dt * 95)
         continue
       }
       if (d < 32 ** 2) {
@@ -2721,7 +2717,7 @@ export class Game {
           this.popup(p, `+${q.power} 耐心`, '#4ade80')
         }
         q.life = 0
-      } else move(q, aim(q, p), Math.min(Math.sqrt(d), dt * (700 + Math.sqrt(d) * 3)))
+      } else move(q, aim(q, p), Math.min(Math.sqrt(d), dt * (920 + Math.sqrt(d) * 3.8)))
     }
     for (const t of this.texts.items) {
       t.life -= dt

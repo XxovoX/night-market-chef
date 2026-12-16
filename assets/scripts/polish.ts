@@ -40,7 +40,7 @@ export const UI_ICONS = {
   redpacket: './sprites/icons/ui_redpacket.png',
 };
 
-/** 离线采样音频清单（总控 < 200KB，纯相对路径，解码就绪后自动替换/叠加程序化音效） */
+/** 离线采样音频清单（总控 < 200KB，纯器乐/拟声无机械AI人声，纯相对路径） */
 export const AUDIO_FILES = {
   bgm: './audio/bgm_nightmarket.m4a',
   dash: './audio/sfx_dash.m4a',
@@ -50,9 +50,6 @@ export const AUDIO_FILES = {
   firework: './audio/sfx_firework.m4a',
   fever: './audio/sfx_fever.m4a',
   victory: './audio/sfx_victory.m4a',
-  vo_spicy: './audio/vo_spicy.m4a',
-  vo_yummy: './audio/vo_yummy.m4a',
-  vo_fever: './audio/vo_fever.m4a',
 } as const;
 export type AudioKey = keyof typeof AUDIO_FILES;
 
@@ -107,54 +104,62 @@ export class FxPool {
 
   trigger(kind: EffectKind, x: number, y: number, weaponIdx = 0) {
     if (kind === 'hit') {
+      // 统一清脆命中闪花核心：确保每一发武器打中食客都有干脆的视觉冲击点
+      this.spawn(x, y, 0, 0, 0.14, 24, '#fff4cc', 'ring');
+      this.spawn(x, y, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 0.16, 7.5, '#ffe066', 'spark');
       // 分武器差异化命中打击感反馈
       if (weaponIdx === 1) {
-        this.spawn(x, y, 0, -24, 0.28, 12, 'rgba(255,248,236,0.55)', 'smoke');
-        this.spawn(x, y, 0, 0, 0.18, 22, '#f5d08a', 'ring');
+        this.shake = Math.max(this.shake, 1.4);
+        this.spawn(x, y, 0, -26, 0.28, 13, 'rgba(255,248,236,0.62)', 'smoke');
+        this.spawn(x, y, 0, 0, 0.18, 28, '#f5d08a', 'ring');
       } else if (weaponIdx === 2) {
-        for (let i = 0; i < 4; i++) {
-          const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 90, Math.sin(a) * 90 - 25, 0.24, 4.5, '#ff4d2e', 'dot', 180);
-        }
-      } else if (weaponIdx === 3) {
-        this.shake = Math.max(this.shake, 2.2);
-        this.spawn(x, y, 0, 0, 0.2, 28, '#ffe082', 'ring');
-        for (let i = 0; i < 4; i++) {
-          const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 120, Math.sin(a) * 120, 0.22, 4, '#ffd166', 'dot');
-        }
-      } else if (weaponIdx === 4) {
+        this.shake = Math.max(this.shake, 1.5);
         for (let i = 0; i < 5; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 135, Math.sin(a) * 135, 0.22, 5.5, '#fbbf24', 'spark');
+          this.spawn(x, y, Math.cos(a) * 115, Math.sin(a) * 115 - 28, 0.26, 5, '#ff4d2e', 'dot', 180);
+        }
+      } else if (weaponIdx === 3) {
+        this.shake = Math.max(this.shake, 2.8);
+        this.spawn(x, y, 0, 0, 0.2, 32, '#ffe082', 'ring');
+        for (let i = 0; i < 5; i++) {
+          const a = Math.random() * TAU;
+          this.spawn(x, y, Math.cos(a) * 140, Math.sin(a) * 140, 0.24, 4.8, '#ffd166', 'spark');
+        }
+      } else if (weaponIdx === 4) {
+        this.shake = Math.max(this.shake, 2.0);
+        for (let i = 0; i < 6; i++) {
+          const a = Math.random() * TAU;
+          this.spawn(x, y, Math.cos(a) * 155, Math.sin(a) * 155, 0.24, 6.2, '#fbbf24', 'spark');
         }
       } else if (weaponIdx === 5) {
-        for (let i = 0; i < 4; i++) {
+        this.shake = Math.max(this.shake, 1.6);
+        for (let i = 0; i < 5; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 110, Math.sin(a) * 110, 0.2, 4, '#fde68a', 'dot');
+          this.spawn(x, y, Math.cos(a) * 130, Math.sin(a) * 130, 0.22, 4.8, '#fde68a', 'spark');
         }
       } else if (weaponIdx === 6) {
-        this.shake = Math.max(this.shake, 4.2);
-        this.spawn(x, y, 0, 0, 0.28, 36, '#4ade80', 'ring');
+        this.shake = Math.max(this.shake, 4.8);
+        this.spawn(x, y, 0, 0, 0.28, 42, '#4ade80', 'ring');
       } else if (weaponIdx === 7) {
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 5; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 95, Math.sin(a) * 95, 0.28, 6, '#ffe066', 'spark');
+          this.spawn(x, y, Math.cos(a) * 110, Math.sin(a) * 110, 0.28, 6.5, '#ffe066', 'spark');
         }
       } else {
-        for (let i = 0; i < 3; i++) {
+        this.shake = Math.max(this.shake, 1.4);
+        for (let i = 0; i < 4; i++) {
           const a = Math.random() * TAU;
-          const sp = 80 + Math.random() * 110;
-          this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.22, 4, '#ffb347', 'dot');
+          const sp = 105 + Math.random() * 135;
+          this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.24, 5, i === 0 ? '#fff3b0' : '#ff9f43', 'spark');
         }
       }
     } else if (kind === 'crit') {
-      this.shake = Math.max(this.shake, 3.8);
-      this.spawn(x, y, 0, 0, 0.22, 34, '#ffe066', 'ring');
-      for (let i = 0; i < 7; i++) {
-        const a = (TAU * i) / 7 + Math.random() * 0.3;
-        const sp = 115 + Math.random() * 135;
-        this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.32, 6, '#ffe066', 'spark');
+      this.shake = Math.max(this.shake, 4.6);
+      this.spawn(x, y, 0, 0, 0.24, 42, '#ffe066', 'ring');
+      for (let i = 0; i < 9; i++) {
+        const a = (TAU * i) / 9 + Math.random() * 0.3;
+        const sp = 130 + Math.random() * 155;
+        this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.34, 7, i % 2 === 0 ? '#fff8d6' : '#ffe066', 'spark');
       }
     } else if (kind === 'fed') {
       this.spawn(x, y - 4, 0, 0, 0.24, 30, 'rgba(255, 214, 102, 0.72)', 'ring');
@@ -638,12 +643,12 @@ export class SoundEngine {
       key.startsWith('hex_') || key === 'fever' || key === 'finish' || key === 'victory'
         ? 18
         : key === 'pickup_xp'
-          ? 36
+          ? 28
           : key === 'pickup_coin'
-            ? 42
+            ? 36
             : key === 'fed'
-              ? 45
-              : 60;
+              ? 42
+              : 55;
     if (nowMs - (this.lastPlayed.get(key) || 0) < throttle) return;
     // 全武器命中音全局节流：后期 8 把武器同时高频命中时避免每秒上百个 WebAudio 节点拖累手机主线程
     if (key.startsWith('hit_')) {
@@ -660,76 +665,74 @@ export class SoundEngine {
     const jit = () => 0.94 + Math.random() * 0.12;
 
     switch (key) {
-      case 'hit_0': // 炭火烤串：清脆穿刺
-        this.tone(620 * jit(), 230, 0.055, 'triangle', 0.05);
-        this.noise(0.03, 'highpass', 2400, 0.025);
+      case 'hit_0': // 炭火烤串：厚实穿透“啪”声 + 炭火脆响（稳压 BGM，拳拳到肉）
+        this.tone(240 * jit(), 95, 0.055, 'triangle', 0.145);
+        this.tone(680 * jit(), 260, 0.045, 'triangle', 0.11);
+        this.noise(0.032, 'highpass', 2400, 0.07);
         break;
-      case 'hit_1': // 小笼包蒸笼：Q弹闷撞
-        this.tone(260 * jit(), 135, 0.075, 'sine', 0.065);
+      case 'hit_1': // 小笼包蒸笼：饱满 Q 弹低频“噗咚”撞击
+        this.tone(290 * jit(), 110, 0.08, 'sine', 0.165);
+        this.noise(0.024, 'bandpass', 1100, 0.055);
         break;
-      case 'hit_2': // 牛油火锅：真实热油滋啦采样 + 滚油微低音
-        if (!this.playSample('sizzle', 0.24, jit())) {
-          this.noise(0.07, 'bandpass', 3200 * jit(), 0.045);
+      case 'hit_2': // 牛油火锅：真实热油滋啦采样 + 沉厚滚油低频
+        if (!this.playSample('sizzle', 0.34, jit())) {
+          this.noise(0.075, 'bandpass', 3200 * jit(), 0.095);
         }
-        this.tone(420 * jit(), 260, 0.05, 'sawtooth', 0.018);
+        this.tone(320 * jit(), 145, 0.06, 'triangle', 0.085);
         break;
-      case 'hit_3': // 手打牛肉丸：弹性 Duang!
-        this.tone(210 * jit(), 520 * jit(), 0.09, 'sine', 0.075);
+      case 'hit_3': // 手打牛肉丸：极有弹性的 Duang! 脆弹打击
+        this.tone(210 * jit(), 540 * jit(), 0.09, 'sine', 0.16);
+        this.tone(160 * jit(), 95, 0.05, 'triangle', 0.09);
         break;
-      case 'hit_4': // 铁板烤冷面铲：金属横扫
-        this.noise(0.065, 'bandpass', 1800 * jit(), 0.04);
-        this.tone(480 * jit(), 210, 0.07, 'triangle', 0.05);
+      case 'hit_4': // 铁板烤冷面铲：铁铲清脆横扫切击
+        this.noise(0.065, 'bandpass', 2100 * jit(), 0.095);
+        this.tone(520 * jit(), 190, 0.075, 'triangle', 0.13);
         break;
-      case 'hit_5': // 长嘴壶工夫茶：高压水柱
-        this.noise(0.06, 'highpass', 3600 * jit(), 0.035);
-        this.tone(920 * jit(), 680, 0.055, 'sine', 0.04);
+      case 'hit_5': // 长嘴壶工夫茶：高压水柱锐利击打
+        this.noise(0.055, 'highpass', 3400 * jit(), 0.085);
+        this.tone(940 * jit(), 580, 0.06, 'sine', 0.115);
         break;
-      case 'hit_6': // 臭豆腐螺蛳粉：重低音香气冲击波
-        this.tone(135 * jit(), 52, 0.16, 'sine', 0.095);
-        this.noise(0.09, 'lowpass', 650, 0.045);
+      case 'hit_6': // 臭豆腐螺蛳粉：震撼重低音冲击波
+        this.tone(145 * jit(), 48, 0.17, 'sine', 0.22);
+        this.noise(0.09, 'lowpass', 720, 0.1);
         break;
-      case 'hit_7': // 糖画转盘：晶莹风铃叮铃
-        this.tone(1046 * jit(), 1318 * jit(), 0.09, 'sine', 0.048);
+      case 'hit_7': // 糖画转盘：清亮晶莹风铃敲击
+        this.tone(1046 * jit(), 1396 * jit(), 0.085, 'sine', 0.115);
+        this.tone(2093 * jit(), 2349 * jit(), 0.05, 'triangle', 0.055);
         break;
-      case 'crit': // 暴击清脆裂响
-        this.tone(880 * jit(), 1320, 0.065, 'triangle', 0.055);
+      case 'crit': // 暴击清脆裂响（高穿透力）
+        this.tone(920 * jit(), 1480, 0.075, 'triangle', 0.145);
+        this.tone(240 * jit(), 110, 0.06, 'sine', 0.11);
         break;
       case 'fed': {
-        // 连续喂饱解压反馈：750ms 内连杀逐级攀升音高，叠加极脆的气泡“啵”声
+        // 连续喂饱解压反馈：750ms 内连杀逐级攀升音高，干脆清亮零拖尾
         this.fedStreak = nowMs - this.lastFedMs < 750 ? Math.min(10, this.fedStreak + 1) : 0;
         this.lastFedMs = nowMs;
         const mul = 1 + this.fedStreak * 0.042;
-        const pan = ((this.fedStreak % 3) - 1) * 0.22;
-        this.tone(520 * mul * jit(), 760 * mul, 0.065, 'sine', 0.058, 0, pan, false);
-        this.tone(780 * mul * jit(), 1080 * mul, 0.085, 'triangle', 0.048, 0.036, pan, this.fedStreak >= 5);
-        if (this.fedStreak >= 4) {
-          this.fmBell(1320 * mul, 2.0, 0.8, 0.075, 0.035, 0.01, pan, false);
-        }
+        const pan = ((this.fedStreak % 3) - 1) * 0.2;
+        this.tone(540 * mul * jit(), 780 * mul, 0.06, 'sine', 0.115, 0, pan, false);
+        this.tone(820 * mul * jit(), 1120 * mul, 0.075, 'triangle', 0.095, 0.032, pan, false);
         break;
       }
       case 'pickup_xp': {
-        // Vampire Survivors 式 13 阶五声音阶连珠爬升 + 水晶高泛音（越吸越上头）
-        this.xpStreak = nowMs - this.lastXpMs < 580 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
+        // 经典《吸血鬼幸存者》零混响、零延迟清脆五声音阶吸豆：音量稳压 BGM，每颗落袋即响、粒粒分明！
+        this.xpStreak = nowMs - this.lastXpMs < 600 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
         this.lastXpMs = nowMs;
         const f = this.xpScale[this.xpStreak];
-        const wet = this.xpStreak >= 6;
-        const pan = Math.sin(this.xpStreak * 0.85) * 0.28;
-        this.tone(f, f * 1.045, 0.078, 'sine', 0.068, 0, pan, wet);
-        this.tone(f * 1.5, f * 1.54, 0.055, 'triangle', 0.026, 0.008, pan, wet);
-        if (this.xpStreak === this.xpScale.length - 1) {
-          this.fmBell(f * 1.25, 2.5, 0.9, 0.14, 0.045, 0.01, 0, true);
-        }
+        const pan = Math.sin(this.xpStreak * 0.85) * 0.22;
+        this.tone(f, f * 1.05, 0.068, 'triangle', 0.155, 0, pan, false);
+        this.tone(f * 2.0, f * 2.04, 0.042, 'sine', 0.065, 0, pan, false);
         break;
       }
       case 'pickup_coin': {
-        // 清脆收银金币连响：真实铜钱碰撞采样音高连升 10 档 + 清亮泛音
+        // 清脆收银金币连响：金属铜钱采样音高连升 10 档，无混响零延迟
         this.coinStreak = nowMs - this.lastCoinMs < 620 ? Math.min(9, this.coinStreak + 1) : 0;
         this.lastCoinMs = nowMs;
         const mul = 1 + this.coinStreak * 0.052;
-        const pan = Math.sin(this.coinStreak * 1.1) * 0.3;
-        if (!this.playSample('coin', 0.34, mul, pan, this.coinStreak >= 5)) {
-          this.tone(987.77 * mul, 1046.5 * mul, 0.055, 'triangle', 0.062, 0, pan, false);
-          this.tone(1318.51 * mul, 1396.91 * mul, 0.1, 'sine', 0.068, 0.038, pan, this.coinStreak >= 4);
+        const pan = Math.sin(this.coinStreak * 1.1) * 0.25;
+        if (!this.playSample('coin', 0.42, mul, pan, false)) {
+          this.tone(987.77 * mul, 1046.5 * mul, 0.055, 'triangle', 0.12, 0, pan, false);
+          this.tone(1318.51 * mul, 1396.91 * mul, 0.09, 'sine', 0.12, 0.035, pan, false);
         }
         break;
       }
@@ -840,26 +843,10 @@ export class SoundEngine {
         this.tone(180, 85, 0.12, 'sawtooth', 0.065, 0);
         break;
       case 'fever':
-        if (!this.playSample('fever', 0.52, 1, 0, true)) {
-          this.tone(392, 587, 0.12, 'sawtooth', 0.065, 0);
-          this.tone(587, 880, 0.18, 'sawtooth', 0.07, 0.09);
-          this.tone(880, 1175, 0.26, 'triangle', 0.075, 0.2);
-        }
-        if (nowMs - this.lastVoiceMs > 4500) {
-          this.lastVoiceMs = nowMs;
-          this.playSample('vo_fever', 0.62, 1, 0, false);
-        }
-        break;
-      case 'vo_spicy':
-        if (nowMs - this.lastVoiceMs > 6500) {
-          this.lastVoiceMs = nowMs;
-          this.playSample('vo_spicy', 0.54, 0.98 + Math.random() * 0.05, (Math.random() - 0.5) * 0.3, false);
-        }
-        break;
-      case 'vo_yummy':
-        if (nowMs - this.lastVoiceMs > 5500) {
-          this.lastVoiceMs = nowMs;
-          this.playSample('vo_yummy', 0.56, 0.98 + Math.random() * 0.05, 0, false);
+        if (!this.playSample('fever', 0.54, 1, 0, true)) {
+          this.tone(392, 587, 0.12, 'sawtooth', 0.09, 0);
+          this.tone(587, 880, 0.18, 'sawtooth', 0.095, 0.09);
+          this.tone(880, 1175, 0.26, 'triangle', 0.11, 0.2);
         }
         break;
       case 'dash':
@@ -918,7 +905,8 @@ export class NightMarketBGM {
         s.buffer = bgmBuf;
         s.loop = true;
         const g = ctx.createGain();
-        g.gain.value = fever ? 0.28 : 0.22;
+        // BGM 柔和退居底层铺垫，把清晰听觉空间完全让给打击音和吸豆音阶
+        g.gain.value = fever ? 0.105 : 0.075;
         s.playbackRate.value = fever ? 1.1 : 1.0;
         s.connect(g);
         g.connect(ctx.destination);
@@ -927,7 +915,7 @@ export class NightMarketBGM {
         this.gain = g;
       } else if (this.gain) {
         const targetRate = fever ? 1.1 : 1.0;
-        const targetVol = fever ? 0.28 : 0.22;
+        const targetVol = fever ? 0.105 : 0.075;
         this.src.playbackRate.setTargetAtTime(targetRate, ctx.currentTime, 0.15);
         this.gain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.15);
       }

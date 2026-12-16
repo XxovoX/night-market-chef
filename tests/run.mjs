@@ -575,16 +575,17 @@ assert.ok(
   'web.ts 屏外蓄力冲锋的骑手与 Boss 必须放宽剔除边距，防止 420px 冲锋预警红线丢失'
 );
 assert.ok(
-  webSrc.includes('1 - e.hp / mhp') && !webSrc.includes('残血一口喂饱') && !gameSrc.includes('残血一口喂饱'),
-  '投喂中应使用从空涨满的饱腹进度条且文案统一避免打怪残血口吻'
+  webSrc.includes('e.hp / mhp') && !webSrc.includes('残血一口喂饱') && !gameSrc.includes('残血一口喂饱'),
+  '投喂进度条应保持由满到空的直觉单层显示，且文案统一避免打怪残血口吻'
 );
 const cocosSrc = readFileSync('assets/scripts/NightMarket.ts', 'utf8');
 assert.ok(cocosSrc.includes('e.leave > 0'), 'NightMarket.ts 微信/Cocos 端渲染必须同步区分吃饱离场食客');
 
-// 19. 离线采样音频预算（<= 500KB）+ 前 45 秒脚本化微型高潮 + 摊车车轮与食客 2 帧步态守卫
+// 19. 离线采样音频预算（<= 500KB，禁机械 AI 语音）+ 前 45 秒脚本化微型高潮 + 增益光阵与动态细节守卫
 const audioRefPat = /\.\/audio\/[a-zA-Z0-9_.-]+\.m4a/g;
 const audioRefs = [...new Set(polishSrc.match(audioRefPat) ?? [])];
-assert.ok(audioRefs.length >= 10, `离线音频采样数不足 (${audioRefs.length})，应包含 BGM + 短音效 + 短配音`);
+assert.ok(audioRefs.length >= 8, `离线音频采样数不足 (${audioRefs.length})，应包含 BGM + 真实感短音效`);
+assert.ok(!audioRefs.some((r) => r.includes('vo_')), '禁止引入生硬的机械 AI 语音文件');
 let audioBytes = 0;
 for (const ref of audioRefs) {
   const diskPath = `assets/resources/${ref.slice(2)}`;
@@ -592,7 +593,7 @@ for (const ref of audioRefs) {
   audioBytes += statSync(diskPath).size;
 }
 assert.ok(audioBytes <= 500 * 1024, `离线音频总体积 ${(audioBytes / 1024).toFixed(1)} KB 超出 500 KB 红线`);
-assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('stepFrame'), 'web.ts 必须包含摊车动态车轮滚动与食客 2 帧步态形变');
+assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('stepFrame') && webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客 2 帧步态与翠绿增益井盖光阵');
 
 // 验证前 45 秒脚本化高潮：15s 热辣井盖、22s 首只辣油桶、38s 开市吸金磁铁
 const gOpen = new Game(restore(null));
