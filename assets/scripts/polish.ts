@@ -388,8 +388,9 @@ export class SoundEngine {
   private lastVoiceMs = 0;
   private rerollStreak = 0;
   private lastRerollMs = 0;
+  // 经典《吸血鬼幸存者》宝石拾取音阶：起音避开 BGM 中频区（从 A5=880Hz 起跳），14 阶清脆逐层飙高
   private readonly xpScale = [
-    523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093.0, 2349.32, 2637.02,
+    880.0, 987.77, 1108.73, 1174.66, 1318.51, 1479.98, 1661.22, 1760.0, 1975.53, 2217.46, 2349.32, 2637.02, 2959.96, 3135.96,
   ];
 
   unlock() {
@@ -715,17 +716,36 @@ export class SoundEngine {
         break;
       }
       case 'pickup_xp': {
-        // 严格还原 97a944d 版 Vampire Survivors 式 13 阶五声音阶连珠爬升 + 五度水晶泛音 + 冲顶水晶钟（等比提升响度防被打击音掩盖）
-        this.xpStreak = nowMs - this.lastXpMs < 580 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
+        // 经典《吸血鬼幸存者》宝石拾取音：哪怕单独吸 1 颗也清脆响亮（避开 BGM 频段 + 直通不被压缩器压低），连吸 14 阶逐层飙高
+        this.xpStreak = nowMs - this.lastXpMs < 720 ? Math.min(this.xpScale.length - 1, this.xpStreak + 1) : 0;
         this.lastXpMs = nowMs;
         const f = this.xpScale[this.xpStreak];
-        const wet = this.xpStreak >= 6;
-        const pan = Math.sin(this.xpStreak * 0.85) * 0.28;
-        this.tone(f, f * 1.045, 0.078, 'sine', 0.125, 0, pan, wet);
-        this.tone(f * 1.5, f * 1.54, 0.055, 'triangle', 0.048, 0.008, pan, wet);
-        if (this.xpStreak === this.xpScale.length - 1) {
-          this.fmBell(f * 1.25, 2.5, 0.9, 0.14, 0.085, 0.01, 0, true);
-        }
+        const t = this.ctx.currentTime;
+        // 主音：清亮三角波（短促起音 + 115ms 饱满水晶衰减，单颗 100% 清晰入耳）
+        const osc1 = this.ctx.createOscillator();
+        const g1 = this.ctx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(f, t);
+        osc1.frequency.exponentialRampToValueAtTime(f * 1.04, t + 0.11);
+        g1.gain.setValueAtTime(0.0005, t);
+        g1.gain.linearRampToValueAtTime(0.24, t + 0.004);
+        g1.gain.exponentialRampToValueAtTime(0.0008, t + 0.115);
+        osc1.connect(g1);
+        g1.connect(this.ctx.destination);
+        osc1.start(t);
+        osc1.stop(t + 0.125);
+        // 高八度点缀：纯正弦晶莹泛音，强化“玻璃珠/宝石”清脆质感
+        const osc2 = this.ctx.createOscillator();
+        const g2 = this.ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(f * 2, t);
+        g2.gain.setValueAtTime(0.0005, t);
+        g2.gain.linearRampToValueAtTime(0.095, t + 0.003);
+        g2.gain.exponentialRampToValueAtTime(0.0008, t + 0.075);
+        osc2.connect(g2);
+        g2.connect(this.ctx.destination);
+        osc2.start(t);
+        osc2.stop(t + 0.085);
         break;
       }
       case 'pickup_coin': {
