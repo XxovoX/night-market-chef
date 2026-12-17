@@ -853,6 +853,7 @@ for (const requiredPath of [
   'UI_DESIGN_SPEC.md',
   'ART_PROMPTS.md',
   'PROGRESS.md',
+  'EXPANSION_PLAN.md',
   'README.md',
 ]) {
   assert.ok(agentsDoc.includes(requiredPath), `AGENTS.md 漏登记核心文件 ${requiredPath}，请同步更新项目骨架`);
