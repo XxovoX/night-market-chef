@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { build } from 'esbuild';
 
 // 1. 编译 game.ts 为内存 ESM 模块进行核心玩法全量测试
@@ -836,4 +836,43 @@ assert.ok(
   '升级三选一必须仅在升至满级时显示满级质变，装备提示需按当前等级汇总，且绝活文案不得含术语黑话或与数值不符'
 );
 
-console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);
+// 23. 项目 Agent 骨架防漂移守卫：确保 AGENTS.md 存在、收录全部核心脚本与文档，且引用的路径与关键锚点未过时
+assert.ok(existsSync('AGENTS.md'), '项目骨架导航文档 AGENTS.md 必须存在');
+const agentsDoc = readFileSync('AGENTS.md', 'utf8');
+const scriptFiles = readdirSync('assets/scripts')
+  .filter((f) => f.endsWith('.ts'))
+  .map((f) => `assets/scripts/${f}`);
+for (const requiredPath of [
+  ...scriptFiles,
+  'web.ts',
+  'build.mjs',
+  'tests/run.mjs',
+  'tsconfig.json',
+  '.github/workflows/ci.yml',
+  'WORLDVIEW.md',
+  'UI_DESIGN_SPEC.md',
+  'ART_PROMPTS.md',
+  'PROGRESS.md',
+  'README.md',
+]) {
+  assert.ok(agentsDoc.includes(requiredPath), `AGENTS.md 漏登记核心文件 ${requiredPath}，请同步更新项目骨架`);
+}
+const docPathPat = /`((?:\.[a-zA-Z0-9_-]+\/)?[a-zA-Z0-9_/-]+\.(?:ts|mjs|json|md|yml))`/g;
+for (const m of agentsDoc.matchAll(docPathPat)) {
+  const rel = m[1];
+  if (rel.startsWith('dist/') || rel.includes('*') || rel.includes('{')) continue;
+  assert.ok(existsSync(rel), `AGENTS.md 引用的路径已失效: ${rel}，请同步更新项目骨架`);
+}
+const platformSrc = readFileSync('assets/scripts/platform.ts', 'utf8');
+for (const [srcText, symbols, label] of [
+  [gameSrc, ['CITY_CHAPTERS', 'HEX_AUGMENTS', 'ORDER_OFFERS', 'SYNERGY_INFO', 'SpatialGrid', 'bankRunProgress', 'getDamageReport'], 'assets/scripts/game.ts'],
+  [polishSrc, ['FxPool', 'SoundEngine', 'NightMarketBGM', 'AUDIO_FILES'], 'assets/scripts/polish.ts'],
+  [platformSrc, ['WX_AD_UNIT_IDS', 'requestReward', 'getCapsuleInsets'], 'assets/scripts/platform.ts'],
+  [webSrc, ['CHOICE_META', 'SPICE_DELTA_DESC', 'SPICE_MAX_DESC', 'mountWebGame', 'buildReceiptDataUrl', 'drawOffscreenArrows'], 'web.ts'],
+]) {
+  for (const sym of symbols) {
+    assert.ok(srcText.includes(sym), `${label} 中缺失关键符号 ${sym}，请同步核对 AGENTS.md 骨架`);
+  }
+}
+
+console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);
