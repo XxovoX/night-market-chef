@@ -1,0 +1,497 @@
+import { TAU, WEAPON_COUNT } from '../data/constants'
+import { aim, dist, move, pointSegDistSq, rand, type Thing } from './types'
+import { clampFireRate, weaponCdDiv } from './StatPipeline'
+import type { Game } from './Engine'
+
+/** 八把主菜的发射与弹道结算（含完整 Lv.3 秘方分支与超武继承）。 */
+export function stepWeapons(game: Game, dt: number) {
+  let cdDiv = weaponCdDiv(game.passives[0] || 0, !!game.hexes[13])
+  if (game.characterId === 3) cdDiv = Math.max(0.45, cdDiv * 0.82)
+  const fireMul = game.characterId === 2 && game.stillTime > 0.7 ? 1.32 : 1
+  const speed = clampFireRate(
+    (((game.fever > 0 ? 1.6 : 1) *
+      (game.effects.has('buff_chili_oil') ? 1.2 : 1) *
+      (game.hexes[3] ? 1.1 : 1) *
+      (game.perfectBuff > 0 ? 1.4 : 1)) /
+      cdDiv) *
+      fireMul
+  )
+  const p = game.player
+  const spinMul = (game.weaponBranch[1] === 2 ? 1.4 : 1) * (game.golden[1] ? 1.08 : 1)
+  game.spin += dt * speed * (2.0 + game.weapons[1] * 0.55) * spinMul
+
+  // 1. 小笼包蒸笼环绕（AOE护身：清脆皮+续航，蟹黄爆汁分支溅射减速，叠笼疾转分支高速暴击）
+  game.orbit((o, outer) =>
+    game.grid.around(o, 22 + game.weapons[1] * 1.4, (e) => {
+      if (e.power > game.clock) return
+      const up = game.weapons[1] === 6
+      e.power = game.clock + (up ? 0.25 : 0.3) / speed
+      const base = up ? 28 : 8 + (game.weapons[1] - 1) * 2.5
+      game.hit(e, 1, base)
+      if (game.weaponBranch[1] === 1) {
+        const splashR = up ? 76 : 58
+        const splashDmg = up ? 14 : base * 0.45
+        game.grid.around(e, splashR, (b) => {
+          b.slow = Math.max(b.slow, up ? 2.5 : 1.8)
+          if (b !== e) game.hit(b, 1, splashDmg, true)
+        })
+      }
+      if (up) {
+        game.steamerHits++
+        if (game.steamerHits % 8 === 0) game.heal(1)
+        if ((outer || e.life > 0) && game.weaponBranch[1] !== 1) {
+          game.grid.around(e, 64, (b) => {
+            b.slow = Math.max(b.slow, 2.5)
+            if (b !== e) game.hit(b, 1, 10, true)
+          })
+        }
+      }
+    })
+  )
+
+  // 2. 发射各类主动武器
+  for (let i = 0; i < WEAPON_COUNT; i++) {
+    const l = game.weapons[i]
+    const up = l === 6
+    if (!l || i === 1 || (game.cool[i] -= dt * speed) > 0) continue
+    const target = i === 7 && game.weaponBranch[7] === 2 ? game.priorityTarget(p) : game.nearest(p)
+    if (!target && i !== 6) continue
+
+    const lvCdMul = up ? 1 : Math.max(0.7, 1 - 0.07 * (l - 1))
+    const cooldowns = [
+      up ? 0.45 : 0.8, // 0 烤串（单体/穿透）
+      0, // 1 蒸笼（AOE护身）
+      up ? 2.2 : 2.35, // 2 火锅（AOE阵地）
+      up ? 1.0 : 1.05, // 3 牛肉丸（弹射）
+      up ? 1.15 : 1.35, // 4 烤冷面（直线穿透）
+      up ? 1.35 : 1.55, // 5 工夫茶（Boss狙击）
+      up ? 1.55 : 2.05, // 6 臭豆腐（AOE易伤+控场）
+      up ? 1.55 : 1.65, // 7 糖画（自动巡猎）
+    ]
+    const branchCdMul =
+      i === 4 && game.weaponBranch[4] === 2 ? 0.82 : i === 5 && up && game.weaponBranch[5] === 2 ? 0.85 : 1
+    const goldenCdMul = game.golden[i] ? 0.92 : 1
+    game.cool[i] = cooldowns[i] * lvCdMul * branchCdMul * goldenCdMul
+
+    if (i === 6) {
+      // 臭豆腐螺蛳粉：真实向外扩散的冲击波（十里飘香加范围强推，浓汤回震向内二次投喂）
+      const r = (up ? 210 : 112 + l * 18) * game.range * (game.weaponBranch[6] === 1 ? 1.28 : 1)
+      const wave = game.shots.add(6, p.x, p.y, 0.38)
+      wave.r = r
+      wave.power = up ? 1 : 0
+      if (up) {
+        game.hazards.push({ kind: 'tofu', x: p.x, y: p.y, r: r * 0.68, life: 3.0, tick: 0.5 })
+      }
+      continue
+    }
+
+    if (i === 7) {
+      // 糖画转盘：同屏上限 [2,2,3,3,4]，超武 3 条金龙；翔叔被动召唤物 +1
+      const maxActive = (up ? 3 : [2, 2, 3, 3, 4][Math.min(4, l - 1)]) + (game.characterId === 4 ? 1 : 0)
+      const activeDragons = game.shots.items.filter((s) => s.kind === 7 && s.life > 0)
+      const canSpawn = Math.max(0, maxActive - activeDragons.length)
+      const baseAngle = target ? aim(p, target) : rand(TAU)
+      const keep = 1 + 0.15 * (game.passives[11] || 0)
+      if (canSpawn === 0 && activeDragons.length > 0) {
+        activeDragons[0].life = (up ? 3.4 : 2.6 + l * 0.2) * keep
+      }
+      for (let j = 0; j < canSpawn; j++) {
+        const q = game.shots.add(7, p.x, p.y, (up ? 3.4 : 2.6 + l * 0.2) * keep)
+        q.angle = baseAngle + (j - (canSpawn - 1) / 2) * 0.7
+        q.r = (up ? 28 : 20 + l * 1.5) * game.range
+        q.hp = 99
+      }
+      continue
+    }
+
+    const count =
+      i === 0
+        ? up
+          ? 16 // 12 散射 + 4 聚焦锁定
+          : l
+        : i === 2
+        ? up
+          ? 9
+          : l >= 5
+          ? 3
+          : l >= 3
+          ? 2
+          : 1
+        : i === 3
+        ? up
+          ? 3
+          : l >= 4
+          ? 2
+          : 1
+        : i === 4
+        ? up
+          ? 4
+          : Math.min(4, l)
+        : i === 5
+        ? up
+          ? 3
+          : l >= 5
+          ? 3
+          : l >= 3
+          ? 2
+          : 1
+        : 1
+    // 翔叔被动「巧手成军」：严格只对召唤物（糖画已在上方处理）与弹射物（牛肉丸 i===3）数量 +1
+    const shotCount =
+      count +
+      (i === 0 && game.weaponBranch[0] === 1 ? 2 : 0) +
+      (i === 0 && up && game.weaponBranch[0] === 2 ? 2 : 0) +
+      (game.characterId === 4 && i === 3 ? 1 : 0)
+
+    const bossOrMax = i === 5 && (up || game.weaponBranch[5] === 2) ? game.highestHpTarget() ?? target : target
+
+    for (let j = 0; j < shotCount; j++) {
+      const keep = 1 + 0.15 * (game.passives[11] || 0)
+      const life =
+        (i === 2
+          ? 2.6 + l * 0.4
+          : i === 3
+          ? 4.4 * game.range
+          : i === 4
+          ? 1.65
+          : i === 5
+          ? up
+            ? game.weaponBranch[5] === 2
+              ? 1.15
+              : 0.95
+            : 0.48 + l * 0.05
+          : 1.35 * game.range) * keep
+      if (i === 2) {
+        // 同屏最多保留 18 口沸腾火锅池（容纳完整双轮九宫格而不伤超武 DPS，同时防止极速叠锅拖慢性能）
+        let pools = 0
+        let oldestPool: Thing | undefined
+        for (const s of game.shots.items) {
+          if (s.kind === 2 && s.life > 0) {
+            pools++
+            if (!oldestPool || s.life < oldestPool.life) oldestPool = s
+          }
+        }
+        if (pools >= 18 && oldestPool) oldestPool.life = 0
+      }
+      const q = game.shots.add(i, p.x, p.y, life)
+      const baseAngle = target ? aim(p, target) : rand(TAU)
+      if (i === 0) {
+        if (up) {
+          const ringCount = game.weaponBranch[0] === 1 ? 14 : 12
+          const focusCount = shotCount - ringCount
+          if (j < ringCount) q.angle = baseAngle + (TAU * j) / ringCount
+          else {
+            const focusStep = game.weaponBranch[0] === 2 ? 0.05 : 0.12
+            q.angle = baseAngle + (j - ringCount - (focusCount - 1) / 2) * focusStep
+          }
+        } else {
+          const step = game.weaponBranch[0] === 1 ? 0.3 : game.weaponBranch[0] === 2 ? 0.08 : 0.22
+          q.angle = baseAngle + (j - (shotCount - 1) / 2) * step
+        }
+      } else if (i === 3) q.angle = baseAngle + (j - (shotCount - 1) / 2) * (up ? 0.12 : 0.22)
+      else if (i === 4) q.angle = baseAngle + (j - (shotCount - 1) / 2) * 0.25
+      else if (i === 5) {
+        if ((up || game.weaponBranch[5] === 2) && j === 0 && bossOrMax) {
+          q.lockTarget = bossOrMax
+          q.angle = aim(p, bossOrMax)
+        } else {
+          q.angle = baseAngle + (up ? (TAU * j) / 2 : (j - (shotCount - 1) / 2) * 0.34)
+        }
+      } else q.angle = baseAngle
+
+      q.r =
+        i === 2
+          ? (54 + l * 10) * game.range
+          : i === 4
+          ? (up ? 52 : 24 + l * 4) * game.range
+          : i === 5
+          ? (up ? 480 : 370 + l * 28) * game.range
+          : (14 + l * 1.2) * game.range
+
+      if (i === 2) {
+        const b = up ? p : j === 0 && target ? target : game.randomActiveGuest() ?? target ?? p
+        q.sx = p.x
+        q.sy = p.y
+        q.tx = b.x + (up ? ((j % 3) - 1) * 155 : j === 0 ? 0 : rand(90) - 45)
+        q.ty = b.y + (up ? (Math.floor(j / 3) - 1) * 155 : j === 0 ? 0 : rand(90) - 45)
+        q.x = p.x
+        q.y = p.y
+        // 鸳鸯双汤：红油灼烧池(0)与白汤减速池(1)交替落下
+        if (game.weaponBranch[2] === 1) {
+          q.mark = up ? j % 2 : game.potToggle++ % 2
+          q.r *= 1.25
+        } else if (game.weaponBranch[2] === 2) {
+          q.r *= 0.8
+        }
+      }
+      q.hp =
+        i === 3
+          ? (up ? 6 : Math.min(6, l + 2)) + game.passives[4]
+          : i === 0
+          ? (up ? 8 : 2 + Math.floor(l / 2)) + game.passives[4]
+          : up
+          ? 8
+          : Math.ceil((l + 1) / 2) + game.passives[4]
+      if (i === 4 && game.weaponBranch[4] === 1) q.r *= 1.4
+      if (i === 2 && game.hasHex(73)) q.r *= 1.2
+      if (i === 0 && game.weaponBranch[0] === 2) q.hp += 2
+    }
+  }
+
+  // 3. 更新所有投射物/召唤物
+  const projSpeedMul = (1 + 0.1 * game.passives[3]) * (game.synergyLevel('street') >= 2 ? 1.2 : 1)
+  for (const q of game.shots.items) {
+    q.life -= dt
+    if (q.life <= 0 && (game.passives[11] || 0) >= 3 && game.garlicCd <= 0 && q.kind !== 8) {
+      game.garlicCd = 0.5
+      game.grid.around(q, 70, (e) => {
+        if (e.life > 0 && e.kind !== 8) game.hit(e, q.kind, 18, true)
+      })
+    }
+    q.age += dt
+    const i = q.kind
+    if (i === 8) {
+      q.x = game.dashStart.x
+      q.y = game.dashStart.y
+      continue
+    }
+    const l = game.weapons[i]
+    const up = l === 6
+
+    if (i === 2) {
+      const flyDur = 0.34
+      if (q.age < flyDur) {
+        const u = q.age / flyDur
+        q.x = q.sx + (q.tx - q.sx) * u
+        q.y = q.sy + (q.ty - q.sy) * u
+        continue
+      }
+      const isWhiteBroth = q.mark === 1
+      if (!q.power) {
+        q.power = 1
+        q.x = q.tx
+        q.y = q.ty
+        game.sound(game.weaponBranch[2] === 2 ? 'boom' : 'hit_2')
+        game.onEffect(game.weaponBranch[2] === 2 ? 'boom' : 'crit', q.x, q.y, 2)
+        // 落地热油爆溅（滚油泼溅分支高额爆溅）
+        const splashDmg = (up ? 26 : 7 + l * 2.5) * (game.weaponBranch[2] === 2 ? 2.1 : 1)
+        const splashR = game.weaponBranch[2] === 2 ? q.r * 1.3 : q.r
+        game.grid.around(q, splashR, (e) => {
+          if (isWhiteBroth && e.life > 0) e.slow = Math.max(e.slow, 2.0)
+          game.hit(e, 2, splashDmg, false, isWhiteBroth ? 'fresh' : undefined)
+        })
+      }
+      if ((q.wait -= dt) <= 0) {
+        q.wait = 0.5 / speed
+        const burnDmg = up ? 25 : 5 + (l - 1) * 1.6
+        game.grid.around(q, q.r, (e) => {
+          if (game.clock - e.burnTick > 0.34) {
+            e.burnTick = game.clock
+            e.burnCount = 0
+          }
+          if (e.burnCount >= 2) return
+          e.burnCount++
+          if (isWhiteBroth && e.life > 0) e.slow = Math.max(e.slow, 2.0)
+          game.hit(e, 2, burnDmg, false, isWhiteBroth ? 'fresh' : undefined)
+        })
+      }
+      continue
+    }
+    if (i === 6) {
+      q.x = p.x
+      q.y = p.y
+      const prog = Math.min(1, q.age / 0.38)
+      const curR = q.r * (0.25 + 0.75 * prog)
+      const pushBranchMul = game.weaponBranch[6] === 1 ? 1.35 : 1
+      const basePush =
+        (up ? 76 : 36 + l * 6) *
+        pushBranchMul *
+        (1 + 0.18 * game.passives[6] + (game.starterWeapon === 6 ? 0.2 : 0))
+      game.grid.around(p, curR, (e) => {
+        if (q.hits.has(e) || e.life <= 0) return
+        q.hits.add(e)
+        game.hit(e, 6, up ? 52 : 15 + (l - 1) * 7.5)
+        if (e.life > 0) {
+          const dRatio = Math.min(1, Math.sqrt(dist(p, e)) / Math.max(1, q.r))
+          const falloff = 1.1 - dRatio * 0.45
+          const push = (e.kind === 7 ? basePush * 0.2 : basePush) * falloff
+          game.knockback(e, aim(p, e), push)
+          const tofuLv = game.passives[14] || 0
+          let fragileDur = up ? 4.0 : 2.5
+          if (game.weaponBranch[6] === 1) fragileDur = Math.max(fragileDur, 4)
+          e.fragile = Math.max(e.fragile, fragileDur * (1 + 0.2 * tofuLv))
+          e.fragileMul = Math.max(e.fragileMul, Math.min(0.6, (up ? 0.35 : 0.15) + 0.06 * tofuLv))
+        }
+      })
+      if (game.weaponBranch[6] === 2 && prog > 0.92 && q.chemCd <= 0) {
+        q.chemCd = 1
+        game.onEffect('dash', p.x, p.y, 6)
+        const echo = (up ? 52 : 15 + (l - 1) * 7.5) * 0.55
+        game.grid.around(p, curR * 0.85, (b) => {
+          if (b.life > 0 && b.kind !== 8) game.hit(b, 6, echo, true)
+        })
+      }
+      continue
+    }
+    if (i === 4) {
+      const spd = (up ? 580 : 490) * projSpeedMul * (game.weaponBranch[4] === 2 ? 1.25 : 1)
+      if (q.age < 0.65) {
+        move(q, q.angle, dt * spd)
+      } else {
+        if (!q.power) {
+          q.power = 1
+          q.hits.clear()
+          q.wait = 0
+        }
+        q.angle = aim(q, p)
+        move(q, q.angle, dt * spd * 1.15)
+        // 加蛋加肠大面皮：返程沿途留 2 秒灼烧酱痕
+        if (game.weaponBranch[4] === 1) {
+          q.wait -= dt
+          if (q.wait <= 0 && game.hazards.length < 22) {
+            q.wait = 0.18
+            game.hazards.push({ kind: 'sauce', x: q.x, y: q.y, r: Math.max(36, q.r * 0.72), life: 2.0, tick: 0.2 })
+          }
+        }
+        if (dist(q, p) < 38 ** 2) q.life = 0
+      }
+      game.grid.around(q, q.r, (e) => {
+        if (q.hits.has(e)) return
+        q.hits.add(e)
+        let baseDmg = up ? 30 * (q.power ? 1.4 : 1) : 14 + (l - 1) * 2.0
+        if (game.weaponBranch[4] === 2 && q.power) baseDmg *= 1.45
+        game.hit(e, 4, baseDmg)
+        if (up && q.power && e.life > 0) e.slow = Math.max(e.slow, 1.5)
+      })
+      continue
+    }
+    if (i === 5) {
+      q.x = p.x
+      q.y = p.y
+      if (q.lockTarget) {
+        if (q.lockTarget.life > 0 && q.lockTarget.leave <= 0) {
+          q.angle = aim(p, q.lockTarget)
+        } else {
+          q.lockTarget = game.highestHpTarget()
+          q.power = 0
+          if (q.lockTarget) q.angle = aim(p, q.lockTarget)
+        }
+      } else if (up || game.weaponBranch[5] === 1) {
+        q.angle += dt * (up ? 2.4 : 1.15)
+      }
+      if ((q.wait -= dt) <= 0) {
+        q.wait = 0.16
+        const ex = p.x + Math.cos(q.angle) * q.r
+        const ey = p.y + Math.sin(q.angle) * q.r
+        const halfW = game.weaponBranch[5] === 1 ? (up ? 38 : 28) : up ? 28 : 19
+        let hitLocked = false
+        for (const e of game.guests.items) {
+          if (e.life <= 0 || e.leave > 0) continue
+          if (pointSegDistSq(e.x, e.y, p.x, p.y, ex, ey) <= (halfW + e.r) ** 2) {
+            if (game.weaponBranch[5] === 2 && e === q.lockTarget) {
+              hitLocked = true
+              q.power = Math.min(up ? 6 : 4, q.power + 1)
+            }
+            const rampStep = up ? 0.18 : 0.08
+            const rampMul = game.weaponBranch[5] === 2 && e === q.lockTarget ? 1 + rampStep * q.power : 1
+            game.hit(e, 5, (up ? 36 : 12 + (l - 1) * 4.2) * rampMul)
+            if (game.weaponBranch[5] === 1) e.slow = Math.max(e.slow, 2)
+          }
+        }
+        if (game.weaponBranch[5] === 2 && !hitLocked) q.power = 0
+      }
+      continue
+    }
+    if (i === 7) {
+      const tgt = game.weaponBranch[7] === 2 ? game.priorityTarget(q) : game.nearest(q)
+      if (tgt) q.angle = aim(q, tgt)
+      const sugarSpd = (up ? 440 : 320 + l * 18) * projSpeedMul * (game.weaponBranch[7] === 2 ? 1.35 : 1)
+      move(q, q.angle, dt * sugarSpd)
+      if ((up || game.weaponBranch[7] === 1) && Math.floor(q.age * 2.5) > Math.floor((q.age - dt) * 2.5) && game.hazards.length < 20) {
+        game.hazards.push({ kind: 'sugar', x: q.x, y: q.y, r: 46, life: 2.0, tick: 0 })
+      }
+      if ((q.wait -= dt) <= 0) {
+        let touched = false
+        game.grid.around(q, q.r + 12, (e) => {
+          game.hit(e, 7, up ? 24 : 11 + (l - 1) * 1.6)
+          touched = true
+        })
+        if (touched) q.wait = up ? 0.3 : 0.38
+      }
+      continue
+    }
+
+    // 0 烤串 & 3 牛肉丸
+    if (i === 3 && q.returning) {
+      q.angle = aim(q, p)
+      move(q, q.angle, dt * (440 + 55 * l) * projSpeedMul)
+      if (dist(q, p) < 62 ** 2) {
+        q.returning = false
+        q.hits.clear()
+        const next = game.nearest(p)
+        if (next) q.angle = aim(q, next)
+      }
+      continue
+    }
+
+    const skewerSpd = i === 0 && game.weaponBranch[0] === 2 ? 760 : 580
+    move(q, q.angle, dt * (i === 3 ? 430 + 55 * l : skewerSpd) * projSpeedMul)
+    game.grid.around(q, q.r, (e) => {
+      if (q.life <= 0 || q.hits.has(e) || q.wait > game.clock) return
+      q.hits.add(e)
+      const isSplit = i === 0 && q.power >= 100
+      const isBranchSub = i === 3 && q.power === 65
+      const isSataySub = i === 3 && q.power === 50
+      const mainBallBase = up ? 20 * 1.1 ** (q.power % 5) : 12 + (l - 1) * 1.2
+      let baseHit = isSplit
+        ? 16 + (q.power - 100)
+        : isBranchSub
+        ? (up ? 20 : 12 + (l - 1) * 1.2) * 0.65
+        : isSataySub
+        ? 20
+        : i === 0
+        ? up
+          ? 19
+          : 16 + (l - 1) * 2.2
+        : mainBallBase
+      if (i === 3 && game.weaponBranch[3] === 2 && !isSataySub && !isBranchSub) {
+        baseHit *= 1 + 0.15 * Math.min(4, q.power)
+      }
+      game.hit(e, i, baseHit, isSplit || isSataySub || isBranchSub)
+      if (i === 0 && (up || game.weaponBranch[0] === 1) && e.life > 0) game.knockback(e, q.angle, up ? 24 : 14)
+      if (i === 3 && e.life > 0 && e.kind !== 7 && e.kind !== 8) game.knockback(e, q.angle, 18)
+      if (i === 3 && game.weaponBranch[3] === 1 && !isSataySub && !isBranchSub && q.power > 0 && q.power % 3 === 0) {
+        const sub = game.shots.add(3, q.x, q.y, 1.2)
+        sub.power = 65
+        sub.r = q.r * 0.75
+        sub.hp = 1
+        sub.angle = q.angle + 0.45
+        sub.hits.add(e)
+      }
+      if (i === 3 && !isSataySub && !isBranchSub) {
+        q.power++
+        if (up && q.power % 5 === 0) {
+          game.sound('boom')
+          game.hitstop = Math.max(game.hitstop, 0.04)
+          game.grid.around(q, 132, (b) => game.hit(b, 3, 90, true))
+          game.loot.add(1, q.x, q.y).power = 6
+          game.onEffect('boom', q.x, q.y, 3)
+          game.popup(q, '五弹爆香！')
+        }
+        const next = game.nearest(q, e)
+        if (next) {
+          q.angle = aim(q, next)
+          q.hits.clear()
+          q.hits.add(e)
+        } else {
+          // 铁丸重弹分支：单挑往返不扣耐久；常规分支回弹扣 1 点耐久
+          q.returning = true
+          if (game.weaponBranch[3] !== 2) q.hp--
+          q.angle = aim(q, p)
+        }
+        q.wait = game.clock + 0.04
+      }
+      if (--q.hp <= 0) q.life = 0
+    })
+  }
+}

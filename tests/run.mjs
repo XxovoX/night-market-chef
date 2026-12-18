@@ -31,19 +31,52 @@ const {
   MAX_MOD_LEVEL,
   BOSS_MAX_HP,
   BOSS_SPAWN_TIME,
+  ARENA_HALF_W,
   ARENA_MIN_Y,
   ARENA_MAX_Y,
   CITY_CHAPTERS,
   CURRENT_CITY,
   HEX_AUGMENTS,
+  serializeSave,
+  BUFF_DROPS,
+  stoveFeedBonus,
+  bookFeedBonus,
+  guardedOpeningHit,
+  weaponCdDiv,
+  applyBossElastic,
+  layeredHpScale,
+  chiliOilDuration,
+  rollBuffId,
+  clampPerfectDashCd,
+  clampFireRate,
+  clampMoveMul,
+  MAX_SHIELD,
+  CHARACTERS,
+  isCharacterUnlocked,
+  advancedSpices,
+  advancedSpiceTotal,
+  FIRE_RATE_CAP,
+  MOVE_MUL_CAP,
+  rollHexTier,
+  promoteHexTier,
+  assembleHexOffer,
+  eligibleHexes,
+  MASTERY_BASE,
+  pairReaction,
+  isAdvancedSpiceUnlocked,
+  nextRunHook,
+  mechanismHexesOpen,
+  gambleHexesOpen,
+  ENEMY_STATS,
 } = mod;
 
 assert.equal(WEAPON_COUNT, 8);
 assert.equal(MAX_SLOTS, 4);
 assert.equal(MAX_WEAPON_LV, 5);
 assert.equal(MAX_MOD_LEVEL, 8);
-assert.equal(BOSS_MAX_HP, 18000);
+assert.equal(BOSS_MAX_HP, 30000);
 assert.equal(BOSS_SPAWN_TIME, 300);
+assert.equal(MAX_SHIELD, 50);
 
 // 2. 存档读写与 6x8 局外改造测试（兼容旧版 4 项存档自动补齐 6 项）
 const badSave = restore('not-json');
@@ -70,6 +103,20 @@ assert.equal(refunded, 160, '无损退回改造应 100% 返还已花金币');
 assert.equal(save.coins, 240, '退回后金币应完全还原为初始 240');
 assert.deepEqual(save.mods, [0, 0, 0, 0, 0, 0], '退回后全部改造等级应清零');
 assert.equal(refundMods(save), 0, '无改造时再次退回应返回 0');
+
+const legacyRound = restore(JSON.stringify({ coins: 12, mods: [2, 0, 0, 0, 0, 1], book: [true], clears: [true], claimed: [true] }));
+const dumped = serializeSave(legacyRound);
+const parsedSave = JSON.parse(dumped);
+assert.equal(parsedSave.version, 2);
+assert.equal(parsedSave.mods.mod_stove, 2);
+assert.equal(parsedSave.mods.mod_core, 1);
+assert.ok(!Array.isArray(parsedSave.mods), 'v2 改造必须写成字符串 ID 对象');
+assert.ok(parsedSave.book.includes('dish_skewer'));
+const roundSave = restore(dumped);
+assert.deepEqual(roundSave.mods, legacyRound.mods);
+assert.deepEqual(roundSave.book, legacyRound.book);
+assert.deepEqual(roundSave.clears, legacyRound.clears);
+assert.deepEqual(roundSave.claimed, legacyRound.claimed);
 
 // 3. 基础投喂、掉落、升级三选一与超武进化解锁图鉴（+ 图鉴永久增伤）
 let persisted = 0;
@@ -113,11 +160,12 @@ for (let round = 0; round < 10; round++) {
 }
 
 // 5. 8 把武器定位互补平衡、零进化倒挂与「严禁 Lv.1 满改一击秒怪」守卫
-function simDps(w, lv, isBoss = false) {
+function simDps(w, lv, isBoss = false, branch = 0) {
   const gw = new Game(restore(null), () => {}, () => {}, () => {}, w, 0);
   gw.seeded = true;
   gw.spawnIn = 999; // 单靶木桩测试不混入波次刷怪
   gw.weapons[w] = lv;
+  gw.weaponBranch[w] = branch;
   const dummy = gw.spawn(isBoss ? 7 : 0, 0, 0);
   dummy.hp = dummy.maxHp = 999999;
   const distX = w === 1 ? 92 : 140;
@@ -140,12 +188,12 @@ for (let w = 0; w < WEAPON_COUNT; w++) {
   if (AOE_WEAPONS.has(w)) {
     assert.ok(dps1 >= 7 && dps1 <= 36, `AOE 武器 ${w} Lv.1 单体过高或过低: ${Math.round(dps1)}`);
     assert.ok(dpsMax >= 30 && dpsMax <= 105, `AOE 武器 ${w} Lv.${MAX_WEAPON_LV} 单体应低于狙击武器: ${Math.round(dpsMax)}`);
-    assert.ok(dps6 > dpsMax * 1.12, `AOE 武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
+    assert.ok(dps6 > dpsMax * 1.15, `AOE 武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
     assert.ok(dps6Boss >= 95, `AOE 武器 ${w} 超武对 Boss 输出过低: ${Math.round(dps6Boss)}`);
   } else {
     assert.ok(dps1 >= 15 && dps1 <= 48, `单体武器 ${w} Lv.1 DPS 失衡: ${Math.round(dps1)}`);
     assert.ok(dpsMax >= 90 && dpsMax <= 190, `单体武器 ${w} Lv.${MAX_WEAPON_LV} 满级 DPS 失衡: ${Math.round(dpsMax)}`);
-    assert.ok(dps6 > dpsMax * 1.12, `单体武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
+    assert.ok(dps6 > dpsMax * 1.15, `单体武器 ${w} 超武出现进化倒挂: Lv.${MAX_WEAPON_LV}=${Math.round(dpsMax)}, Lv.6=${Math.round(dps6)}`);
     assert.ok(dps6Boss >= 165, `单体武器 ${w} 超武对 Boss 输出过低: ${Math.round(dps6Boss)}`);
   }
 
@@ -171,7 +219,7 @@ for (let w = 0; w < WEAPON_COUNT; w++) {
   assert.ok(firstDmg > 0 && firstDmg < 38, `武器 ${w} 满改造 Lv.1 首击伤害 ${Math.round(firstDmg)} >= 38，会 1 击秒杀基础怪毁掉开局体验`);
 }
 
-// 5.5 群体推挤分离（Crowd Separation）与菜品化学反应（麻辣毒爆）验证
+// 5.5 群体推挤分离（Crowd Separation）与显性味觉反应（重口核爆 + 爆香麻椒油加成）验证
 const gChem = new Game(restore(null));
 gChem.seeded = true;
 gChem.spawnIn = 999;
@@ -182,12 +230,15 @@ eB.hp = eB.maxHp = 500;
 eA.r = eB.r = 24;
 gChem.tick(0.05, 0, 0);
 assert.ok(Math.abs(eA.x - eB.x) > 4.5, '重叠食客应通过群体软碰撞推挤分离');
-eA.fragile = 3;
+gChem.passives[10] = 3; // 爆香麻椒油 Lv.3
+const hpBeforeB = eB.hp;
+gChem.hit(eA, 6, 20);
 gChem.hit(eA, 0, 20);
 assert.ok(
-  gChem.texts.items.some((t) => t.label === '麻辣毒爆！'),
-  '烤串命中带易伤食客应触发「麻辣毒爆！」菜品化学反应'
+  gChem.texts.items.some((t) => t.label === '重口核爆！'),
+  '臭豆腐配烤串应触发「重口核爆！」味觉反应'
 );
+assert.ok(hpBeforeB - eB.hp > 50, '爆香麻椒油应加成新味觉反应伤害');
 
 // 5.6 臭豆腐密集怪群平滑击退防飞出屏幕守卫
 const gKb = new Game(restore(null), () => {}, () => {}, () => {}, 6, 0);
@@ -215,12 +266,15 @@ const barrel = gDash.guests.add(8, 80, 0);
 barrel.hp = barrel.maxHp = 48;
 barrel.r = 26;
 gDash.grid.rebuild(gDash.guests.items);
+gDash.cool[0] = 2;
 const dashed = gDash.dash(1, 0);
 assert.equal(dashed, true, '颠勺滑步应成功触发');
 assert.ok(gDash.player.x > 100, '颠勺滑步应朝输入方向突进');
 assert.equal(gDash.perfectCount, 1, '穿过辣油桶应触发完美颠勺');
 assert.ok(gDash.perfectBuff > 0, '完美颠勺应赋予攻速爆发增益');
 assert.ok(gDash.dashCd <= gDash.dashMaxCd * 0.51, '完美颠勺应返还 50% 冷却');
+assert.ok(gDash.cool[0] <= 1, '土哥完美颠勺应把武器当前冷却砍半');
+assert.equal(g.golden[0], true, '凑齐经典搭档进化应点亮黄金配方');
 
 // 7. 三大菜系羁绊 & 海克斯智能标签去废卡验证
 const gSyn = new Game(restore(null), () => {}, () => {}, () => {}, 1, 0); // 小笼包（非辣味）
@@ -257,11 +311,13 @@ gBoss.bossInvuln = 0;
 gBoss.hit(gBoss.boss, 0, 99999);
 assert.equal(gBoss.result, '夜市销冠');
 
-// 9. 突发大单（75s 团建大圆桌 + 165s 神秘美食探子）
+// 9. 团建大圆桌已移除；165 秒仍刷新神秘美食探子
 const gEvt = new Game(restore(null));
+gEvt.seeded = true;
+gEvt.spawnIn = 999;
 gEvt.time = 74.95;
 gEvt.tick(0.1, 0, 0);
-assert.ok(gEvt.banquet !== null, '75 秒应触发公司团建包场大圆桌');
+assert.equal('banquet' in gEvt, false, '公司团建大圆桌必须移除');
 gEvt.time = 164.95;
 gEvt.tick(0.1, 0, 0);
 assert.ok(gEvt.guests.items.some((e) => e.kind === 9), '165 秒应刷新神秘美食探子');
@@ -370,7 +426,8 @@ assert.ok(selfie180 <= 5, `高密度人海下远程打卡拍客过多 (${selfie1
 const flash180 = gDense.enemyBullets.filter((b) => b.kind === 'flash').length;
 assert.ok(flash180 <= 4, `同屏闪光弹幕超出可躲避上限 (${flash180})`);
 
-// 验证颠勺滑步气浪可震碎周围敌方弹幕
+// 验证颠勺滑步气浪可震碎周围敌方弹幕（清掉模拟结束时可能挂着的升级三选一，否则滑步会被拦住）
+gDense.choices = [];
 gDense.dashCd = 0;
 gDense.enemyBullets.push({ x: gDense.player.x + 60, y: gDense.player.y, vx: -100, vy: 0, r: 11, life: 2, dmg: 9, kind: 'flash' });
 gDense.dash(1, 0);
@@ -451,10 +508,22 @@ assert.equal(banked, 45, '暂停重开或回首页应自动将本局已赚金币
 assert.equal(gGrace.save.coins, 45, '自动入账后存档金币应同步增加');
 assert.equal(gGrace.coins, 0, '自动入账后本局未结金币应清零防重复计入');
 
+function walkTs(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = `${dir}/${name}`;
+    if (statSync(full).isDirectory()) out.push(...walkTs(full));
+    else if (name.endsWith('.ts')) out.push(full);
+  }
+  return out;
+}
+const scriptFiles = walkTs('assets/scripts').sort();
+const webFiles = ['web.ts', ...walkTs('web').sort()];
+
 // 12. 工程红线守卫：严禁 Box2D、严禁外部 CDN 链接、严禁残留系统 Emoji 图标、校验全部贴图存在
 const emojiPat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 const spriteRefPat = /\.\/sprites\/[a-zA-Z0-9_./-]+\.(?:png|jpg)/g;
-for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'assets/scripts/platform.ts', 'web.ts', 'assets/scripts/NightMarket.ts']) {
+for (const file of [...scriptFiles, ...webFiles]) {
   const src = readFileSync(file, 'utf8');
   assert.ok(!/box2d/i.test(src), `${file} 不允许引入 Box2D 物理引擎`);
   assert.ok(!/https?:\/\//i.test(src), `${file} 不允许硬编码外部网络链接，需保持纯离线可运行`);
@@ -466,8 +535,8 @@ for (const file of ['assets/scripts/game.ts', 'assets/scripts/polish.ts', 'asset
 }
 
 // 13. UI/UX 与真机发布守卫：线上禁测试清空存档按钮、禁运行时 ctx.filter、小票长按预览、触屏引导、弹窗固定关闭、无障碍标签与防误触
-const webSrc = readFileSync('web.ts', 'utf8');
-const gameSrc = readFileSync('assets/scripts/game.ts', 'utf8');
+const webSrc = webFiles.map((file) => readFileSync(file, 'utf8')).join('\n');
+const gameSrc = scriptFiles.map((file) => readFileSync(file, 'utf8')).join('\n');
 const polishSrc = readFileSync('assets/scripts/polish.ts', 'utf8');
 assert.ok(!webSrc.includes('btn-reset-save') && !webSrc.includes('reset-confirm-box'), 'web.ts 线上版不得暴露测试用的清空全部存档按钮');
 assert.ok(!/ctx\.filter\s*=/.test(webSrc), 'web.ts 渲染循环禁止使用 ctx.filter，需用离线预烘贴图变体以保证真机满帧与旧版 iOS 兼容');
@@ -536,7 +605,8 @@ assert.equal(CURRENT_CITY.city, '杭州');
 assert.equal(CURRENT_CITY.mapName, '西湖湖滨');
 assert.equal(CURRENT_CITY.dish, '龙井虾仁');
 assert.ok(CURRENT_CITY.bossName.includes('500万粉'), '首站 Boss 应为 500万粉毒舌探店博主');
-assert.ok(CURRENT_CITY.hashtag.includes('美食荒漠') && CURRENT_CITY.menuHook.includes('美食荒漠'), '首站必须保留「杭州美食荒漠」反差梗并反转为追着锅气跑');
+assert.ok(CURRENT_CITY.hashtag.includes('美食荒漠'), '首站话题保留杭州美食荒漠');
+assert.equal(CURRENT_CITY.menuHook, '谁说杭州是美食荒漠？食客正追着美食跑');
 for (const key of [
   'station',
   'introLine',
@@ -598,8 +668,8 @@ assert.ok(!/^export const CITY_CHAPTERS[\s\S]*id: 'hangzhou'/.test(webSrc), '城
 
 // 17. 后期性能与渲染管线守卫：设备像素点对点画布、动态清晰度、预渲染光晕贴图、视口剔除、遮罩降帧与飘字硬上限
 assert.ok(
-  webSrc.includes('let renderQuality = 1') && webSrc.includes('const deviceDpr = Math.min(window.devicePixelRatio || 1, 2) * renderQuality'),
-  '画布必须按设备物理像素点对点渲染并支持动态清晰度降档'
+  webSrc.includes('let renderQuality = 1') && webSrc.includes('const baseDpr = Math.min(window.devicePixelRatio || 1, 1.5)') && webSrc.includes('const deviceDpr = baseDpr * renderQuality'),
+  '画布必须按设备物理像素封顶 1.5x 渲染并支持动态清晰度降档'
 );
 assert.ok(!webSrc.includes('canvas.width = Math.round(VIEW_W * dpr)'), '不得回退到固定 750×dpr 超采样画布造成 3~4 倍像素填充');
 assert.ok(
@@ -643,19 +713,17 @@ for (const ref of audioRefs) {
 assert.ok(audioBytes <= 500 * 1024, `离线音频总体积 ${(audioBytes / 1024).toFixed(1)} KB 超出 500 KB 红线`);
 assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('stepFrame') && !webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客 2 帧步态与纯视觉翠绿增益光阵（禁止在地面井盖硬贴说明文字）');
 
-// 验证前 45 秒脚本化高潮：15s 热辣井盖、22s 首只辣油桶、38s 开市吸金磁铁
+// 开市节奏：15 秒首只辣油桶，不再有井盖，38 秒不再白送磁铁
 const gOpen = new Game(restore(null));
 gOpen.seeded = true;
 gOpen.spawnIn = 999;
 gOpen.time = 14.95;
 gOpen.tick(0.1, 0, 0);
-assert.ok(gOpen.vents.length >= 1, '15 秒应提前触发首波热辣蒸汽井盖');
-gOpen.time = 21.95;
-gOpen.tick(0.1, 0, 0);
-assert.ok(gOpen.guests.items.some((e) => e.kind === 8), '22 秒应刷新首只爆香辣油桶');
+assert.ok(gOpen.guests.items.some((e) => e.kind === 8 && e.life > 0), '15 秒应刷新首只爆香辣油桶');
+assert.equal('vents' in gOpen, false, '蒸汽井盖必须移除');
 gOpen.time = 37.95;
 gOpen.tick(0.1, 0, 0);
-assert.ok(gOpen.loot.items.some((l) => l.kind === 3), '38 秒应投放首颗吸金大磁铁完成前 45 秒收割高潮');
+assert.ok(!gOpen.loot.items.some((l) => l.kind === 3), '38 秒不得再白送吸金磁铁');
 
 // 18. 首页极简海报化布局守卫：去掉多层卡片/描边框堆叠，控件收进单一轻面板，保留全部功能入口
 assert.ok(
@@ -687,8 +755,12 @@ assert.ok(
 
 // 20. 「复杂留给系统，体验留给用户」UX 守卫：只展示已解锁内容、自动入账、触控热区、统一关闭与反馈
 assert.ok(
-  !webSrc.includes('starter-lock') && !webSrc.includes('diff-lock') && webSrc.includes('for (const i of unlockedWeapons)'),
-  '首页只渲染已解锁主菜与难度，不得再出现灰色锁图标或锁定选项'
+  !webSrc.includes('starter-lock') &&
+    !webSrc.includes('diff-lock') &&
+    !webSrc.includes('for (const i of unlockedWeapons)') &&
+    webSrc.includes('for (let i = 0; i < WEAPON_COUNT; i++)') &&
+    webSrc.includes('WEAPON_UNLOCK_HINTS[i]'),
+  '主菜选择器像摊主一样列出未解锁项和解锁条件，不使用旧锁图标'
 );
 assert.ok(
   webSrc.includes("unlockedDiffs.length <= 1") && webSrc.includes('id="diff-row"') && !webSrc.includes('diff.locked'),
@@ -765,6 +837,9 @@ assert.ok(
 
 // 21. 独立游戏界面设计规范守卫（UI_DESIGN_SPEC.md）：双字体离线包、5 级字号层级、暖夜两层材质、严格 4px 栅格与 8~40px 圆角
 assert.ok(existsSync('UI_DESIGN_SPEC.md'), '独立游戏界面设计规范文档 UI_DESIGN_SPEC.md 必须存在');
+assert.ok(webSrc.includes("export const GAME_TITLE = '真香幸存者'"), '对外正式名必须是《真香幸存者》');
+assert.ok(!webSrc.includes('夜市颠勺王'), '玩家可见文案不得残留旧名《夜市颠勺王》');
+assert.ok(readFileSync('build.mjs', 'utf8').includes('<title>真香幸存者</title>'), '浏览器标题必须是《真香幸存者》');
 const fontRefs = [...new Set(webSrc.match(/\.\/fonts\/[a-zA-Z0-9_.-]+\.woff2/g) ?? [])];
 assert.ok(
   fontRefs.length >= 3 && fontRefs.some((r) => r.includes('smiley-sans')),
@@ -807,11 +882,7 @@ for (const m of cssText.matchAll(/border-radius:([^;{}]+)/g)) {
     assert.ok(px === 0 || (px >= 8 && px <= 40), `圆角 "${m[0]}" 中的 ${px}px 超出 8px~40px 规范范围`);
   }
 }
-assert.ok(
-  webSrc.indexOf('id="order-dock"') > webSrc.indexOf('id="hud"') &&
-    webSrc.indexOf('id="order-dock"') < webSrc.indexOf('id="menu-overlay"'),
-  '局内临时订单面板 #order-dock 必须位于 #hud 内部，禁止误放进暂停弹窗导致战斗时不可见'
-);
+assert.ok(!webSrc.includes('id="order-dock"'), '临时订单面板 #order-dock 必须随旧机制一起移除');
 
 // 22. 升级选卡“只写本次增量、满级才揭晓满级效果”文案规范守卫
 assert.equal(effects.length, WEAPON_COUNT, '调料基础效果数组长度必须等于主菜数量');
@@ -836,15 +907,178 @@ assert.ok(
   '升级三选一必须仅在升至满级时显示满级质变，装备提示需按当前等级汇总，且绝活文案不得含术语黑话或与数值不符'
 );
 
+// 24. Phase 1 三乘区、Boss 弹性承伤、增益掉落与旧机制清除
+assert.equal(Math.round(stoveFeedBonus(8, 1) * 1000), 160);
+assert.equal(Math.round(stoveFeedBonus(8, 10) * 1000), 592);
+assert.equal(bookFeedBonus(8), 0.12);
+assert.ok(guardedOpeningHit(16, 8, 8, 0.15, true) < 38, '满改满图鉴再加角色面板，对味首击仍不得秒杀大学生');
+assert.equal(weaponCdDiv(99, true), 0.45);
+assert.ok(new Game(restore(null)).dashMaxCd >= 1.8);
+assert.equal(clampPerfectDashCd(0.4), 0.9);
+assert.equal(BUFF_DROPS.length, 5);
+assert.ok(BUFF_DROPS.every((b) => b.magnetic === false));
+assert.equal(BUFF_DROPS.reduce((sum, b) => sum + b.weight, 0), 100);
+assert.deepEqual(BUFF_DROPS.map((b) => b.duration), [10, 3, 0, 9, 8]);
+assert.equal(chiliOilDuration(true, true), 16.5);
+assert.equal(chiliOilDuration(false, false), 10);
+assert.equal(rollBuffId(0), 'buff_chili_oil');
+assert.equal(layeredHpScale(0, 1), 1);
+assert.ok(layeredHpScale(5, 0) >= 3.5 && layeredHpScale(5, 0) <= 4.2);
+assert.ok(layeredHpScale(5, 1) >= 3.5 && layeredHpScale(5, 1) <= 4.2);
+
+const gPipe = new Game(restore(null));
+gPipe.weapons = [0, 1, 0, 1, 0, 1, 0, 0];
+gPipe.hp = gPipe.max;
+gPipe.heal(500);
+assert.equal(gPipe.shield, MAX_SHIELD, '鲜香溢出护盾不得超过 50');
+assert.equal(gPipe.tryFreshSweetHeal(1), true);
+assert.equal(gPipe.tryFreshSweetHeal(1), false, '鲜+甜回耐心必须吃 4 秒全局冷却');
+gPipe.effects.freshSweetCd = 0;
+assert.equal(gPipe.tryFreshSweetHeal(1), true);
+gPipe.vipCoinBonus = 0.25;
+gPipe.fever = 5;
+gPipe.hexes[7] = true;
+gPipe.magnet = 2;
+assert.equal(gPipe.inRunCoinBonus(), 0.75);
+gPipe.difficulty = 2;
+assert.equal(gPipe.scaleCoins(10), 42, '难度金币倍率在局内 +75% 上限之外单独相乘');
+
+const gHp = new Game(restore(null));
+gHp.time = 300;
+const student = gHp.spawn(1, 0, 0);
+const worker = gHp.spawn(0, 0, 0);
+assert.ok(student.maxHp / 38 >= 3.5 && student.maxHp / 38 <= 4.2, `5 分钟大学生血量倍率异常 ${student.maxHp}`);
+assert.ok(worker.maxHp / 48 >= 3.5 && worker.maxHp / 48 <= 4.2, `5 分钟打工人血量倍率异常 ${worker.maxHp}`);
+const gFresh = new Game(restore(null));
+assert.equal(gFresh.spawn(1, 0, 0).maxHp, 38);
+
+const gBossEl = new Game(restore(null));
+gBossEl.seeded = true;
+gBossEl.spawnIn = 999;
+gBossEl.time = 299.95;
+gBossEl.tick(0.1, 0, 0);
+assert.ok(gBossEl.boss);
+gBossEl.bossInvuln = 0;
+gBossEl.bossSecDmg = gBossEl.boss.maxHp * 0.06;
+const bossHpBefore = gBossEl.boss.hp;
+gBossEl.hit(gBossEl.boss, 0, 1000);
+const dealt = bossHpBefore - gBossEl.boss.hp;
+assert.ok(Math.abs(dealt - 350) < 1, `Boss 弹性承伤溢出应按 35% 结算，实际 ${dealt}`);
+const elastic = applyBossElastic(1000, gBossEl.boss.maxHp * 0.06, gBossEl.boss.maxHp);
+assert.ok(Math.abs(elastic.dmg - 350) < 1);
+
+const gBuff = new Game(restore(null));
+gBuff.seeded = true;
+gBuff.spawnIn = 999;
+gBuff.magnet = 10;
+gBuff.cat = 10;
+const far = gBuff.effects.spawn(gBuff, 400, 0, 'buff_chili_oil');
+gBuff.tick(0.2, 0, 0);
+assert.equal(far.life > 0 && far.x === 400, true, '增益不得被磁铁或橘猫吸走');
+assert.equal(gBuff.effects.has('buff_chili_oil'), false);
+far.x = 40;
+gBuff.tick(0.5, 0, 0);
+assert.equal(gBuff.effects.has('buff_chili_oil'), true, '走近 pickupRadius * 0.45 才拾取');
+const fullChili = gBuff.effects.remain[0];
+gBuff.effects.remain[0] = 1;
+gBuff.effects.pickup(gBuff, 'buff_chili_oil');
+assert.equal(gBuff.effects.remain[0], fullChili, '同类增益刷新持续时间，不叠加');
+for (let i = 0; i < 6; i++) gBuff.effects.spawn(gBuff, 80 + i * 30, 40, 'buff_plum_juice');
+assert.equal(gBuff.effects.groundCount(gBuff), 2, '地上未拾取增益最多 2 个');
+
+const gBuffPop = new Game(restore(null));
+gBuffPop.seeded = true;
+gBuffPop.spawnIn = 999;
+assert.equal(gBuffPop.effects.tryDrop(gBuffPop, 0, 0, 1, 1), 1);
+const popped = gBuffPop.loot.items.find((l) => l.kind === 5 && l.life > 0);
+assert.ok(popped && Math.hypot(popped.x, popped.y) >= 96, '增益要弹出尸体，不能落在脚下');
+gBuffPop.tick(0.4, 0, 0);
+assert.equal(popped.life > 0, true, '弹出拾取圈外后，保护时间内不会被立刻收走');
+
+const gDrop = new Game(restore(null));
+gDrop.seeded = true;
+gDrop.spawnIn = 999;
+gDrop.effects.rolls = [0.1, 0];
+const oilBarrel = gDrop.guests.add(8, 0, 0);
+oilBarrel.hp = oilBarrel.maxHp = 48;
+oilBarrel.r = 26;
+gDrop.hit(oilBarrel, 2, 999);
+assert.equal(gDrop.loot.items.filter((l) => l.kind === 5).length, 1, '辣油桶 40% 掉 1 个增益');
+assert.equal(gDrop.loot.items.find((l) => l.kind === 5).label, 'buff_chili_oil');
+const gSuper = new Game(restore(null));
+gSuper.seeded = true;
+gSuper.spawnIn = 999;
+gSuper.effects.rolls = [0];
+const superBarrel = gSuper.guests.add(8, 0, 0);
+superBarrel.hp = superBarrel.maxHp = 48;
+superBarrel.r = 26;
+gSuper.detonateBarrel(superBarrel, true);
+assert.equal(gSuper.loot.items.filter((l) => l.kind === 5).length, 1, '骑手撞桶超级爆燃固定掉 1 个增益');
+assert.ok(gSuper.loot.items.some((l) => l.kind === 1 && l.power >= 30));
+
+const gPity = new Game(restore(null));
+gPity.effects.rolls = [...Array(10).fill(0.5), 0, 0];
+for (let i = 0; i < 10; i++) gPity.effects.onTrashFed(gPity, 0, 0, 0);
+assert.equal(gPity.effects.groundCount(gPity), 0);
+assert.ok(gPity.effects.pity > 0.003);
+gPity.effects.onTrashFed(gPity, 0, 0, 0);
+assert.equal(gPity.effects.groundCount(gPity), 1);
+assert.equal(gPity.effects.pity, 0.003);
+const pityBeforeCap = gPity.effects.pity;
+gPity.effects.rolls = [0];
+for (let i = 0; i < 6; i++) gPity.effects.spawn(gPity, i * 20, 80, 'buff_iron_lid');
+gPity.effects.onTrashFed(gPity, 0, 0, 1);
+assert.equal(gPity.effects.rolls.length, 1, '地上已满时保底继续累积，但不消耗出货骰');
+assert.ok(gPity.effects.pity > pityBeforeCap);
+
+// 经验球就近聚合守卫：密集击杀应合并为高面额晶石而非满屏杂乱小点
+const gClump = new Game(restore(null));
+gClump.seeded = true;
+gClump.spawnIn = 999;
+for (let k = 0; k < 6; k++) {
+  const m = gClump.guests.add(0, 260 + k * 4, 0);
+  m.hp = m.maxHp = 10;
+  m.r = 18;
+  gClump.hit(m, 0, 999);
+}
+const clumpXp = gClump.loot.items.filter((l) => l.kind === 0 && l.life > 0);
+assert.equal(clumpXp.length, 1, '68px 半径内连杀经验球应自动就近聚合为高阶晶石');
+assert.equal(clumpXp[0].power, ENEMY_STATS[0][3] * 6, '聚合后总经验值不得缩水');
+
+// 视觉去光条与去虚线段守卫：禁止突兀竖直光柱与战斗虚线
+const mainWebSrc = readFileSync('web.ts', 'utf8');
+const stylesSrc = readFileSync('web/styles.ts', 'utf8');
+assert.ok(!mainWebSrc.includes('setLineDash('), 'web.ts 战斗特效不得使用简陋 setLineDash 虚线');
+assert.ok(!mainWebSrc.includes('fillRect(-6, -h, 12, h)'), 'web.ts 不得在掉落物上方绘制突兀竖直光条');
+// 后期网页性能守卫：禁战斗 HUD 实时模糊、禁主循环逐帧 strokeText、强制 alpha:false 与离屏飘字缓存
+assert.ok(mainWebSrc.includes("getContext('2d', { alpha: false })"), '画布上下文应启用 alpha:false 跳过透明合成');
+assert.ok(mainWebSrc.includes('getTextSprite(') && !mainWebSrc.slice(mainWebSrc.indexOf('function drawScene(')).includes('ctx.strokeText('), 'drawScene 飘字必须走离屏贴图缓存，不得每帧直接 strokeText');
+assert.ok(!/\.pill\{[^}]*backdrop-filter/.test(stylesSrc) && !/\.icon-btn\{[^}]*backdrop-filter/.test(stylesSrc), '战斗常驻 HUD 控件不得使用 backdrop-filter 导致每帧整屏模糊重合成');
+// 后期离场食客堆积防爆守卫：密集连杀不得把离场食客堆成数百个或塞进空间网格
+const gLeaveCap = new Game(restore(null));
+gLeaveCap.seeded = true;
+gLeaveCap.spawnIn = 999;
+for (let k = 0; k < 60; k++) {
+  const m = gLeaveCap.guests.add(0, 200 + (k % 10) * 18, (k >> 3) * 18);
+  m.hp = m.maxHp = 10;
+  m.r = 18;
+  gLeaveCap.hit(m, 0, 999);
+}
+gLeaveCap.guests.sweep();
+const leavingNow = gLeaveCap.guests.items.filter((e) => e.life > 0 && e.leave > 0 && e.kind < 5).length;
+assert.ok(leavingNow <= 28, `普通吃饱离场演出同屏应封顶 28 人，当前 ${leavingNow}`);
+gLeaveCap.grid.rebuild(gLeaveCap.guests.items);
+assert.equal(gLeaveCap.grid.cells.size, 0, 'SpatialGrid 不得把已吃饱离场食客塞进碰撞网格');
+
+assert.ok(!gameSrc.includes('ORDER_OFFERS') && !gameSrc.includes('activeOrder') && !gameSrc.includes('startBanquet'));
+assert.ok(!webSrc.includes('id="order-dock"'));
+
 // 23. 项目 Agent 骨架防漂移守卫：确保 AGENTS.md 存在、收录全部核心脚本与文档，且引用的路径与关键锚点未过时
 assert.ok(existsSync('AGENTS.md'), '项目骨架导航文档 AGENTS.md 必须存在');
 const agentsDoc = readFileSync('AGENTS.md', 'utf8');
-const scriptFiles = readdirSync('assets/scripts')
-  .filter((f) => f.endsWith('.ts'))
-  .map((f) => `assets/scripts/${f}`);
 for (const requiredPath of [
   ...scriptFiles,
-  'web.ts',
+  ...webFiles,
   'build.mjs',
   'tests/run.mjs',
   'tsconfig.json',
@@ -866,7 +1100,7 @@ for (const m of agentsDoc.matchAll(docPathPat)) {
 }
 const platformSrc = readFileSync('assets/scripts/platform.ts', 'utf8');
 for (const [srcText, symbols, label] of [
-  [gameSrc, ['CITY_CHAPTERS', 'HEX_AUGMENTS', 'ORDER_OFFERS', 'SYNERGY_INFO', 'SpatialGrid', 'bankRunProgress', 'getDamageReport'], 'assets/scripts/game.ts'],
+  [gameSrc, ['CITY_CHAPTERS', 'HEX_AUGMENTS', 'SYNERGY_INFO', 'SpatialGrid', 'bankRunProgress', 'getDamageReport', 'EffectBus', 'serializeSave', 'BUFF_DROPS', 'stepWeapons'], 'assets/scripts'],
   [polishSrc, ['FxPool', 'SoundEngine', 'NightMarketBGM', 'AUDIO_FILES'], 'assets/scripts/polish.ts'],
   [platformSrc, ['WX_AD_UNIT_IDS', 'requestReward', 'getCapsuleInsets'], 'assets/scripts/platform.ts'],
   [webSrc, ['CHOICE_META', 'SPICE_DELTA_DESC', 'SPICE_MAX_DESC', 'mountWebGame', 'buildReceiptDataUrl', 'drawOffscreenArrows'], 'web.ts'],
@@ -876,4 +1110,445 @@ for (const [srcText, symbols, label] of [
   }
 }
 
-console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、颠勺/羁绊/大单/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);
+// 25. Phase 2：角色、Lv.3 分支、16 调料、松绑进化，以及攻速/移速/精英血量护栏
+assert.equal(CHARACTERS.length, 6);
+assert.equal(advancedSpices.length, 8);
+assert.equal(clampFireRate(1), 1);
+assert.equal(clampFireRate(9), FIRE_RATE_CAP);
+assert.equal(clampMoveMul(1), 1);
+assert.equal(clampMoveMul(4), MOVE_MUL_CAP);
+assert.ok(layeredHpScale(5, 5) > 4.2 && layeredHpScale(5, 5) < 6, '精英 5 分钟应厚于杂兵，但不再涨到二次曲线的 8 倍以上');
+assert.ok(layeredHpScale(5, 5) < 1 + 0.45 * 5 + 0.22 * 25);
+assert.ok(guardedOpeningHit(16, 8, 8, 0.1, true) < 38, '忱宝面板 +10% 对味首击仍不得秒杀大学生');
+const legacyChef = restore(JSON.stringify({ coins: 4 }));
+assert.equal(legacyChef.chef, 0);
+assert.equal(isCharacterUnlocked(legacyChef, 0), true);
+assert.equal(isCharacterUnlocked(legacyChef, 1), true);
+assert.equal(isCharacterUnlocked(legacyChef, 2), false);
+const veteran = restore(JSON.stringify({ version: 2, totalFed: 300, wins: 1, bestCoins: 350, book: ['dish_skewer', 'dish_hotpot'] }));
+assert.equal(isCharacterUnlocked(veteran, 2), true, '累计喂饱 300 应解锁郭帅');
+assert.equal(isCharacterUnlocked(veteran, 3), true, '通关应解锁万顺');
+assert.equal(isCharacterUnlocked(veteran, 4), true, '两道招牌应解锁翔叔');
+assert.equal(isCharacterUnlocked(veteran, 5), true, '单局 350 金币应解锁橘猫老板');
+const roundChef = restore(serializeSave(veteran));
+assert.deepEqual(roundChef.chefs, veteran.chefs);
+assert.equal(roundChef.bestCoins, 350);
+assert.ok(!advancedSpiceTotal(0, 1).includes(advancedSpiceTotal(0, 3).split('\n').pop()), '进阶调料未满级不得提前写出满级效果');
+for (let w = 0; w < WEAPON_COUNT; w++) {
+  for (const branch of [1, 2]) {
+    const d5 = simDps(w, 5, false, branch);
+    const d6 = simDps(w, 6, false, branch);
+    assert.ok(d6 > d5 * 1.15, `武器 ${w} 分支 ${branch} 进化倒挂: Lv.5=${Math.round(d5)} Lv.6=${Math.round(d6)}`);
+  }
+}
+const gBranch = new Game(restore(null));
+gBranch.weapons[0] = 2;
+gBranch.level = 3;
+gBranch.xp = gBranch.need;
+gBranch.offer();
+assert.ok(gBranch.choices.includes(41) && gBranch.choices.includes(42), 'Lv.2 主菜应在同一窗口给出秘方 A/B');
+gBranch.choose(42);
+assert.equal(gBranch.weapons[0], 3);
+assert.equal(gBranch.weaponBranch[0], 2);
+const gLoose = new Game(restore(null));
+gLoose.weapons = [5, 0, 1, 0, 0, 0, 0, 0];
+gLoose.xp = gLoose.need;
+gLoose.offer();
+assert.ok(gLoose.choices.includes(16), '重辣羁绊 ≥ 2 且无对应调料时，烤串仍应能进化');
+const gStinky = new Game(restore(null));
+gStinky.weapons = [1, 0, 1, 0, 0, 0, 5, 0];
+gStinky.xp = gStinky.need;
+gStinky.offer();
+assert.ok(gStinky.choices.includes(22), '臭豆腐可借重辣羁绊 ≥ 2 进化');
+const gSweet = new Game(restore(null));
+gSweet.weapons = [0, 0, 0, 0, 1, 0, 0, 5];
+gSweet.xp = gSweet.need;
+gSweet.offer();
+assert.ok(gSweet.choices.includes(23), '糖画可借街头绝活 ≥ 2 进化');
+const tieSave = restore(JSON.stringify({ wins: 1 }));
+const gTie = new Game(tieSave, () => {}, () => {}, () => {}, 0, 0, 3);
+assert.equal(gTie.characterId, 3);
+assert.equal(gTie.weaponSlotMax, 2);
+gTie.weapons = [1, 1, 0, 0, 0, 0, 0, 0];
+for (let round = 0; round < 8; round++) {
+  gTie.choices = [];
+  gTie.xp = gTie.need;
+  gTie.level = 3;
+  gTie.offer();
+  for (const cid of gTie.choices) {
+    if (cid < 8) assert.ok(cid < 2, '万顺主菜槽只有 2 格，不应再发第三道新主菜');
+  }
+}
+const jiaoSave = restore(null);
+const gJiao = new Game(jiaoSave, () => {}, () => {}, () => {}, 0, 0, 1);
+gJiao.seeded = true;
+const jiaoBarrel = gJiao.guests.add(8, 80, 0);
+jiaoBarrel.hp = jiaoBarrel.maxHp = 48;
+jiaoBarrel.r = 26;
+gJiao.grid.rebuild(gJiao.guests.items);
+gJiao.cool[0] = 2;
+gJiao.dash(1, 0);
+assert.equal(gJiao.perfectCount, 1);
+assert.equal(gJiao.perfectBuff, 0, '忱宝完美闪避只返还主动技冷却，不享受土哥的攻速爆发');
+assert.equal(gJiao.cool[0], 2, '忱宝完美闪避不应砍武器冷却');
+const catSave = restore(JSON.stringify({ version: 2, bestCoins: 350 }));
+const gCat = new Game(catSave, () => {}, () => {}, () => {}, 0, 2, 5);
+gCat.vipCoinBonus = 0.25;
+gCat.fever = 1;
+gCat.hexes[7] = true;
+gCat.magnet = 1;
+assert.equal(gCat.inRunCoinBonus(), 0.75, '橘猫金币加成必须吃进 +75% 上限');
+assert.equal(gCat.scaleCoins(10), 42);
+function openingHit(characterId, weapon) {
+  const meta = restore(JSON.stringify({ mods: [8, 8, 8, 8, 8, 8], book: Array(8).fill(true), wins: 1 }));
+  const gOne = new Game(meta, () => {}, () => {}, () => {}, weapon, 0, characterId);
+  gOne.seeded = true;
+  gOne.spawnIn = 999;
+  const mob = gOne.spawn(1, 0, 0);
+  mob.x = weapon === 1 ? 92 : 110;
+  mob.y = 0;
+  let dealt = 0;
+  for (let s = 0; s < 40; s++) {
+    mob.x = weapon === 1 ? 92 : 110;
+    mob.y = 0;
+    mob.wait = 999;
+    const before = mob.hp;
+    gOne.tick(0.05, 0, 0);
+    if (mob.hp < before) {
+      dealt = before - mob.hp;
+      break;
+    }
+  }
+  return dealt;
+}
+for (const chefId of [1, 3]) {
+  const dealt = openingHit(chefId, 0);
+  assert.ok(dealt > 0 && dealt < 38, `角色 ${chefId} 满改 Lv.1 首击 ${Math.round(dealt)} 不得秒杀大学生`);
+}
+const afuSave = restore(JSON.stringify({ totalFed: 300 }));
+const gAfu = new Game(afuSave, () => {}, () => {}, () => {}, 1, 0, 2);
+for (let s = 0; s < 3600; s++) {
+  if (gAfu.choices.length) gAfu.choose(gAfu.choices[0]);
+  gAfu.tick(0.05, 0, 0);
+  if (gAfu.result) break;
+}
+assert.ok(gAfu.time >= 15, `郭帅开局 15 秒内不应暴毙 (${gAfu.time.toFixed(1)}s)`);
+assert.ok(gAfu.result === '忙不过来' && gAfu.time <= 180, `郭帅站桩不得靠护盾活过 180 秒 (${gAfu.time.toFixed(1)}s)`);
+assert.ok(webSrc.includes('id="btn-chef-pick"') && webSrc.includes('id="chef-picker-grid"'), '首页应有摊主选择入口');
+
+// 26. Phase 3：30 张海克斯全概率同阶、味觉反应、三件新事件、渐进解锁、禁选槽与印章
+assert.equal(HEX_AUGMENTS.length, 30);
+const catCount = { form: 0, mech: 0, action: 0, econ: 0, curse: 0 };
+for (const hex of HEX_AUGMENTS) catCount[hex.category]++;
+assert.deepEqual(catCount, { form: 9, mech: 8, action: 5, econ: 4, curse: 4 });
+assert.equal(HEX_AUGMENTS.filter((h) => h.gamble).length, 4);
+assert.equal(rollHexTier(2, 0), 'silver');
+assert.equal(rollHexTier(2, 0.82), 'gold');
+assert.equal(rollHexTier(2, 0.97), 'prism');
+assert.equal(rollHexTier(5, 0.5), 'silver');
+assert.equal(rollHexTier(5, 0.6), 'gold');
+assert.equal(rollHexTier(8, 0.9), 'prism');
+assert.equal(promoteHexTier('silver', 0.04, false), 'gold');
+assert.equal(promoteHexTier('gold', 0.04, false), 'prism');
+assert.equal(promoteHexTier('silver', 0.04, true), 'silver');
+assert.equal(promoteHexTier('prism', 0), 'prism');
+assert.equal(pairReaction('spicy', 'stinky'), 'nuke');
+assert.equal(pairReaction('fresh', 'sweet'), 'relief');
+assert.equal(pairReaction('spicy', 'spicy'), '');
+
+const freshHex = restore(null);
+const skewerCtx = {
+  exclude: [],
+  owned: Array(HEX_AUGMENTS.length).fill(false),
+  tags: new Set(['spicy', 'street']),
+  tastes: new Set(['spicy']),
+  weapons: [1, 0, 0, 0, 0, 0, 0, 0],
+  mechOpen: mechanismHexesOpen(freshHex, 0),
+  gambleOpen: gambleHexesOpen(freshHex),
+};
+assert.equal(skewerCtx.mechOpen, false);
+assert.equal(skewerCtx.gambleOpen, false);
+const silverOffer = assembleHexOffer(skewerCtx, 'silver', () => 0);
+assert.equal(silverOffer.length, 3);
+for (const id of silverOffer) {
+  const hex = HEX_AUGMENTS.find((h) => h.id === id);
+  assert.equal(hex.tier, 'silver');
+  assert.ok(!hex.requireReaction, '未触发味觉反应前不应出现反应类绝活');
+  assert.equal(hex.gamble, undefined);
+}
+// 新号仅装备蒸笼摇出三棱彩也必须凑满 3 张纯棱彩，不混黄金卡
+const steamerOnlyCtx = {
+  exclude: [],
+  owned: Array(HEX_AUGMENTS.length).fill(false),
+  tags: new Set(['fresh']),
+  tastes: new Set(['fresh']),
+  weapons: [0, 1, 0, 0, 0, 0, 0, 0],
+  mechOpen: false,
+  gambleOpen: false,
+};
+const prismOffer = assembleHexOffer(steamerOnlyCtx, 'prism', () => 0);
+assert.equal(prismOffer.length, 3);
+assert.ok(prismOffer.every((id) => HEX_AUGMENTS.find((h) => h.id === id)?.tier === 'prism'), '新号蒸笼开局摇棱彩应保底三棱彩');
+// 未装备火锅时绝不应抽到火锅专属绝活(id 73)
+assert.ok(!eligibleHexes(skewerCtx, 'gold').some((h) => h.id === 73), '未装备火锅时不应刷出火锅专属绝活');
+const gHex = new Game(restore(null));
+gHex.level = 1;
+gHex.xp = gHex.need;
+gHex.offer();
+assert.equal(gHex.level, 2);
+assert.equal(gHex.hexRound, true);
+assert.equal(gHex.choices.length, 3);
+for (const id of gHex.choices) {
+  const hex = HEX_AUGMENTS.find((h) => h.id === id);
+  assert.ok(hex, `海克斯专场不应混入普通升级卡 ${id}`);
+  assert.ok(!hex.requireReaction);
+  assert.ok(!hex.gamble);
+}
+
+const tasted = restore(null);
+tasted.tasteReactions = 1;
+assert.equal(mechanismHexesOpen(tasted), true);
+const cleared = restore(JSON.stringify({ wins: 1, clears: [true] }));
+assert.equal(gambleHexesOpen(cleared), true);
+assert.equal(isAdvancedSpiceUnlocked(restore(null), 4), false);
+assert.equal(isAdvancedSpiceUnlocked(restore(JSON.stringify({ buffPicked: 5 })), 4), true);
+assert.equal(isAdvancedSpiceUnlocked(restore(JSON.stringify({ tasteReactions: 15 })), 2), true);
+assert.ok(nextRunHook(restore(null), []).includes('牛油火锅'));
+
+const gBan = new Game(restore(JSON.stringify({ clears: [true], bans: [0] })));
+gBan.level = 3;
+gBan.xp = gBan.need;
+gBan.offer();
+assert.ok(!gBan.choices.includes(0), '禁选的主菜不应出现在升级卡里');
+
+const gSpice = new Game(restore(JSON.stringify({ buffPicked: 5 })));
+gSpice.weapons = [6, 6, 6, 6, 0, 0, 0, 0];
+gSpice.passives = [3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+gSpice.level = 3;
+gSpice.xp = gSpice.need;
+gSpice.offer();
+assert.ok(gSpice.choices.includes(64), '拾满 5 个增益后应能抽到快手铁板油');
+
+const gLockSpice = new Game(restore(null));
+gLockSpice.weapons = [6, 6, 6, 6, 0, 0, 0, 0];
+gLockSpice.passives = [3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+gLockSpice.level = 3;
+gLockSpice.xp = gLockSpice.need;
+gLockSpice.offer();
+assert.ok(!gLockSpice.choices.includes(64));
+
+const gReact = new Game(restore(null));
+const reactor = gReact.spawn(0, 0, 0);
+reactor.x = 80;
+reactor.y = 0;
+reactor.hp = reactor.maxHp = 200;
+gReact.hit(reactor, 0, 8);
+gReact.hit(reactor, 1, 8);
+assert.equal(gReact.reactions, 1);
+assert.ok(reactor.slow >= 2.5, '辣加鲜应留下滚烫蒸汽减速');
+const sweetTooth = gReact.spawn(1, 0, 0);
+sweetTooth.hp = sweetTooth.maxHp = 200;
+gReact.hit(sweetTooth, 7, 8);
+gReact.hit(sweetTooth, 1, 8);
+assert.equal(gReact.reliefCount, 1, '第一次解腻只计数，满 2 次才回复耐心');
+const west = gReact.spawn(0, 0, 0);
+west.x = -160;
+west.y = 0;
+west.hp = west.maxHp = 200;
+gReact.hit(west, 0, 8);
+gReact.hit(west, 1, 8);
+assert.ok(west.kbx < 0, '蒸汽应把被打中的食客推离摊主，而不是朝正东');
+const elite = gReact.spawn(5, 0, 0);
+elite.hp = elite.maxHp = 99999;
+gReact.hit(elite, 7, 8);
+gReact.hit(elite, 0, 8);
+assert.ok(elite.fire <= 0, '精英不该被焦糖爆燃辣得到处跑');
+const runner = gReact.spawn(0, 0, 0);
+runner.hp = runner.maxHp = 99999;
+gReact.hit(runner, 7, 8);
+gReact.hit(runner, 0, 8);
+assert.ok(runner.fire > 1, '普通食客仍会焦糖爆燃乱窜');
+
+const gQueue = new Game(restore(null));
+gQueue.seeded = true;
+gQueue.spawnIn = 999;
+gQueue.player.x = 420;
+gQueue.player.y = 120;
+gQueue.time = 134.95;
+gQueue.tick(0.1, 0, 0);
+const queued = gQueue.guests.items.filter((e) => e.mark === 1 && e.life > 0);
+assert.equal(queued.length, 12);
+assert.equal(queued[0].angle, queued[5].angle);
+assert.ok(gQueue.notice.includes('排队长龙'));
+gQueue.spawnIn = 999;
+gQueue.weapons = [0, 0, 0, 0, 0, 0, 0, 0];
+gQueue.tick(0.4, 0, 0);
+const spread = Math.max(...queued.map((e) => e.x)) - Math.min(...queued.map((e) => e.x));
+assert.ok(spread > 250, '排队长龙不应被广场边界吸成一堆');
+// 站在广场右侧也能迎面遇到排队长龙横穿视野
+for (let step = 0; step < 30; step++) gQueue.tick(0.1, 0, 0);
+assert.ok(queued.some((e) => e.life > 0 && Math.hypot(e.x - gQueue.player.x, e.y - gQueue.player.y) < 300), '排队长龙应真正穿过玩家视野');
+const stray = queued[0];
+stray.age = 5;
+stray.angle = Math.PI;
+stray.fire = 1.6;
+stray.hp = 99999;
+stray.x = -ARENA_HALF_W;
+stray.y = 40;
+for (let step = 0; step < 16; step++) gQueue.tick(0.2, 0, 0);
+assert.equal(stray.life, 0, '改向后的排队食客离开地图后应销毁');
+
+const gReview = new Game(restore(null));
+gReview.seeded = true;
+gReview.spawnIn = 999;
+gReview.time = 224.95;
+gReview.tick(0.1, 0, 0);
+const reviewers = gReview.guests.items.filter((e) => e.mark >= 2 && e.life > 0);
+assert.equal(reviewers.length, 3);
+const glutHp = Math.round(ENEMY_STATS[5][0] * layeredHpScale(gReview.time / 60, 5));
+assert.equal(reviewers[0].hp, Math.max(40, Math.round(glutHp * 0.35)));
+for (const reviewer of reviewers) gReview.hit(reviewer, 0, 99999);
+assert.equal(gReview.reviewLeft, 0);
+assert.ok(gReview.loot.items.some((l) => l.kind === 3 && l.life > 0), '评审团全灭应掉一颗磁铁');
+const rain = gReview.loot.items.filter((l) => l.kind === 1).reduce((sum, l) => sum + l.power, 0);
+assert.ok(rain >= 25, '评审团金币雨基础值应到 25');
+
+const gGold = new Game(restore(null));
+gGold.seeded = true;
+gGold.spawnIn = 999;
+gGold.time = 179.95;
+gGold.tick(0.1, 0, 0);
+assert.equal(gGold.goldenHour, true);
+assert.ok(gGold.notice.includes('夜市黄金档'));
+assert.equal(gGold.effects.dropMul(gGold), 1.5);
+for (const q of gGold.loot.items) q.life = 0;
+gGold.loot.sweep();
+gGold.level = 40;
+gGold.xp = 0;
+gGold.choices = [];
+const orb = gGold.loot.add(0, gGold.player.x, gGold.player.y);
+orb.power = 100;
+orb.wait = 1;
+orb.pullDelay = 0;
+gGold.tick(0.05, 0, 0);
+assert.equal(gGold.xp, 135, '黄金档经验应为 1.35 倍');
+
+const plain = new Game(restore(null));
+plain.seeded = true;
+plain.spawnIn = 999;
+plain.weapons = [0, 0, 0, 0, 0, 0, 0, 0];
+const burner = plain.spawn(0, 0, 0);
+burner.x = 0;
+burner.y = 0;
+burner.fire = 1.5;
+burner.hp = 500;
+const nudged = plain.spawn(0, 0, 0);
+nudged.x = 16;
+nudged.y = 0;
+nudged.hp = 500;
+plain.tick(0.05, 0, 0);
+const plainKnock = Math.hypot(nudged.kbx, nudged.kby);
+const caramel = new Game(restore(null));
+caramel.seeded = true;
+caramel.spawnIn = 999;
+caramel.weapons = [0, 0, 0, 0, 0, 0, 0, 0];
+caramel.hexes[HEX_AUGMENTS.findIndex((h) => h.id === 78)] = true;
+const burner2 = caramel.spawn(0, 0, 0);
+burner2.x = 0;
+burner2.y = 0;
+burner2.fire = 1.5;
+burner2.hp = 500;
+const shoved = caramel.spawn(0, 0, 0);
+shoved.x = 16;
+shoved.y = 0;
+shoved.hp = 500;
+caramel.tick(0.05, 0, 0);
+assert.ok(Math.hypot(shoved.kbx, shoved.kby) > plainKnock + 40, '焦糖助燃的撞飞应明显远于默认');
+
+let quietPersists = 0;
+const quietSave = restore(null);
+const quiet = new Game(quietSave, () => {}, () => { quietPersists++; });
+quiet.reactions = 2;
+quiet.buffPicked = 1;
+quiet.bankRunProgress();
+assert.equal(quietPersists, 1, '没有金币的中途退出也要落盘味觉和增益计数');
+assert.equal(quietSave.tasteReactions, 2);
+assert.equal(quietSave.buffPicked, 1);
+
+const gStamp = new Game(restore(null));
+gStamp.finish('夜市销冠');
+assert.ok(gStamp.save.stamps.includes('chef_zhang@hangzhou'));
+assert.equal(gStamp.save.chefs[3], true);
+assert.ok(gStamp.hookLine.includes('万顺'));
+const again = new Game(gStamp.save, () => {}, () => {}, () => {}, 0, 0, 1);
+again.finish('夜市销冠');
+assert.ok(again.hookLine.includes('西湖已真香'));
+assert.equal(again.save.stamps.length, 2);
+
+const gCount = new Game(restore(null));
+gCount.buffPicked = 3;
+gCount.reactions = 2;
+gCount.finish('忙不过来');
+assert.equal(gCount.save.buffPicked, 3);
+assert.equal(gCount.save.tasteReactions, 2);
+const round = restore(serializeSave(gCount.save));
+assert.equal(round.buffPicked, 3);
+assert.equal(round.tasteReactions, 2);
+assert.deepEqual(round.stamps, []);
+
+assert.ok(webSrc.includes('id="prep-ban"') && webSrc.includes('id="stamp-grid"') && webSrc.includes('id="hud-buffs"'), '备菜台禁选、印章簿与增益条必须出现在页面骨架里');
+
+// 27. 深度审查回归守卫：郭帅护盾循环、万顺大师突破、翔叔投射范围、3级秘方机制与新增手绘素材校验
+const gAfuRegen = new Game(restore(JSON.stringify({ totalFed: 300 })), () => {}, () => {}, () => {}, 1, 0, 2);
+gAfuRegen.seeded = true;
+gAfuRegen.spawnIn = 999;
+gAfuRegen.afuShield = 25;
+gAfuRegen.shield = 25;
+gAfuRegen.stillTime = 1.0;
+gAfuRegen.stillShieldCd = 0.01;
+// 吃一次 25 点伤把护盾打碎，afuShield 必须同步扣减，之后站定可继续攒盾
+const hitMob = gAfuRegen.guests.add(5, 0, 0);
+hitMob.hp = hitMob.maxHp = 9999;
+hitMob.r = 39;
+gAfuRegen.enemyBullets.push({ x: 0, y: 0, vx: 0, vy: 0, r: 20, life: 1, dmg: 25, kind: 'boss' });
+gAfuRegen.tick(0.05, 0, 0);
+assert.equal(gAfuRegen.afuShield, 0, '郭帅护盾被击碎后 afuShield 必须同步清零');
+gAfuRegen.enemyBullets.length = 0;
+hitMob.life = 0;
+gAfuRegen.stillTime = 1.0;
+gAfuRegen.stillShieldCd = 0.01;
+gAfuRegen.tick(0.05, 0, 0);
+assert.ok(gAfuRegen.shield > 0 && gAfuRegen.afuShield > 0, '郭帅护盾被打碎后停步应能重新生成护盾');
+
+const gTieMaster = new Game(restore(JSON.stringify({ wins: 1 })), () => {}, () => {}, () => {}, 0, 0, 3);
+gTieMaster.weapons = [6, 6, 0, 0, 0, 0, 0, 0];
+const beforeBonus = gTieMaster.heavyGunBonus();
+gTieMaster.choices = [MASTERY_BASE];
+gTieMaster.choose(MASTERY_BASE);
+assert.ok(Math.abs(gTieMaster.heavyGunBonus() - beforeBonus - 0.15) < 0.001, '万顺大师突破每级应增加 15% 精兵倍率');
+
+// 烤串分支 A 不应误给全局减速（只有明确写减速的分支/羁绊才减速）
+const gNoSlow = new Game(restore(null));
+gNoSlow.weapons[0] = 3;
+gNoSlow.weaponBranch[0] = 1;
+const dummy = gNoSlow.guests.add(0, 120, 0);
+dummy.hp = dummy.maxHp = 9999;
+dummy.r = 24;
+gNoSlow.hit(dummy, 0, 10);
+assert.ok(dummy.slow <= 0, '炭火烤串分支 A 不应误挂全局减速');
+
+// 新增手绘素材全部存在且单文件严控体积
+for (const rel of [
+  'sprites/guest_vip.png',
+  'sprites/ui/stamp_seal.png',
+  ...Array.from({ length: 6 }, (_, i) => `sprites/icons/chef_${i}.png`),
+  ...Array.from({ length: 5 }, (_, i) => `sprites/icons/buff_${i}.png`),
+  ...Array.from({ length: 8 }, (_, i) => `sprites/icons/spice_${8 + i}.png`),
+  ...Array.from({ length: 5 }, (_, i) => `sprites/cart_${i + 1}.png`),
+]) {
+  const full = `assets/resources/${rel}`;
+  assert.ok(existsSync(full), `缺失新增手绘素材: ${full}`);
+  assert.ok(statSync(full).size <= 16 * 1024, `新增素材 ${full} 超出 16 KB 单图预算`);
+}
+
+console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、角色/秘方/增益/味觉反应/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

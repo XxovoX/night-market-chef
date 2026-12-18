@@ -14,7 +14,7 @@ import {
   UITransform,
   view,
 } from 'cc';
-import { Game, Save, TAU, dishes, packageNames, restore } from './game';
+import { Game, Save, TAU, dishes, packageNames, restore, serializeSave } from './game';
 
 const { ccclass, property } = _decorator;
 const STORAGE_KEY = 'night_market_chef_save_v1';
@@ -64,7 +64,7 @@ export class NightMarket extends Component {
     this.game = new Game(
       this.save,
       () => {},
-      () => sys.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.save))
+      () => sys.localStorage.setItem(STORAGE_KEY, serializeSave(this.save))
     );
     const size = view.getVisibleSize();
     this.game.height = Math.max(900, Math.round((750 * size.height) / Math.max(1, size.width)));
@@ -74,13 +74,6 @@ export class NightMarket extends Component {
     this.keys.add(e.keyCode);
     if (e.keyCode === KeyCode.SPACE && this.game && !this.game.result && !this.game.choices.length) {
       this.game.dash(this.joyDir.x, this.joyDir.y);
-    }
-    if (this.game && this.game.orderChoices.length) {
-      const idx = e.keyCode === KeyCode.DIGIT_1 ? 0 : e.keyCode === KeyCode.DIGIT_2 ? 1 : -1;
-      if (idx >= 0 && this.game.orderChoices[idx] !== undefined) {
-        this.game.acceptOrder(this.game.orderChoices[idx]);
-        return;
-      }
     }
     if (this.game && this.game.choices.length) {
       if (e.keyCode === KeyCode.KEY_R && this.game.rerolls > 0) {
@@ -139,12 +132,7 @@ export class NightMarket extends Component {
         .filter(Boolean)
         .join(' / ');
       const heatPct = g.fever > 0 ? 100 : Math.min(100, Math.floor((g.heat / Math.max(1, g.heatThreshold)) * 100));
-      const orderSummary = g.activeOrder
-        ? `订单 ${g.activeOrder.name} ${g.activeOrder.progress}/${g.activeOrder.target} · ${Math.ceil(g.activeOrder.timeLeft)}s`
-        : g.orderChoices.length
-          ? '临时订单：按 1 / 2 接单'
-          : '';
-      this.hudLabel.string = `耐心 ${Math.ceil(g.hp)}/${g.max} | 喂饱 ${g.fed} | 金币 ${g.coins} | 锅气 ${heatPct}%\n${orderSummary}${orderSummary ? '\n' : ''}${weaponSummary}`;
+      this.hudLabel.string = `耐心 ${Math.ceil(g.hp)}/${g.max} | 喂饱 ${g.fed} | 金币 ${g.coins} | 锅气 ${heatPct}%\n${weaponSummary}`;
     }
   }
 
@@ -155,18 +143,50 @@ export class NightMarket extends Component {
     const cy = g.player.y;
     pen.clear();
 
-    // 热辣井盖
-    pen.fillColor = new Color(255, 92, 42, 70);
-    for (const v of g.vents) {
-      pen.circle(v.x - cx, cy - v.y, 76);
+    // 地面残留（臭豆腐毒雾 / 红油火带 / 烤冷面酱痕 / 茶阵 / 糖丝带）
+    for (const hz of g.hazards) {
+      pen.fillColor =
+        hz.kind === 'tofu'
+          ? new Color(192, 132, 252, 95)
+          : hz.kind === 'tea'
+          ? new Color(134, 239, 172, 90)
+          : hz.kind === 'sugar'
+          ? new Color(255, 214, 90, 90)
+          : new Color(255, 92, 48, 95);
+      pen.circle(hz.x - cx, cy - hz.y, hz.r);
       pen.fill();
     }
 
-    // 地面红油池
-    pen.fillColor = new Color(220, 64, 32, 100);
+    // 地面红油池 / 鸳鸯白汤池
     for (const q of g.shots.items) {
       if (q.kind !== 2) continue;
+      pen.fillColor = q.mark === 1 ? new Color(245, 238, 220, 110) : new Color(220, 64, 32, 100);
       pen.circle(q.x - cx, cy - q.y, q.r);
+      pen.fill();
+    }
+
+    // 掉落物躺在地上（分阶经验球/金币 + 增益柔和贴地光晕）
+    for (const q of g.loot.items) {
+      if (q.life <= 0) continue;
+      if (q.kind === 5) {
+        pen.fillColor = new Color(255, 198, 76, 65);
+        pen.circle(q.x - cx, cy - q.y, 20);
+        pen.fill();
+        pen.fillColor = new Color(251, 146, 60, 255);
+        pen.circle(q.x - cx, cy - q.y, 10);
+        pen.fill();
+        continue;
+      }
+      const isBig = q.power >= 8;
+      pen.fillColor =
+        q.kind === 0
+          ? q.power >= 22
+            ? new Color(192, 132, 252, 255)
+            : isBig
+            ? new Color(52, 211, 153, 255)
+            : new Color(56, 189, 248, 255)
+          : new Color(255, 212, 90, 255);
+      pen.circle(q.x - cx, cy - q.y, isBig ? 10 : 7.5);
       pen.fill();
     }
 
@@ -180,6 +200,12 @@ export class NightMarket extends Component {
       }
       pen.circle(e.x - cx, cy - e.y, e.r);
       pen.fill();
+      if (e.mark > 0 && e.leave <= 0) {
+        pen.strokeColor = e.mark === 1 ? new Color(255, 214, 90, 230) : e.mark === 3 ? new Color(255, 214, 90, 255) : e.mark === 4 ? new Color(134, 239, 172, 255) : new Color(229, 77, 34, 255);
+        pen.lineWidth = 3;
+        pen.circle(e.x - cx, cy - e.y, e.r + 8);
+        pen.stroke();
+      }
     }
 
     // 小吃车
@@ -214,10 +240,14 @@ export class NightMarket extends Component {
       }
     }
 
-    // 掉落物
+    // 增益柔光点微透在人群之上（告别生硬竖直光条）
     for (const q of g.loot.items) {
-      pen.fillColor = q.kind === 0 ? new Color(56, 189, 248, 255) : new Color(255, 212, 90, 255);
-      pen.circle(q.x - cx, cy - q.y, 8);
+      if (q.life <= 0 || q.kind !== 5) continue;
+      pen.fillColor = new Color(255, 214, 90, 95);
+      pen.circle(q.x - cx, cy - q.y + 18, 10);
+      pen.fill();
+      pen.fillColor = new Color(255, 248, 214, 210);
+      pen.circle(q.x - cx, cy - q.y + 18, 4);
       pen.fill();
     }
     void TAU;

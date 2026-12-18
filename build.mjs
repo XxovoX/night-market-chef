@@ -20,7 +20,8 @@ await build({
   bundle: true,
   minify: true,
   format: 'iife',
-  target: ['es2020'],
+  // 小工具容器最低基线为 Android 8.1 / Chrome(WebView) 61，对应 ES2017。
+  target: ['es2017', 'chrome61'],
   outfile: join(distDir, 'app.js'),
 });
 
@@ -43,7 +44,7 @@ const html = `<!doctype html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <link rel="icon" href="data:," />
-  <title>夜市颠勺王</title>
+  <title>真香幸存者</title>
 </head>
 <body>
   <div id="app"></div>

@@ -1,0 +1,251 @@
+import {
+  ADV_SPICE_BASE,
+  BRANCH_BASE,
+  BRANCH_DESC,
+  BRANCH_NAME,
+  Game,
+  HEX_AUGMENTS,
+  MASTERY_BASE,
+  MAX_WEAPON_LV,
+  WEAPON_COUNT,
+  advancedDelta,
+  advancedMax,
+  advancedSpices,
+  dishes,
+  effects,
+  packageNames,
+  spices,
+} from '../assets/scripts/game';
+import { ADV_SPICE_ICONS, BUFF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
+
+/** 对外正式名。存档键与离线包文件名仍用 night-market-chef，避免清掉已有进度。 */
+export const GAME_TITLE = '真香幸存者';
+
+export const DISH_SHORT_NAMES = ['烤串', '蒸笼', '火锅', '牛肉丸', '烤冷面', '工夫茶', '臭豆腐', '糖画'];
+export const DISH_ROLES = [
+  '扇形连射炭火烤串',
+  '双笼环绕贴身护体',
+  '抛投沸腾红油区域',
+  '高弹力连续弹射',
+  '直线穿透往返横扫',
+  '高压茶柱穿透锁敌',
+  '周身香气冲击击退',
+  '召唤寻敌糖画小兽',
+];
+export const DISH_SHORT_ROLES = [
+  '扇形连射',
+  '环绕护体',
+  '红油灼烧',
+  '连续弹射',
+  '往返横扫',
+  '高压穿透',
+  '香气击退',
+  '寻敌糖兽',
+];
+export const CHEF_ACTIVE_SHORT = ['颠勺', '爆燃', '茶阵', '猛冲', '糖兵', '铃铛'];
+export const DIFF_SHORT = [
+  { label: '普通', sub: '标准收益' },
+  { label: '进阶', sub: '金币×1.6' },
+  { label: '地狱', sub: '金币×2.4' },
+];
+
+export const DISH_CARD_ROLES = [
+  '扇形齐射烤串\n穿透前方食客',
+  '环绕护身蒸笼\n贴身持续投喂',
+  '抛投沸腾红油\n持续范围灼烧',
+  '高弹牛肉丸\n食客间连续弹射',
+  '直线回旋冷面\n去程返程双倍',
+  '高压工夫茶柱\n远距穿透锁敌',
+  '周身香气冲击\n击退并附易伤',
+  '召唤糖画小兽\n自动寻敌巡猎',
+];
+
+export const SPICE_DELTA_DESC = [
+  '全菜冷却\u00A0-8%',
+  '投喂范围\u00A0+12%',
+  '全菜投喂\u00A0+12%',
+  '暴击率\u00A0+8%\n弹速\u00A0+10%',
+  '穿透\u00A0+1\n移速\u00A0+5%',
+  '暴伤\u00A0+15%\n对Boss\u00A0+15%',
+  '锅气\u00A0+20%\n击退\u00A0+18%',
+  '拾取\u00A0+18%\n升级回\u00A08\u00A0耐心',
+];
+
+export const SPICE_MAX_DESC = [
+  '全菜冷却\u00A0-8%\n命中几率回锅气',
+  '投喂范围\u00A0+12%\n减速目标\u00A0+15%',
+  '全菜投喂\u00A0+12%\n快饱一口喂满',
+  '暴击率\u00A0+8%\n弹速\u00A0+10%\n暴击溅射弹丸',
+  '穿透\u00A0+1\n移速\u00A0+5%\n主动冷却\u00A0-20%',
+  '暴伤\u00A0+15%\n对Boss\u00A0+15%\nBoss暴伤\u00A0+30%',
+  '锅气\u00A0+20%\n击退\u00A0+18%\n撞击加\u00A040\u00A0投喂',
+  '拾取\u00A0+18%\n升级回\u00A08\u00A0耐心\n拾取短暂提速',
+];
+
+export const CHOICE_META = (game: Game, id: number) => {
+  if (id >= MASTERY_BASE && id < MASTERY_BASE + WEAPON_COUNT) {
+    const idx = id - MASTERY_BASE;
+    const next = (game.weaponMastery[idx] || 0) + 1;
+    return {
+      icon: DISH_ICONS[idx],
+      badge: `大师突破 +${next}`,
+      title: packageNames[idx],
+      desc: '精兵倍率\u00A0+15%\n两格重炮突破上限',
+      tier: 'prism' as const,
+    };
+  }
+  if (id >= BRANCH_BASE && id < BRANCH_BASE + WEAPON_COUNT * 2) {
+    const local = id - BRANCH_BASE;
+    const weapon = Math.floor(local / 2);
+    const branch = local % 2;
+    return {
+      icon: DISH_ICONS[weapon],
+      badge: `${DISH_SHORT_NAMES[weapon]} · ${branch === 0 ? '清场' : '爆发'}`,
+      title: BRANCH_NAME[weapon][branch],
+      desc: BRANCH_DESC[weapon][branch],
+      tier: 'gold' as const,
+    };
+  }
+  if (id >= ADV_SPICE_BASE && id < ADV_SPICE_BASE + WEAPON_COUNT) {
+    const idx = id - ADV_SPICE_BASE;
+    const lv = game.passives[WEAPON_COUNT + idx] || 0;
+    const next = lv + 1;
+    const hitsMax = next >= 3;
+    return {
+      icon: ADV_SPICE_ICONS[idx],
+      badge: hitsMax ? 'Lv.2→满' : lv === 0 ? `配${DISH_SHORT_NAMES[idx]}` : `Lv.${lv}→${next}`,
+      title: advancedSpices[idx],
+      desc: hitsMax ? advancedMax[idx] : advancedDelta[idx],
+      tier: 'silver' as const,
+    };
+  }
+  if (id < WEAPON_COUNT) {
+    const lv = game.weapons[id];
+    const next = lv + 1;
+    let desc = '';
+    if (lv === 0) {
+      desc = DISH_CARD_ROLES[id] || DISH_ROLES[id];
+    } else if (id === 0) {
+      desc = next === 2 || next === 4 ? '齐射\u00A0+1\u00A0根\n穿透\u00A0+1\n投喂与攻速提升' : '齐射\u00A0+1\u00A0根\n投喂与攻速提升';
+    } else if (id === 1) {
+      const curN = Math.min(5, lv + 1);
+      const nextN = Math.min(5, next + 1);
+      desc = nextN > curN ? '蒸笼\u00A0+1\u00A0只\n转速与投喂提升' : '转速加快\n投喂大幅提升';
+    } else if (id === 2) {
+      desc = next === 3 || next === 5 ? '热油锅\u00A0+1\u00A0口\n范围与灼烧提升' : '红油范围扩大\n灼烧与持续提升';
+    } else if (id === 3) {
+      desc = next === 4 ? '齐发\u00A0+1\u00A0颗\n弹射\u00A0+1\u00A0次' : '弹射\u00A0+1\u00A0次\n投喂与攻速提升';
+    } else if (id === 4) {
+      desc = lv < 4 ? '冷面\u00A0+1\u00A0张\n面皮加宽' : '面皮大幅加宽\n投喂与攻速提升';
+    } else if (id === 5) {
+      desc = next === 3 || next === 5 ? '茶柱\u00A0+1\u00A0道\n射程与投喂提升' : '射程与持续提升\n投喂量增加';
+    } else if (id === 6) {
+      desc = '香气范围扩大\n击退与投喂提升';
+    } else {
+      const counts = [2, 2, 3, 3, 4];
+      const curN = counts[Math.min(4, lv - 1)];
+      const nextN = counts[Math.min(4, next - 1)];
+      desc = nextN > curN ? '糖兽\u00A0+1\u00A0只\n巡猎与投喂提升' : '糖兽体型加大\n续航与投喂提升';
+    }
+
+    return {
+      icon: DISH_ICONS[id],
+      badge: lv === 0 ? '新主菜' : next === MAX_WEAPON_LV ? 'Lv.4→满' : `Lv.${lv}→${next}`,
+      title: dishes[id],
+      desc,
+      tier: 'gold' as const,
+    };
+  }
+  if (id < WEAPON_COUNT * 2) {
+    const idx = id - WEAPON_COUNT;
+    const lv = game.passives[idx];
+    const next = lv + 1;
+    const hitsMax = next >= 3;
+    const hasPartner = game.weapons[idx] > 0 && game.weapons[idx] < 6;
+    const badge = hitsMax ? 'Lv.2→满' : lv === 0 ? (hasPartner ? `配${DISH_SHORT_NAMES[idx]}` : '新调料') : `Lv.${lv}→${next}`;
+    return {
+      icon: SPICE_ICONS[idx],
+      badge,
+      title: spices[idx],
+      desc: hitsMax ? SPICE_MAX_DESC[idx] : SPICE_DELTA_DESC[idx] || effects[idx],
+      tier: 'silver' as const,
+    };
+  }
+  if (id < WEAPON_COUNT * 3) {
+    const idx = id - WEAPON_COUNT * 2;
+    const shortEvo = [
+      '360°烤串暴雨\n击退清屏扫街',
+      '双环蒸笼减速\n命中回复耐心',
+      '九宫格连片沸腾\n高额热油灼烧',
+      '五弹爆香掉金币\n单挑往返连弹',
+      '巨型面皮全屏扫\n返程高伤灼烧',
+      '三道高压茶瀑\n对Boss\u00A0+40%',
+      '核爆香气击退\n附带易伤毒雾',
+      '三条金龙巡猎\n游走糖丝减速',
+    ][idx];
+    const isGolden = game.isGoldenPartnerReady(idx);
+    return {
+      icon: DISH_ICONS[idx],
+      badge: isGolden ? '黄金配方' : '招牌套餐',
+      title: packageNames[idx],
+      desc: isGolden ? `伤害+10% 冷却-8%\n${shortEvo}` : shortEvo,
+      tier: 'prism' as const,
+    };
+  }
+  if (id === WEAPON_COUNT * 3) {
+    return { icon: BUFF_ICONS.buff_plum_juice, badge: '补给', title: '冰镇酸梅汤', desc: '立刻恢复\n35\u00A0点耐心', tier: 'silver' as const };
+  }
+  if (id === WEAPON_COUNT * 3 + 1) {
+    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客打赏', desc: '立刻获得\n30\u00A0金币', tier: 'gold' as const };
+  }
+  if (id === WEAPON_COUNT * 3 + 2) {
+    return { icon: BUFF_ICONS.buff_wok_ember, badge: '爆发', title: '猛火颠勺', desc: '立刻触发\n8\u00A0秒锅气爆发', tier: 'prism' as const };
+  }
+  const hexIdx = HEX_AUGMENTS.findIndex((h) => h.id === id);
+  const hex = hexIdx >= 0 ? HEX_AUGMENTS[hexIdx] : undefined;
+  const hexIcons = [
+    MOD_ICONS[1], // 0 轻便小推车
+    MOD_ICONS[5], // 1 加量不加价
+    BUFF_ICONS.buff_plum_juice, // 2 备用酸梅汤
+    BUFF_ICONS.buff_wok_ember, // 3 旺火煤气罐
+    DISH_ICONS[4], // 4 铁板重击
+    UI_ICONS.redpacket, // 5 老顾客回头
+    BUFF_ICONS.buff_chili_oil, // 6 加辣不手软
+    MOD_ICONS[2], // 7 招财猫巡街
+    DISH_ICONS[2], // 8 吃饱二次爆香
+    DISH_ICONS[0], // 9 飞签一分二
+    SPICE_ICONS[0], // 10 全街辣味传染
+    UI_ICONS.coin, // 11 锅气永动机
+    BUFF_ICONS.buff_iron_lid, // 12 铁锅热得快
+    MOD_ICONS[4], // 13 双灶并炒
+    DISH_ICONS[0], // 14 串签回旋
+    DISH_ICONS[1], // 15 笼盖回温
+    DISH_ICONS[4], // 16 冷面回油
+    DISH_ICONS[2], // 17 火锅沸腾
+    DISH_ICONS[5], // 18 茶烟锁喉
+    DISH_ICONS[7], // 19 糖路封街
+    ADV_SPICE_ICONS[2], // 20 反应扩音
+    ADV_SPICE_ICONS[6], // 21 余味留存
+    ADV_SPICE_ICONS[0], // 22 焦糖助燃
+    ADV_SPICE_ICONS[7], // 23 解腻添金
+    BUFF_ICONS.buff_spice_pack, // 24 重口加深
+    ADV_SPICE_ICONS[4], // 25 见缝插针
+    BUFF_ICONS.buff_chili_oil, // 26 滑步带火
+    ADV_SPICE_ICONS[3], // 27 空锅赌徒
+    UI_ICONS.redpacket, // 28 一掷千金
+    ADV_SPICE_ICONS[1], // 29 背水一战
+  ];
+  const tierBadge = hex?.tier === 'prism' ? '棱彩绝活' : hex?.tier === 'gold' ? '黄金拿手' : '白银巧手';
+  const rawDesc = hex?.desc || '';
+  const fmtDesc = rawDesc
+    .replace(' · ', '\n')
+    .replace(/ ([+-]?\d)/g, '\u00A0$1')
+    .replace(/(\d) ([人根秒点金耐])/g, '$1\u00A0$2');
+  return {
+    icon: hexIcons[hexIdx] || UI_ICONS.fire,
+    badge: tierBadge,
+    title: hex?.name || '神秘绝活',
+    desc: fmtDesc,
+    tier: hex?.tier || ('silver' as const),
+  };
+};

@@ -20,6 +20,39 @@ export const SPICE_ICONS = [
   './sprites/icons/spice_6.png',
   './sprites/icons/spice_7.png',
 ];
+export const ADV_SPICE_ICONS = [
+  './sprites/icons/spice_8.png',
+  './sprites/icons/spice_9.png',
+  './sprites/icons/spice_10.png',
+  './sprites/icons/spice_11.png',
+  './sprites/icons/spice_12.png',
+  './sprites/icons/spice_13.png',
+  './sprites/icons/spice_14.png',
+  './sprites/icons/spice_15.png',
+];
+export const CHEF_ICONS = [
+  './sprites/icons/chef_0.png',
+  './sprites/icons/chef_1.png',
+  './sprites/icons/chef_2.png',
+  './sprites/icons/chef_3.png',
+  './sprites/icons/chef_4.png',
+  './sprites/icons/chef_5.png',
+];
+export const CHEF_CARTS = [
+  './sprites/cart.png',
+  './sprites/cart_1.png',
+  './sprites/cart_2.png',
+  './sprites/cart_3.png',
+  './sprites/cart_4.png',
+  './sprites/cart_5.png',
+];
+export const BUFF_ICONS: Record<string, string> = {
+  buff_chili_oil: './sprites/icons/buff_0.png',
+  buff_plum_juice: './sprites/icons/buff_1.png',
+  buff_wok_ember: './sprites/icons/buff_2.png',
+  buff_spice_pack: './sprites/icons/buff_3.png',
+  buff_iron_lid: './sprites/icons/buff_4.png',
+};
 export const MOD_ICONS = [
   './sprites/icons/ui_fire.png',
   './sprites/icons/ui_wheel.png',
@@ -38,6 +71,7 @@ export const UI_ICONS = {
   soundOff: './sprites/icons/ui_sound_off.png',
   drink: './sprites/icons/ui_drink.png',
   redpacket: './sprites/icons/ui_redpacket.png',
+  stamp: './sprites/ui/stamp_seal.png',
 };
 
 /** 离线采样音频清单（总控 < 200KB，纯器乐/拟声无机械AI人声，纯相对路径） */
@@ -70,8 +104,76 @@ interface Particle {
 
 export class FxPool {
   private list: Particle[] = [];
-  private maxCount = 240;
+  private maxCount = 220;
+  private replaceIdx = 0;
+  private texCache = new Map<string, HTMLCanvasElement>();
   shake = 0;
+
+  private getTex(shape: 'ring' | 'smoke' | 'spark' | 'dot', color: string): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const key = `${shape}|${color}`;
+    const hit = this.texCache.get(key);
+    if (hit) return hit;
+    const size = shape === 'ring' || shape === 'smoke' ? 64 : shape === 'spark' ? 48 : 32;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const half = size / 2;
+    if (shape === 'ring') {
+      // 柔和羽化冲击光波环（替代生硬细圆线）
+      const gr = g.createRadialGradient(half, half, half * 0.48, half, half, half);
+      gr.addColorStop(0, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.38, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.68, color);
+      gr.addColorStop(0.84, '#fffdf4');
+      gr.addColorStop(0.94, color);
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, size, size);
+    } else if (shape === 'smoke') {
+      // 柔和羽化锅气/烟雾团
+      const gr = g.createRadialGradient(half, half, 0, half, half, half);
+      gr.addColorStop(0, color);
+      gr.addColorStop(0.52, color);
+      gr.addColorStop(1, 'rgba(255,248,236,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, size, size);
+    } else if (shape === 'spark') {
+      // 柔光外晕 + 中心白热微芒（无硬锯齿感）
+      const glow = g.createRadialGradient(half, half, 0, half, half, half);
+      glow.addColorStop(0, '#ffffff');
+      glow.addColorStop(0.28, color);
+      glow.addColorStop(0.65, color);
+      glow.addColorStop(1, 'rgba(255,220,120,0)');
+      g.globalAlpha = 0.65;
+      g.fillStyle = glow;
+      g.fillRect(0, 0, size, size);
+      g.globalAlpha = 1;
+      const core = g.createRadialGradient(half, half, 0, half, half, half * 0.56);
+      core.addColorStop(0, '#ffffff');
+      core.addColorStop(0.45, color);
+      core.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = core;
+      g.beginPath();
+      g.ellipse(half, half, half * 0.9, half * 0.22, 0, 0, TAU);
+      g.fill();
+      g.beginPath();
+      g.ellipse(half, half, half * 0.22, half * 0.9, 0, 0, TAU);
+      g.fill();
+    } else {
+      // 晶莹柔边红油珠 / 火星粒
+      const glow = g.createRadialGradient(half, half, 0, half, half, half);
+      glow.addColorStop(0, '#fff7dc');
+      glow.addColorStop(0.38, color);
+      glow.addColorStop(0.75, color);
+      glow.addColorStop(1, 'rgba(255,140,60,0)');
+      g.fillStyle = glow;
+      g.fillRect(0, 0, size, size);
+    }
+    this.texCache.set(key, c);
+    return c;
+  }
 
   spawn(
     x: number,
@@ -85,18 +187,18 @@ export class FxPool {
     gravity = 0
   ) {
     if (this.list.length >= this.maxCount) {
-      const oldest = this.list.shift()!;
-      oldest.x = x;
-      oldest.y = y;
-      oldest.vx = vx;
-      oldest.vy = vy;
-      oldest.life = life;
-      oldest.max = life;
-      oldest.size = size;
-      oldest.color = color;
-      oldest.shape = shape;
-      oldest.gravity = gravity;
-      this.list.push(oldest);
+      const slot = this.list[this.replaceIdx % this.list.length];
+      this.replaceIdx = (this.replaceIdx + 1) % this.maxCount;
+      slot.x = x;
+      slot.y = y;
+      slot.vx = vx;
+      slot.vy = vy;
+      slot.life = life;
+      slot.max = life;
+      slot.size = size;
+      slot.color = color;
+      slot.shape = shape;
+      slot.gravity = gravity;
       return;
     }
     this.list.push({ x, y, vx, vy, life, max: life, size, color, shape, gravity });
@@ -308,28 +410,40 @@ export class FxPool {
     this.list.length = n;
   }
 
-  /** 零 save/restore 粒子绘制：后期满池 240 颗时每帧省去近五百次画布状态栈操作，并支持视口外的粒子剔除 */
+  /** 零 save/restore 粒子绘制：使用预烘焙柔光贴图替代生硬线段圆环，后期满池 240 颗仍零状态栈、并支持视口剔除 */
   draw(ctx: CanvasRenderingContext2D, left = -Infinity, top = -Infinity, right = Infinity, bottom = Infinity) {
     for (const p of this.list) {
       if (p.x < left || p.x > right || p.y < top || p.y > bottom) continue;
       const t = Math.max(0, p.life / p.max);
-      ctx.globalAlpha = t;
       if (p.shape === 'ring') {
-        const curR = p.size * (1.15 - t * 0.8);
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = Math.max(2, 7 * t);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, curR, 0, TAU);
-        ctx.stroke();
+        const curR = Math.max(4, p.size * (1.18 - t * 0.78));
+        ctx.globalAlpha = t * 0.88;
+        const tex = this.getTex('ring', p.color);
+        if (tex) {
+          ctx.drawImage(tex, p.x - curR, p.y - curR, curR * 2, curR * 2);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, curR, 0, TAU);
+          ctx.fill();
+        }
       } else if (p.shape === 'smoke') {
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (1.55 - t * 0.55), 0, TAU);
-        ctx.fill();
+        const r = Math.max(4, p.size * (1.72 - t * 0.58));
+        ctx.globalAlpha = t * 0.72;
+        const tex = this.getTex('smoke', p.color);
+        if (tex) {
+          ctx.drawImage(tex, p.x - r, p.y - r, r * 2, r * 2);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, TAU);
+          ctx.fill();
+        }
       } else if (p.shape === 'heart') {
         const s = p.size * (0.85 + (1 - t) * 0.35);
         const x = p.x;
         const y = p.y;
+        ctx.globalAlpha = t;
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.moveTo(x, y + s * 0.55);
@@ -337,26 +451,29 @@ export class FxPool {
         ctx.bezierCurveTo(x + s * 0.65, y - s, x + s, y - s * 0.15, x, y + s * 0.55);
         ctx.fill();
       } else if (p.shape === 'spark') {
-        const s = p.size * t;
-        const x = p.x;
-        const y = p.y;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.moveTo(x, y - s);
-        ctx.lineTo(x + s * 0.4, y - s * 0.4);
-        ctx.lineTo(x + s, y);
-        ctx.lineTo(x + s * 0.4, y + s * 0.4);
-        ctx.lineTo(x, y + s);
-        ctx.lineTo(x - s * 0.4, y + s * 0.4);
-        ctx.lineTo(x - s, y);
-        ctx.lineTo(x - s * 0.4, y - s * 0.4);
-        ctx.closePath();
-        ctx.fill();
+        const r = Math.max(3, p.size * (0.55 + t * 1.15));
+        ctx.globalAlpha = Math.min(1, t * 1.15);
+        const tex = this.getTex('spark', p.color);
+        if (tex) {
+          ctx.drawImage(tex, p.x - r, p.y - r, r * 2, r * 2);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * 0.55, 0, TAU);
+          ctx.fill();
+        }
       } else {
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * t, 0, TAU);
-        ctx.fill();
+        const r = Math.max(2.5, p.size * (0.45 + t * 0.95));
+        ctx.globalAlpha = t;
+        const tex = this.getTex('dot', p.color);
+        if (tex) {
+          ctx.drawImage(tex, p.x - r, p.y - r, r * 2, r * 2);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * 0.6, 0, TAU);
+          ctx.fill();
+        }
       }
     }
     ctx.globalAlpha = 1;
@@ -408,18 +525,11 @@ export class SoundEngine {
   }
 
   private preloadSamples() {
-    if (this.samplesRequested || !this.ctx || typeof fetch !== 'function') return;
-    this.samplesRequested = true;
-    const ac = this.ctx;
-    for (const [k, url] of Object.entries(AUDIO_FILES) as [AudioKey, string][]) {
-      fetch(url)
-        .then((res) => (res.ok ? res.arrayBuffer() : null))
-        .then((buf) => (buf ? ac.decodeAudioData(buf) : null))
-        .then((decoded) => {
-          if (decoded) this.samples.set(k, decoded);
-        })
-        .catch(() => {});
-    }
+    // 小工具容器 CSP 禁止 fetch / XHR 读取本地媒体，无法将随包音频解码为 AudioBuffer。
+    // 音频文件仍随包分发（离线资源完整），音效与 BGM 统一走本文件已有的纯 WebAudio 程序合成兜底：
+    // - 打击/拾取等音效：playSample 返回 false 时由各 case 的 tone()/noise() 合成分支接管；
+    // - BGM：NightMarketBGM.tick 在 bgmBuf 缺省时走五声音阶离线合成。
+    // 因此这里不再发起任何网络/文件读取，samples 恒为空，全部走合成路径。
   }
 
   getSample(key: AudioKey): AudioBuffer | undefined {
