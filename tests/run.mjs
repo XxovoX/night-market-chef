@@ -1575,8 +1575,8 @@ for (const rel of [
 
 // 28. 微信小游戏原生 Canvas 2D 客户端守卫：入口/模块/构建/工程配置与红线
 const wxFiles = readdirSync('wx').filter((f) => f.endsWith('.ts')).map((f) => `wx/${f}`);
-for (const f of ['wx/main.ts', 'wx/env.ts', 'wx/ui.ts', 'wx/gfx.ts', 'wx/render.ts', 'wx/hud.ts', 'wx/menu.ts', 'wx/receipt-png.ts', 'wx/open-data.ts', 'wx/global-rank.ts', 'wx/privacy.ts', 'wx/api.ts', 'cloudfunctions/chefRank/index.js']) {
-  assert.ok(existsSync(f), `微信小游戏客户端缺少核心文件 ${f}`);
+for (const f of ['wx/main.ts', 'wx/env.ts', 'wx/ui.ts', 'wx/gfx.ts', 'wx/render.ts', 'wx/hud.ts', 'wx/menu.ts', 'wx/receipt-png.ts', 'wx/open-data.ts', 'wx/global-rank.ts', 'wx/tt-platform.ts', 'wx/privacy.ts', 'wx/api.ts', 'cloudfunctions/chefRank/index.js', 'build-tt.mjs']) {
+  assert.ok(existsSync(f), `小游戏客户端缺少核心文件 ${f}`);
 }
 assert.ok(existsSync('build-wx.mjs') && existsSync('tests/wx-preview.mjs'), '微信小游戏构建脚本与同构预览脚本必须存在');
 const wxSrc = wxFiles.map((f) => readFileSync(f, 'utf8')).join('\n');

@@ -65,6 +65,7 @@ wx/                             微信小游戏原生 Canvas 2D 客户端（复�
   ├── wx/privacy.ts               微信隐私保护提示与授权
   ├── wx/open-data.ts             好友成绩、头像和昵称，仅在开放数据域绘制
   ├── wx/global-rank.ts           微信云函数全服排行客户端（成绩上报与前百榜单拉取）
+  ├── wx/tt-platform.ts           抖音小游戏原生能力（录屏分享、侧边栏复访、官方托管排行榜）
   ├── wx/menu.ts                  主菜单、摊主/主菜/难度选择、小吃车改造、夜市图鉴、销冠榜、适龄提示
   ├── wx/receipt-png.ts           战绩小票高清 PNG（离屏 canvas 导出临时文件 / dataURL）
   └── wx/api.ts                   界面与主循环共享的 Api 接口与 Modal 枚举
@@ -72,6 +73,7 @@ cloudfunctions/chefRank/        微信云函数：全服销冠榜（前 100 名 
 
 build.mjs                       打包 web.ts -> dist/app.js + dist/index.html + 拷贝 assets/resources -> zip
 build-wx.mjs                    打包 wx/main.ts -> dist-wx 小游戏工程 + dist-wx-preview 同构预览 + 资源/字体转换
+build-tt.mjs                    打包 wx/main.ts -> dist-tt 抖音小游戏工程 + dist-tt-preview 同构预览 + 资源/字体转换
 tests/run.mjs                   内存编译 game.ts 跑玩法/数值单测 + 静态扫描全部源码与资源守卫
 tests/wx-preview.mjs            微信端浏览器同构逐屏截图脚本（Playwright，390×844）
 settings/v2/packages/project.json 旧 Cocos 750×1334 FIT_WIDTH 设计分辨率

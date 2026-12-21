@@ -1,14 +1,18 @@
 /**
- * 微信小游戏 / 浏览器同构预览 运行环境适配层。
- * 在微信小游戏（无 DOM/BOM）里补齐 document / window / Image / localStorage / AudioContext，
+ * 微信 / 抖音小游戏与浏览器同构预览运行环境适配层。
+ * 在小游戏（无 DOM/BOM）里补齐 document / window / Image / localStorage / AudioContext，
  * 让现有纯 TS 引擎、polish.ts（粒子池/程序合成音效/BGM）、platform.ts 与 web/receipt.ts 可直接复用。
  */
 
 declare const wx: any;
+declare const tt: any;
 
 const g = globalThis as any;
 
-export const IS_WX: boolean = typeof wx !== 'undefined' && typeof wx.createCanvas === 'function';
+export const IS_TT: boolean = typeof tt !== 'undefined' && typeof tt.createCanvas === 'function';
+export const IS_WX: boolean = !IS_TT && typeof wx !== 'undefined' && typeof wx.createCanvas === 'function';
+export const IS_MINIGAME: boolean = IS_WX || IS_TT;
+export const miniHost: any = IS_TT ? tt : IS_WX ? wx : null;
 
 export interface SafeInsets {
   top: number;
@@ -31,7 +35,7 @@ let metrics: EnvMetrics = {
 };
 
 function isBrowserPreviewCapsule(): boolean {
-  if (IS_WX) return false;
+  if (IS_MINIGAME) return false;
   try {
     const q = typeof location !== 'undefined' ? location.search : '';
     return q.indexOf('nocapsule') < 0;
@@ -41,10 +45,12 @@ function isBrowserPreviewCapsule(): boolean {
 }
 
 export function readEnvMetrics(): EnvMetrics {
-  if (IS_WX) {
+  if (IS_MINIGAME) {
     let win: any = null;
     try {
-      win = typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      win = IS_TT
+        ? (typeof tt.getSystemInfoSync === 'function' ? tt.getSystemInfoSync() : null)
+        : (typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync());
     } catch {
       win = null;
     }
@@ -53,7 +59,7 @@ export function readEnvMetrics(): EnvMetrics {
     const pixelRatio = Math.min(3, Math.max(1, Number(win && win.pixelRatio) || 2));
     let insets: SafeInsets = { top: 0, right: 0 };
     try {
-      const rect = wx.getMenuButtonBoundingClientRect();
+      const rect = typeof miniHost.getMenuButtonBoundingClientRect === 'function' ? miniHost.getMenuButtonBoundingClientRect() : null;
       if (rect && rect.bottom) {
         const k = 750 / windowWidth;
         insets = {
@@ -87,7 +93,7 @@ export function refreshMetrics(): EnvMetrics {
 // ===== 运行时全局补齐（微信小游戏无 window / document）=====
 
 function getCreateCanvas(): () => any {
-  if (IS_WX) return () => wx.createCanvas();
+  if (IS_MINIGAME) return () => (IS_TT ? tt.createCanvas() : wx.createCanvas());
   return () => {
     const c = document.createElement('canvas');
     return c;
@@ -105,7 +111,7 @@ export function createOffscreenCanvas(width: number, height: number): any {
 
 /** 在浏览器预览里把上屏 canvas 铺满视口 */
 function attachBrowserCanvas(c: any) {
-  if (IS_WX) return;
+  if (IS_MINIGAME) return;
   try {
     c.id = 'wx-preview-canvas';
     c.style.position = 'fixed';
@@ -126,8 +132,8 @@ function attachBrowserCanvas(c: any) {
 // ===== 图片：统一包装 naturalWidth / naturalHeight / complete 供既有渲染代码复用 =====
 
 export function createImage(src?: string, onReady?: () => void): any {
-  if (IS_WX) {
-    const img: any = wx.createImage();
+  if (IS_MINIGAME) {
+    const img: any = IS_TT ? tt.createImage() : wx.createImage();
     let loaded = false;
     const patch = (key: string, getter: () => any) => {
       try {
@@ -178,16 +184,16 @@ export function sprite(src: string): any {
 
 export function imageReady(img: any): boolean {
   if (!img) return false;
-  if (IS_WX) return (img.naturalWidth || img.width || 0) > 0;
+  if (IS_MINIGAME) return (img.naturalWidth || img.width || 0) > 0;
   return !!img.complete && img.naturalWidth > 0;
 }
 
 // ===== 存储 =====
 
 export function storageGet(key: string): string | null {
-  if (IS_WX) {
+  if (IS_MINIGAME) {
     try {
-      const v = wx.getStorageSync(key);
+      const v = miniHost.getStorageSync(key);
       if (v === '' || v === undefined || v === null) return null;
       return typeof v === 'string' ? v : JSON.stringify(v);
     } catch {
@@ -202,9 +208,10 @@ export function storageGet(key: string): string | null {
 }
 
 export function storageSet(key: string, value: string): void {
-  if (IS_WX) {
+  if (IS_MINIGAME) {
     try {
-      wx.setStorageSync(key, value);
+      if (IS_TT) tt.setStorageSync(key, value);
+      else wx.setStorageSync(key, value);
     } catch {
       // 存储满或隐私模式
     }
@@ -226,10 +233,12 @@ export const FONTS = {
 };
 
 function initFonts() {
-  if (IS_WX) {
+  if (IS_MINIGAME) {
     const tryLoad = (path: string): string => {
       try {
-        const fam = typeof wx.loadFont === 'function' ? wx.loadFont(path) : '';
+        const fam = IS_TT
+          ? (typeof tt.loadFont === 'function' ? tt.loadFont(path) : '')
+          : (typeof wx.loadFont === 'function' ? wx.loadFont(path) : '');
         return fam ? `"${fam}", "PingFang SC", sans-serif` : '';
       } catch {
         return '';
@@ -328,7 +337,9 @@ function patchWebAudio(raw: any): any {
 }
 
 function WxAudioContextShim(this: any) {
-  const raw = typeof wx.createWebAudioContext === 'function' ? wx.createWebAudioContext() : null;
+  const raw = IS_TT
+    ? (typeof tt.createWebAudioContext === 'function' ? tt.createWebAudioContext() : null)
+    : (typeof wx.createWebAudioContext === 'function' ? wx.createWebAudioContext() : null);
   return patchWebAudio(raw);
 }
 
@@ -336,9 +347,10 @@ function WxAudioContextShim(this: any) {
 
 export function initEnv(): { canvas: any; ctx: CanvasRenderingContext2D } {
   refreshMetrics();
-  if (IS_WX) {
+  if (IS_MINIGAME) {
     if (typeof g.window === 'undefined') g.window = g;
-    if (!g.wx) g.wx = wx;
+    if (IS_WX && !g.wx) g.wx = wx;
+    if (IS_TT && !g.tt) g.tt = tt;
     if (typeof g.document === 'undefined') {
       g.document = {
         createElement(tag: string) {
@@ -363,7 +375,7 @@ export function initEnv(): { canvas: any; ctx: CanvasRenderingContext2D } {
         setItem: (k: string, v: string) => storageSet(k, String(v)),
         removeItem: (k: string) => {
           try {
-            wx.removeStorageSync(k);
+            miniHost.removeStorageSync?.(k);
           } catch {
             // 忽略
           }
@@ -381,8 +393,8 @@ export function initEnv(): { canvas: any; ctx: CanvasRenderingContext2D } {
     }
   }
   initFonts();
-  if (IS_WX) {
-    screenCanvas = wx.createCanvas();
+  if (IS_MINIGAME) {
+    screenCanvas = IS_TT ? tt.createCanvas() : wx.createCanvas();
   } else {
     screenCanvas = document.getElementById('wx-preview-canvas') || createCanvas();
     attachBrowserCanvas(screenCanvas);
@@ -422,17 +434,19 @@ export function bindTouch(handlers: {
     }
     return out;
   };
-  if (IS_WX) {
-    wx.onTouchStart((e: any) => {
+  if (IS_MINIGAME) {
+    const onStart = (e: any) => {
       handlers.start(conv(e.changedTouches || []), conv(e.touches || []));
-    });
-    wx.onTouchMove((e: any) => {
+    };
+    if (IS_TT) tt.onTouchStart(onStart);
+    else wx.onTouchStart(onStart);
+    miniHost.onTouchMove((e: any) => {
       handlers.move(conv(e.changedTouches || []), conv(e.touches || []));
     });
-    wx.onTouchEnd((e: any) => {
+    miniHost.onTouchEnd((e: any) => {
       handlers.end(conv(e.changedTouches || []), conv(e.touches || []));
     });
-    wx.onTouchCancel(handlers.cancel);
+    miniHost.onTouchCancel(handlers.cancel);
     return;
   }
   const map = (e: PointerEvent): TouchPoint => ({ id: e.pointerId, x: (e.clientX - screenCanvas.getBoundingClientRect().left) * k(), y: e.clientY * k() });
@@ -464,9 +478,9 @@ export function bindTouch(handlers: {
 
 /** 切后台 / 失焦监听 */
 export function bindVisibility(onHide: () => void) {
-  if (IS_WX) {
+  if (IS_MINIGAME) {
     try {
-      if (typeof wx.onHide === 'function') wx.onHide(() => onHide());
+      if (typeof miniHost.onHide === 'function') miniHost.onHide(() => onHide());
     } catch {
       // 忽略
     }
@@ -482,11 +496,11 @@ export function bindVisibility(onHide: () => void) {
   }
 }
 
-/** 触感反馈（仅微信真机） */
+/** 触感反馈（微信 / 抖音真机） */
 export function hapticLight() {
-  if (!IS_WX) return;
+  if (!IS_MINIGAME) return;
   try {
-    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' });
+    if (typeof miniHost.vibrateShort === 'function') miniHost.vibrateShort({ type: 'light' });
   } catch {
     // 忽略
   }

@@ -7,9 +7,10 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "tsc --noEmit && node tests/run.mjs && node tests/wx-platform.mjs && node tests/chef-rank.mjs",
+    "test": "tsc --noEmit && node tests/run.mjs && node tests/wx-platform.mjs && node tests/chef-rank.mjs && node tests/tt-platform.mjs",
     "build": "node build.mjs",
     "build:wx": "node build-wx.mjs",
+    "build:tt": "node build-tt.mjs",
     "preview:wx": "node tests/wx-preview.mjs"
   },
   "keywords": [],

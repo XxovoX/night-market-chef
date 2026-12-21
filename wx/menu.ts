@@ -36,9 +36,10 @@ import {
 } from '../assets/scripts/game';
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { globalBoard, type Board } from './global-rank';
+import { ttOpenRank, ttOpenSidebar, ttSidebarAvailable } from './tt-platform';
 import { DISH_ROLES, DISH_SHORT_ROLES, DIFF_SHORT, GAME_TITLE } from '../web/meta';
 import type { Api } from './api';
-import { sprite } from './env';
+import { IS_TT, sprite } from './env';
 import { G } from './gfx';
 import { drawLanterns } from './render';
 import { beginScroll, button, C, centeredBox, clamp, drawImg, endScroll, fillRR, fillRect, hot, iconCenter, measure, modalFrame, para, scrollTop, text, toast, ui, W, wrapLines } from './ui';
@@ -143,6 +144,24 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   drawImg(G.iconSprites.coin, 44, topY + 13, 30, 30);
   text(`金币 ${save.coins}`, 86, topY + 29, { size: 26, weight: 700 });
   drawMuteBtn(24 + coinW + 12, topY, 56, a);
+  if (IS_TT && ttSidebarAvailable()) {
+    const sbX = 24 + coinW + 12 + 56 + 12;
+    button({
+      x: sbX,
+      y: topY,
+      w: 132,
+      h: 56,
+      label: '侧边栏',
+      kind: 'secondary',
+      size: 24,
+      onTap: () => {
+        a.play('ui_tap');
+        ttOpenSidebar((ok) => {
+          if (!ok) toast('侧边栏入口暂不可用');
+        });
+      },
+    });
+  }
 
   const unlockedDiffs = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id));
   const showDiff = unlockedDiffs.length > 1;
@@ -843,6 +862,14 @@ export function hideRank() {
 
 export function openRank() {
   hideRank();
+  if (IS_TT) {
+    rankStatus = '正在打开抖音官方销冠榜';
+    const request = rankRequest;
+    void ttOpenRank((msg) => {
+      if (request === rankRequest) rankStatus = msg;
+    });
+    return;
+  }
   rankTab = 'global';
   world = undefined;
   scrollTop('world');
@@ -923,6 +950,24 @@ export function renderRank(a: Api) {
   drawDim(close);
   const c = modalFrame({ ...box, title: '夜市销冠榜', onClose: close });
   button({ x: box.x + (box.w - 300) / 2, y: box.y + box.h - 28 - 84, w: 300, h: 84, label: '返回', kind: 'secondary', size: 30, onTap: close });
+  if (IS_TT) {
+    const height = Math.floor(c.h - 16);
+    text(rankStatus, W / 2, c.y + height * 0.36, { size: 26, color: C.muted, align: 'center', maxWidth: c.w - 24 });
+    button({
+      x: c.x + (c.w - 360) / 2,
+      y: c.y + height * 0.52,
+      w: 360,
+      h: 84,
+      label: '打开抖音销冠榜',
+      kind: 'primary',
+      size: 28,
+      onTap: () => {
+        a.play('ui_tap');
+        openRank();
+      },
+    });
+    return;
+  }
   const tabWidth = (c.w - 12) / 2;
   button({x:c.x,y:c.y,w:tabWidth,h:70,label:'全服排行',size:26,kind:rankTab==='global'?'primary':'secondary',onTap:openRank});
   button({x:c.x+tabWidth+12,y:c.y,w:tabWidth,h:70,label:'微信好友',size:26,kind:rankTab==='friends'?'primary':'secondary',onTap:openFriends});

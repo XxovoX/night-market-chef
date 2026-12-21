@@ -4,7 +4,8 @@
  */
 import { submitGlobal } from './global-rank';
 import { bindPrivacy, privacyVisible, renderPrivacy } from './privacy';
-import { IS_WX, hapticLight, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
+import { ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank } from './tt-platform';
+import { IS_MINIGAME, IS_TT, IS_WX, miniHost, hapticLight, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
 import { beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
 import { G, initGfx } from './gfx';
 import { drawWorld, type JoyState } from './render';
@@ -187,6 +188,7 @@ function startRun() {
   if (!game.enableRevivePrompt) game.revivesLeft = 0;
   if (platform.rewardMode('reroll') !== 'ad') game.adRerollsLeft = 0;
   keepAwake(true);
+  if (IS_TT) ttStartRecording();
   paused = false;
   modal = null;
   menuState.shopFromReceipt = false;
@@ -211,6 +213,7 @@ function startRun() {
 function goHome(openShopAfter = false) {
   bankBeforeExit();
   keepAwake(false);
+  if (IS_TT) ttStopRecording();
   clearChoiceTimer();
   if (game) {
     for (const nw of game.newlyUnlocked) freshUnlocked.add(nw);
@@ -341,7 +344,7 @@ function keyDown(e: any) {
   }
 }
 function keepAwake(keepScreenOn: boolean) {
-  try { (globalThis as any).wx?.setKeepScreenOn?.({ keepScreenOn }); } catch {}
+  try { miniHost?.setKeepScreenOn?.({ keepScreenOn }); } catch {}
 }
 function triggerDash() {
   if (!game || paused || game.result || game.choices.length || game.pendingRevive || victoryPhase === 'playing') return;
@@ -354,7 +357,7 @@ function triggerDash() {
 function exportPreviewTempFile(cb?: (path: string) => void) {
   const cv = hudState.previewCanvas;
   if (!cv) return;
-  if (!IS_WX) return;
+  if (!IS_MINIGAME) return;
   const fail = () => cb?.('');
   try {
     cv.toTempFilePath({
@@ -380,8 +383,8 @@ function openReceiptPreview() {
 }
 
 function saveReceiptToAlbum() {
-  if (IS_WX) {
-    const wxApi = (globalThis as unknown as { wx?: any }).wx;
+  if (IS_MINIGAME) {
+    const hostApi = miniHost;
     const doSave = (filePath: string) => {
       if (!filePath) {
         toast('小票还在生成中，请稍后再试');
@@ -389,15 +392,15 @@ function saveReceiptToAlbum() {
       }
       const saveImage = () => {
         if (modal !== 'receiptPreview' || filePath !== hudState.previewPath) return;
-        if (!wxApi.saveImageToPhotosAlbum) return toast('当前微信版本不支持保存到相册');
-        wxApi.saveImageToPhotosAlbum({
+        if (!hostApi?.saveImageToPhotosAlbum) return toast('当前版本不支持保存到相册');
+        hostApi.saveImageToPhotosAlbum({
           filePath,
           success: () => toast('已保存到相册'),
           fail: () => toast('未保存小票，请检查相册权限'),
         });
       };
       try {
-        if (wxApi.requirePrivacyAuthorize) wxApi.requirePrivacyAuthorize({ success: saveImage, fail: () => toast('未保存小票') });
+        if (hostApi?.requirePrivacyAuthorize) hostApi.requirePrivacyAuthorize({ success: saveImage, fail: () => toast('未保存小票') });
         else saveImage();
       } catch { toast('未保存小票'); }
     };
@@ -425,7 +428,15 @@ function saveReceiptToAlbum() {
 function shareReceipt() {
   if (!game) return;
   const title = `我在《${GAME_TITLE}》荣获「${game.title}」(${game.grade})，一局喂饱 ${game.fed} 人！`;
-  if (!IS_WX) { toast('请在微信中分享战绩'); return; }
+  if (IS_TT) {
+    ttStopRecording();
+    ttShareVideo(title, (ok, reason) => {
+      if (ok) toast('分享成功！');
+      else if (reason) toast(reason);
+    });
+    return;
+  }
+  if (!IS_WX) { toast('请在小游戏中分享战绩'); return; }
   if (!platform.shareResult(title, hudState.previewPath)) toast('分享暂时不可用');
 }
 
@@ -670,7 +681,12 @@ function updateGameState(now: number) {
     keepAwake(false);
     victoryPhase = 'done';
     for (const nw of g.newlyUnlocked) freshUnlocked.add(nw);
-    submitGlobal({fed:g.fed, coins:g.coins, chef:g.characterId});
+    if (IS_TT) {
+      ttStopRecording();
+      void ttSubmitRank(g.fed, g.coins);
+    } else if (IS_WX) {
+      submitGlobal({fed:g.fed, coins:g.coins, chef:g.characterId});
+    }
     platform.reportScore({
       fed: g.fed,
       coins: g.coins,
@@ -820,6 +836,8 @@ function boot() {
     const client = (globalThis as any).wx;
     bindPrivacy(client, () => modal === 'receiptPreview');
     try { client.getOpenDataContext?.({ sharedCanvasMode: 'offscreenCanvas' }); } catch {}
+  } else if (IS_TT) {
+    ttInit(() => toast('欢迎从抖音侧边栏回到夜市！'));
   }
   refreshMenu();
 
@@ -837,19 +855,18 @@ function boot() {
     }
   });
   const keyUp = (e: any) => keys.delete(String(e.key || '').toLowerCase());
-  if (IS_WX) {
-    const native = (globalThis as any).wx;
-    native.onKeyDown?.(keyDown);
-    native.onKeyUp?.(keyUp);
-    native.onWindowResize?.(resize);
+  if (IS_MINIGAME) {
+    miniHost?.onKeyDown?.(keyDown);
+    miniHost?.onKeyUp?.(keyUp);
+    miniHost?.onWindowResize?.(resize);
   } else {
     window.addEventListener('keydown', keyDown);
     window.addEventListener('keyup', keyUp);
     window.addEventListener('resize', () => resize());
   }
 
-  // 浏览器同构预览调试钩子（微信端不暴露）
-  if (!IS_WX) {
+  // 浏览器同构预览调试钩子（小游戏端不暴露）
+  if (!IS_MINIGAME) {
     (window as unknown as { __wxGame?: unknown }).__wxGame = {
       get game() {
         return game;

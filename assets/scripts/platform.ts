@@ -90,17 +90,37 @@ function getXhsMiniTool(): XhsMiniToolLike | null {
 }
 
 declare const __WX_ADS__: Partial<Record<RewardScene, string>>;
+declare const __TT_ADS__: Partial<Record<RewardScene, string>>;
 export const WX_AD_UNIT_IDS = typeof __WX_ADS__ === 'undefined' ? {} as Partial<Record<RewardScene, string>> : __WX_ADS__;
+export const TT_AD_UNIT_IDS = typeof __TT_ADS__ === 'undefined' ? {} as Partial<Record<RewardScene, string>> : __TT_ADS__;
 let pendingAd = false;
 
+function getTt(): WxMiniGameLike | null {
+  const g = globalThis as unknown as { tt?: WxMiniGameLike & { createCanvas?: unknown } };
+  return g.tt && typeof g.tt === 'object' && typeof g.tt.createCanvas === 'function' ? g.tt : null;
+}
+
 function getWx(): WxMiniGameLike | null {
+  if (getTt()) return null;
   const g = globalThis as unknown as { wx?: WxMiniGameLike };
   return g.wx && typeof g.wx === 'object' ? g.wx : null;
+}
+
+function getMiniHost(): WxMiniGameLike | null {
+  return getTt() || getWx();
 }
 
 export const platform = {
   isWechat(): boolean {
     return getWx() !== null;
+  },
+
+  isDouyin(): boolean {
+    return getTt() !== null;
+  },
+
+  isMiniGame(): boolean {
+    return getMiniHost() !== null;
   },
 
   /** 是否运行在小红书小工具容器内（容器注入 window.xhs.miniTool） */
@@ -109,27 +129,29 @@ export const platform = {
   },
 
   rewardMode(scene: RewardScene): 'ad' | 'unavailable' | 'offline' {
-    const wx = getWx();
-    if (!wx) return 'offline';
-    return wx.createRewardedVideoAd && WX_AD_UNIT_IDS[scene] ? 'ad' : 'unavailable';
+    const tt = getTt();
+    const host = tt || getWx();
+    if (!host) return 'offline';
+    const adMap = tt ? TT_AD_UNIT_IDS : WX_AD_UNIT_IDS;
+    return host.createRewardedVideoAd && adMap[scene] ? 'ad' : 'unavailable';
   },
 
   init() {
-    const wx = getWx();
-    if (wx?.showShareMenu) {
+    const host = getMiniHost();
+    if (host?.showShareMenu) {
       try {
-        wx.showShareMenu({ withShareTicket: true, menus: ['shareAppMessage', 'shareTimeline'] });
+        host.showShareMenu({ withShareTicket: true, menus: ['shareAppMessage', 'shareTimeline'] });
       } catch {}
     }
   },
 
-  /** 计算顶部胶囊按钮安全避让高度（px）。微信同步读取；小红书读取异步缓存结果。 */
+  /** 计算顶部胶囊按钮安全避让高度（px）。微信/抖音同步读取；小红书读取异步缓存结果。 */
   getCapsuleInsets(): { top: number; right: number } {
-    const wx = getWx();
-    if (wx?.getMenuButtonBoundingClientRect) {
+    const host = getMiniHost();
+    if (host?.getMenuButtonBoundingClientRect) {
       try {
-        const rect = wx.getMenuButtonBoundingClientRect();
-        const sys = wx.getSystemInfoSync?.();
+        const rect = host.getMenuButtonBoundingClientRect();
+        const sys = host.getSystemInfoSync?.();
         const winW = sys?.windowWidth || 375;
         return {
           top: Math.max(0, Math.round(rect.bottom + 8)),
@@ -147,8 +169,8 @@ export const platform = {
    * 且注入 --wx-top/--wx-right 会挤压布局并使文字错位，故小红书容器不做任何 CSS 变量注入。
    */
   async applyCapsuleInsets(stage: HTMLElement): Promise<void> {
-    const wx = getWx();
-    if (wx?.getMenuButtonBoundingClientRect) {
+    const host = getMiniHost();
+    if (host?.getMenuButtonBoundingClientRect) {
       const ins = this.getCapsuleInsets();
       if (ins.top > 0) stage.style.setProperty('--wx-top', `${ins.top}px`);
       if (ins.right > 0) stage.style.setProperty('--wx-right', `${ins.right}px`);
@@ -157,11 +179,12 @@ export const platform = {
   },
 
   requestReward(scene: RewardScene, onGrant: () => void, onCancel?: (reason: 'closed' | 'failed') => void) {
-    const wx = getWx();
-    if (!wx) { setTimeout(onGrant, 320); return; }
+    const tt = getTt();
+    const host = tt || getWx();
+    if (!host) { setTimeout(onGrant, 320); return; }
     if (pendingAd) return;
-    const adUnitId = WX_AD_UNIT_IDS[scene];
-    if (!wx.createRewardedVideoAd || !adUnitId) { onCancel?.('failed'); return; }
+    const adUnitId = (tt ? TT_AD_UNIT_IDS : WX_AD_UNIT_IDS)[scene];
+    if (!host.createRewardedVideoAd || !adUnitId) { onCancel?.('failed'); return; }
     pendingAd = true;
     let finished = false;
     let ad: ReturnType<NonNullable<WxMiniGameLike['createRewardedVideoAd']>> | undefined;
@@ -178,7 +201,7 @@ export const platform = {
     const error = () => finish('failed');
     const timer = setTimeout(error, 120000);
     try {
-      const video = ad = wx.createRewardedVideoAd({ adUnitId });
+      const video = ad = host.createRewardedVideoAd({ adUnitId });
       video.onClose(close);
       video.onError(error);
       video.show().catch(async () => {
@@ -191,19 +214,20 @@ export const platform = {
 
   /** 转发晒单 */
   shareResult(title: string, imageUrl?: string) {
-    const wx = getWx();
-    if (wx?.shareAppMessage) {
+    const host = getMiniHost();
+    if (host?.shareAppMessage) {
       try {
-        wx.shareAppMessage(imageUrl ? { title, imageUrl } : { title });
+        host.shareAppMessage(imageUrl ? { title, imageUrl } : { title });
         return true;
       } catch {}
     }
     return false;
   },
 
-  /** 微信只向开放数据域上报成绩，网页版保留历史记录 */
+  /** 微信向开放数据域上报成绩，抖音由 tt-platform 上报官方托管榜，网页版保留历史记录 */
   reportScore(entry: Omit<ICloudScore, 'at'>) {
     const record: ICloudScore = { ...entry, at: Date.now() };
+    if (getTt()) return;
     const wx = getWx();
     if (wx) {
       try { wx.getOpenDataContext?.().postMessage({ type: 'score', best: record }); } catch {}

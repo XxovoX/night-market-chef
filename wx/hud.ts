@@ -30,7 +30,7 @@ import { platform } from '../assets/scripts/platform';
 import { CHEF_ACTIVE_SHORT, CHOICE_META, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
 import { formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
-import { getMetrics, hapticLight, sprite } from './env';
+import { getMetrics, hapticLight, IS_TT, sprite } from './env';
 import { G } from './gfx';
 import { hasAffordableUpgrade, menuHooks, spiceIconPath, spiceLabel } from './menu';
 import { beginScroll, button, C, centeredBox, clamp, drawImg, endScroll, fillRR, fillRect, hot, iconCenter, measure, modalFrame, para, text, toast, ui, W, wrapLines } from './ui';
@@ -939,35 +939,78 @@ export function renderReceipt(a: Api) {
   const showUpgrade = hasAffordableUpgrade(save);
   const btnH = 80;
   let ay = ui.H - topPad;
-  // 从下往上排：保存小票/返回首页 -> 去改造 -> 加倍 -> 再来一摊
+  // 从下往上排：保存小票/返回首页（抖音端含发抖音炫耀）-> 去改造 -> 加倍 -> 再来一摊
   ay -= 70;
-  const halfBtn = (W - 48 - 12) / 2;
-  button({
-    x: 24,
-    y: ay,
-    w: halfBtn,
-    h: 70,
-    label: '保存小票',
-    kind: 'secondary',
-    size: 27,
-    onTap: () => {
-      a.play('ui_tap');
-      a.openReceiptPreview();
-    },
-  });
-  button({
-    x: 24 + halfBtn + 12,
-    y: ay,
-    w: halfBtn,
-    h: 70,
-    label: '返回首页',
-    kind: 'secondary',
-    size: 27,
-    onTap: () => {
-      a.play('ui_tap');
-      a.goHome(false);
-    },
-  });
+  if (IS_TT) {
+    const triBtn = (W - 48 - 24) / 3;
+    button({
+      x: 24,
+      y: ay,
+      w: triBtn,
+      h: 70,
+      label: '发抖音炫耀',
+      kind: 'reward',
+      size: 25,
+      onTap: () => {
+        a.play('ui_tap');
+        a.shareReceipt();
+      },
+    });
+    button({
+      x: 24 + triBtn + 12,
+      y: ay,
+      w: triBtn,
+      h: 70,
+      label: '保存小票',
+      kind: 'secondary',
+      size: 25,
+      onTap: () => {
+        a.play('ui_tap');
+        a.openReceiptPreview();
+      },
+    });
+    button({
+      x: 24 + (triBtn + 12) * 2,
+      y: ay,
+      w: triBtn,
+      h: 70,
+      label: '返回首页',
+      kind: 'secondary',
+      size: 25,
+      onTap: () => {
+        a.play('ui_tap');
+        a.goHome(false);
+      },
+    });
+  } else {
+    const halfBtn = (W - 48 - 12) / 2;
+    button({
+      x: 24,
+      y: ay,
+      w: halfBtn,
+      h: 70,
+      label: '保存小票',
+      kind: 'secondary',
+      size: 27,
+      onTap: () => {
+        a.play('ui_tap');
+        a.openReceiptPreview();
+      },
+    });
+    button({
+      x: 24 + halfBtn + 12,
+      y: ay,
+      w: halfBtn,
+      h: 70,
+      label: '返回首页',
+      kind: 'secondary',
+      size: 27,
+      onTap: () => {
+        a.play('ui_tap');
+        a.goHome(false);
+      },
+    });
+  }
   ay -= 12;
   let curTop = ay;
   if (showDouble) {

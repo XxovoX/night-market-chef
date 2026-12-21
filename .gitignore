@@ -10,3 +10,5 @@ web-publish/
 .DS_Store
 dist-wx/
 dist-wx-preview/
+dist-tt/
+dist-tt-preview/

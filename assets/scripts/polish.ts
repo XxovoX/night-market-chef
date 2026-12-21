@@ -530,11 +530,11 @@ export class SoundEngine {
   }
 
   private preloadSamples() {
-    const native = (globalThis as any).wx;
+    const native = (globalThis as any).tt || (globalThis as any).wx;
     if (this.samplesRequested || !native?.getFileSystemManager || !this.ctx?.decodeAudioData) return;
     this.samplesRequested = true;
     const ctx = this.ctx;
-    // 微信从包内读取，解码失败的单个音效继续用程序合成。
+    // 微信 / 抖音小游戏从包内读取，解码失败的单个音效继续用程序合成。
     try {
       const fs = native.getFileSystemManager();
       for (const key of Object.keys(AUDIO_FILES) as AudioKey[]) {
