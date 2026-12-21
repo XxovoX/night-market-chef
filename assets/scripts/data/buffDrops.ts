@@ -8,9 +8,9 @@ export const GROUND_BUFF_CAP = 2
 export const BUFF_PICKUP_RATIO = 0.45
 export const BARREL_BUFF_CHANCE = 0.4
 export const RIDER_BARREL_BUFF_COUNT = 1
-export const ELITE_BUFF_CHANCE = 0.65
+export const ELITE_BUFF_CHANCE = 1.0
 export const PRD_BASE = 0.003
-export const PRD_STEP = 0.0008
+export const PRD_STEP = 0.0015
 export const BUFF_ARROW_SEC = 2
 
 export interface BuffDrop {

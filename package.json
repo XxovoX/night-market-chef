@@ -1,14 +1,16 @@
 {
   "name": "night-market-chef",
   "version": "1.0.0",
-  "description": "",
+  "description": "真香幸存者 · 2D 俯视角夜市美食幸存者小游戏（微信小游戏 + 离线 Web）",
   "main": "index.js",
   "directories": {
     "test": "tests"
   },
   "scripts": {
-    "test": "tsc --noEmit && node tests/run.mjs",
-    "build": "node build.mjs"
+    "test": "tsc --noEmit && node tests/run.mjs && node tests/wx-platform.mjs && node tests/chef-rank.mjs",
+    "build": "node build.mjs",
+    "build:wx": "node build-wx.mjs",
+    "preview:wx": "node tests/wx-preview.mjs"
   },
   "keywords": [],
   "author": "",

@@ -127,11 +127,22 @@ night-market-chef/
 
 1. **美术素材与帧动画深化**
    - 目前已接入首站西湖湖滨手绘大地图、雷峰塔首页图、摊车/食客/菜品图标与三阶手绘卡框；后续可补齐食客待机/走路多帧序列图集与武器特效贴图，进一步提升动效质感。
-2. **微信小游戏真机构建与适配**
-   - 本机目前尚未安装 Cocos Creator 3.8；装好编辑器后打开本目录，补齐 `MainMenu.scene` / `Battle.scene` 预制体并在 `assets/scripts/platform.ts` 填入微信广告位 ID。
+2. **微信小游戏真机验收与提审**
+   - 原生 Canvas 2D 客户端已完成（见第 6 节）；提审前需真机验证好友授权、头像和小票保存。开通流量主后配置 WX_AD_REVIVE 验证广告续摊。
 3. **多城市夜市地图与关卡差异**
    - 当前已实装首站「杭州 · 西湖湖滨」；后续可按 `CITY_CHAPTERS` 模板扩展「重庆 · 洪崖洞」「长沙 · 坡子街」「潮汕 · 牌坊街」等城市章节与专属地形机制。
 4. **局内策略深度扩展**
    - 当前已实现开局自选已解锁主菜、升级三选一刷新、连击计数与 Boss 二阶段聚光灯狂暴；后续可按需增加选卡锁定、双人协作或无尽营业模式。
 5. **音频扩展与方言彩蛋**
    - 当前已接入 8 条离线 `.m4a` 采样音效（170.8 KB）并禁用机械 AI 语音；后续如需增加真人方言短采，注意控制离线音频总体积在 500 KB 红线内（微信首包 4 MB 预算）。
+
+---
+
+## 6. 微信小游戏原生 Canvas 2D 客户端（待真机验收）
+
+- **技术路线**：不依赖 Cocos/其他引擎，直接用微信小游戏原生 Canvas 2D + `wx.*` 能力实现；复用 `assets/scripts` 的纯 TS 引擎、配置表、`polish.ts` 粒子池/离线采样音效/BGM 与全部手绘贴图。
+- **目录**：`wx/` 模块（`privacy.ts` 隐私授权、`open-data.ts` 微信好友榜、`global-rank.ts` 云函数全服榜、`main.ts` 主循环与流程、`env.ts` 环境适配、`ui.ts` 即时模式 UI、`gfx.ts` 贴图/离屏烘焙、`render.ts` 局内世界、`hud.ts` 局内界面、`menu.ts` 局外弹窗、`receipt-png.ts` 小票 PNG、`api.ts` 接口）；`cloudfunctions/chefRank/` 全服榜云函数；`build-wx.mjs` 构建；`tests/wx-preview.mjs` 浏览器同构逐屏截图验收。
+- **功能覆盖**：主菜单、摊主选择、主菜选择、难度选择、小吃车改造（6×8 改造项 / 备菜台禁选 / 无损退回）、夜市图鉴（招牌菜谱/城市风物/印章）、销冠榜、适龄提示、局内 HUD 与触屏摇杆/颠勺按钮、三选一卡牌与刷新、暂停面板、倒地续摊、Boss 胜利慢镜演出、结算小票（滚动明细/伤害报告/保存到相册预览）、返回首页与再来一摊、本地存档与静音偏好。
+- **微信原生能力**：`wx.createCanvas`（首屏画布）、`wx.getWindowInfo` + `wx.getMenuButtonBoundingClientRect`（安全区与胶囊避让）、`wx.createImage`、`wx.loadFont`（ttf 离线中文字体）、`wx.createWebAudioContext`（离线音效解码与合成）、`wx.onTouchStart/Move/End/Cancel`、`wx.onHide`、`wx.setStorageSync/getStorageSync`、`wx.vibrateShort`、`Canvas.toTempFilePath`（小票保存相册）。
+- **构建产物**：`dist-wx/`（主包约 2.3 MB，含贴图/音频/ttf 字体，低于 4 MB 首包上限）；优先读取 WX_APPID，再读本机 local/wx-appid，缺省使用开发者工具小游戏游客测试号 `wx6ac3f5090a6b99c5`，用 `WX_APPID=真实AppID npm run build:wx` 覆盖。
+- **验收**：`npm test` 新增微信端守卫；`npm run preview:wx` 在 390×844 手机视口逐屏截图（首页/摊主/主菜/改造/图鉴/榜/适龄/局内/三选一/暂停/续摊/胜利/小票/小票预览），0 控制台报错；正式上架前需在微信开发者工具真机预览确认。

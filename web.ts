@@ -1397,7 +1397,7 @@ export function mountWebGame() {
     );
     game.height = viewH;
     // 小红书小工具暂未接入激励广告：不提供广告额外刷新与免费复活，避免“免费次数”误导玩家
-    if (platform.isXhsMiniTool()) {
+    if (platform.isXhsMiniTool() || platform.rewardMode('revive') === 'unavailable') {
       game.adRerollsLeft = 0;
       game.revivesLeft = 0;
     } else {
@@ -1594,15 +1594,12 @@ export function mountWebGame() {
   }
   function renderLocalRank(listEl: HTMLElement) {
     const records = platform.loadLocalRank();
-    const wxNote = platform.isWechat()
-      ? '<div class="book-banner">已同步微信好友排行榜 · 本机历史巅峰记录</div>'
-      : '';
+
     if (!records.length) {
-      listEl.innerHTML = `${wxNote}<div style="text-align:center;color:var(--ink-muted);font-size:14px;padding:24px 0">还没有营业记录，快出摊抢占夜市榜首！</div>`;
+      listEl.innerHTML = `<div style="text-align:center;color:var(--ink-muted);font-size:14px;padding:24px 0">还没有营业记录，快出摊抢占夜市榜首！</div>`;
       return;
     }
     listEl.innerHTML =
-      wxNote +
       records
         .map((r, idx) => {
           const grade = `<span class="rank-grade">${escHtml(r.grade)}</span>`;
@@ -1688,7 +1685,7 @@ export function mountWebGame() {
     if (!game || !game.pendingRevive) return;
     sound.unlock();
     sound.play('ui_tap');
-    platform.requestReward('revive', `我快在《${GAME_TITLE}》忙不过来了，快来帮我加把火回满耐心！`, () => {
+    platform.requestReward('revive', () => {
       if (game && game.revive()) {
         reviveOverlay.classList.add('hidden');
         updateHud();
@@ -1703,7 +1700,7 @@ export function mountWebGame() {
     sound.unlock();
     sound.play('ui_tap');
     const baseCoins = game.coins;
-    platform.requestReward('double_coins', `我在《${GAME_TITLE}》一局喂饱 ${game.fed} 人，帮我翻倍今夜营业额！`, () => {
+    platform.requestReward('double_coins', () => {
       if (game && game.claimDoubleCoins()) {
         $('rc-coins').textContent = `${game.coins} 金币 (×2)`;
         $('btn-double-coins').classList.add('hidden');
@@ -1878,7 +1875,7 @@ export function mountWebGame() {
       return;
     }
     if (game.adRerollsLeft > 0) {
-      platform.requestReward('reroll', `来《${GAME_TITLE}》帮我刷新一手招牌菜牌！`, () => {
+      platform.requestReward('reroll', () => {
         if (game && game.grantAdReroll()) {
           showToast('菜牌已刷新！');
           afterReroll();
@@ -2378,7 +2375,7 @@ export function mountWebGame() {
           rerollBtn.setAttribute('aria-label', `换一批菜牌，剩余 ${game.rerolls} 次`);
         } else if (game.adRerollsLeft > 0) {
           const rMode = platform.rewardMode('reroll');
-          const rLabel = rMode === 'ad' ? '看短片再换' : rMode === 'share' ? '分享再换' : '再换一批';
+          const rLabel = rMode === 'ad' ? '看短片再换' : '再换一批';
           rerollBtn.classList.remove('hidden');
           rerollBtn.classList.add('ad-reroll');
           rerollBtn.innerHTML = `${rerollSvg}<span>${rLabel}</span><span class="reroll-count">${game.adRerollsLeft}</span>${rKeyHint}`;
@@ -2417,7 +2414,7 @@ export function mountWebGame() {
     // 倒地续摊弹窗（按运行环境自动匹配激励文案）
     if (game.pendingRevive) {
       const mode = platform.rewardMode('revive');
-      const goLabel = mode === 'ad' ? '看短片 · 免费续摊' : mode === 'share' ? '分享好友 · 免费续摊' : '再添一把火 · 免费续摊';
+      const goLabel = mode === 'ad' ? '看短片 · 免费续摊' : '再添一把火 · 免费续摊';
       const goBtn = $('btn-revive-go');
       const expected = `${ico(UI_ICONS.fire, 'ico-md')} ${goLabel}`;
       if (goBtn.innerHTML !== expected) goBtn.innerHTML = expected;
@@ -2566,11 +2563,9 @@ export function mountWebGame() {
       const dblLabel =
         dblMode === 'ad'
           ? '看短片 · 本局金币 ×2'
-          : dblMode === 'share'
-            ? '分享好友 · 本局金币 ×2'
-            : '回头客加赏 · 本局金币 ×2';
+          : '回头客加赏 · 本局金币 ×2';
       $('btn-double-coins').innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} ${dblLabel}`;
-      $('btn-double-coins').classList.toggle('hidden', game.coins <= 0 || game.doubleClaimed);
+      $('btn-double-coins').classList.toggle('hidden', dblMode === 'unavailable' || game.coins <= 0 || game.doubleClaimed);
       $('btn-upgrade-receipt').classList.toggle('hidden', !hasAffordableUpgrade());
 
       const allBook = save.book.every(Boolean);

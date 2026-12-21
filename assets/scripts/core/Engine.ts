@@ -24,6 +24,7 @@ import {
   composeDamage,
   layeredHpScale,
   stoveFeedBonus,
+  gingerHurtGrace,
   weaponCdDiv,
 } from './StatPipeline'
 import {
@@ -125,9 +126,11 @@ export class Game {
   bossSecDmg = 0
   bossBulletCd = 4.5
   bossBarrelCd = 10
+  bossOilNext = 52
   spotlights: ISpotlight[] = []
   enemyBullets: IEnemyBullet[] = []
   spotlightDmgCd = 0
+  bulletHurtCd = 0
   flashGlobalCd = 0 // 远程拍客全局开火节拍令牌（参考土豆兄弟/哈迪斯：防多只远程同帧齐射封路）
   // 2.0 地面残留（臭豆腐毒雾 / 糖丝减速带 / 红油火带 / 茶阵 / 冷面灼烧酱痕）
   hazards: { kind: 'tofu' | 'sugar' | 'chili' | 'tea' | 'sauce'; x: number; y: number; r: number; life: number; tick: number }[] = []
@@ -1175,9 +1178,22 @@ export class Game {
       const bx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ba) * (isFirstBarrel ? 210 : 280)))
       const by = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 80, this.player.y + Math.sin(ba) * (isFirstBarrel ? 210 : 280)))
       const b = this.guests.add(8, bx, by)
+      if (isFirstBarrel) b.label = 'first_barrel'
       b.hp = b.maxHp = ENEMY_STATS[8][0]
       b.r = ENEMY_STATS[8][5]
       if (isFirstBarrel) this.say('辣油桶出现！打爆就能捡增益')
+    }
+
+    // Boss 加时 40 秒后停止普通杂兵刷新，改用定时辣油桶作为收尾机会。
+    if (this.boss && this.boss.life > 0 && this.overtime > 40) {
+      if (this.overtime >= this.bossOilNext) {
+        this.bossOilNext += 12
+        const ba = rand(TAU)
+        const b = this.guests.add(8, this.player.x + Math.cos(ba) * 280, this.player.y + Math.sin(ba) * 280)
+        b.hp = b.maxHp = ENEMY_STATS[8][0]
+        b.r = ENEMY_STATS[8][5]
+      }
+      return
     }
 
     // 核心刷怪循环：最低同屏配额（Minimum Quota）强制补怪 + 常规波次涌入
@@ -1219,12 +1235,16 @@ export class Game {
     })
     if (superBlast) {
       this.loot.add(1, e.x, e.y).power = 36
-      this.effects.tryDrop(this, e.x, e.y, 1, RIDER_BARREL_BUFF_COUNT)
+      this.effects.tryDrop(this, e.x, e.y, 1, RIDER_BARREL_BUFF_COUNT, 'rider_barrel')
       return
     }
-    if (!this.effects.tryDrop(this, e.x, e.y, BARREL_BUFF_CHANCE, 1)) {
-      this.loot.add(1, e.x, e.y).power = 18
-    }
+    if (e.label === 'first_barrel') {
+      if (!this.effects.spawn(this, e.x, e.y, 'buff_chili_oil', 'first_barrel')) {
+        const old = this.loot.items.find((q) => q.life > 0 && q.kind === LOOT_BUFF)
+        if (old) old.life = 0
+        this.effects.spawn(this, e.x, e.y, 'buff_chili_oil', 'first_barrel')
+      }
+    } else if (!this.effects.tryDrop(this, e.x, e.y, BARREL_BUFF_CHANCE, 1, 'barrel')) this.loot.add(1, e.x, e.y).power = 18
   }
 
   private spawnSplitSkewers(origin: Point, skip: Thing) {
@@ -1569,7 +1589,7 @@ export class Game {
       this.reviewLeft--
       if (this.reviewLeft === 0) {
         this.loot.add(3, e.x, e.y - 20)
-        this.effects.tryDrop(this, e.x, e.y + 16, 0.75, 1)
+        this.effects.tryDrop(this, e.x, e.y + 16, 0.75, 1, 'reviewer')
         const payouts = [8, 8, 9]
         for (let k = 0; k < payouts.length; k++) {
           const a = (TAU * k) / payouts.length + 0.35
@@ -1827,7 +1847,8 @@ export class Game {
     this.rush = Math.max(0, this.rush - dt)
     this.messageTime -= dt
     this.tauntTime -= dt
-    this.hurt -= dt
+    this.hurt = Math.max(0, this.hurt - dt)
+    this.bulletHurtCd = Math.max(0, this.bulletHurtCd - dt)
     this.dashCd = Math.max(0, this.dashCd - dt)
     this.dashInvuln = Math.max(0, this.dashInvuln - dt)
     this.dashTrail = Math.max(0, this.dashTrail - dt)
@@ -2268,7 +2289,8 @@ export class Game {
       if (dist(b, p) < (b.r + 24) ** 2) {
         b.life = 0
         this.enemyBullets.splice(idx, 1)
-        if (this.dashInvuln <= 0) {
+        if (this.dashInvuln <= 0 && this.bulletHurtCd <= 0) {
+          this.bulletHurtCd = 0.2
           this.damagePlayer(b.dmg || 10)
           this.applyBlind(b.kind === 'flash' ? 1.0 : 1.5)
           if (this.result) return
@@ -2288,7 +2310,7 @@ export class Game {
     }
 
     if (damage && this.hurt <= 0 && this.dashInvuln <= 0) {
-      this.hurt = 0.25
+      this.hurt = gingerHurtGrace(this.passives[9] || 0)
       const openingDmgScale = this.time < 10 ? 0.55 : 1
       this.damagePlayer(damage * 0.34 * openingDmgScale)
       if (this.result) return

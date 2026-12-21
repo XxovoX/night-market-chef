@@ -40,6 +40,7 @@ const {
   serializeSave,
   BUFF_DROPS,
   stoveFeedBonus,
+  gingerHurtGrace,
   bookFeedBonus,
   guardedOpeningHit,
   weaponCdDiv,
@@ -340,7 +341,13 @@ assert.ok(gRider.loot.items.some((l) => l.kind === 1 && l.power >= 30), '骑手�
 // 11. 三档难度倍率 & 里程碑领奖
 const gHell = new Game(restore(null), () => {}, () => {}, () => {}, 0, 2);
 const hellGuest = gHell.spawn(0, 0, 0);
-assert.equal(hellGuest.hp, 96, '地狱难度血量应为 2.0 倍');
+assert.equal(hellGuest.hp, 74, '网红不夜城食客生命应为 1.55 倍');
+
+// 11.1 炉灶局内成长封顶与暖胃嫩姜丝接触保护
+assert.deepEqual([0, 1, 2, 3].map((lv) => gingerHurtGrace(lv)), [0.25, 0.37, 0.49, 0.61]);
+assert.equal(gingerHurtGrace(99), 0.61);
+assert.ok(stoveFeedBonus(8, 20) <= 0.32);
+assert.ok(guardedOpeningHit(28, 8, 8, 0, false) < 38, '满改炉灶开局首击不得一击喂满大学生');
 
 // 11.2 经济与发育节奏防通胀守卫（模拟裸装连打 60 秒，严禁 15 秒满级或金币通胀）
 const gPace = new Game(restore(null));
@@ -399,7 +406,22 @@ for (let s = 0; s < 1200; s++) {
   if (gKillBoss.result === '夜市销冠') break;
 }
 assert.equal(gKillBoss.result, '夜市销冠', '成型双超武应能顺利击败 Boss');
-assert.ok(bossSec >= 18, `双超武击杀 Boss 过快 (${bossSec.toFixed(1)}s < 18s)，存在秒杀风险`);
+assert.ok(bossSec >= 20 && bossSec <= 45, `双超武击杀 Boss 应在 20～45 秒内 (${bossSec.toFixed(1)}s)`);
+
+// 11.5a Boss 加时 40 秒后停刷普通杂兵，并每 12 秒稳刷辣油桶
+const gBossOvertime = new Game(restore(null));
+gBossOvertime.seeded = true;
+gBossOvertime.weapons = Array(8).fill(0);
+gBossOvertime.time = 299.95;
+gBossOvertime.tick(0.1, 0, 0);
+assert.ok(gBossOvertime.boss);
+gBossOvertime.overtime = 40.1;
+gBossOvertime.bossOilNext = 40.1;
+const ordinaryBeforeOvertime = gBossOvertime.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
+gBossOvertime.spawnIn = 0;
+gBossOvertime.tick(0.1, 0, 0);
+assert.equal(gBossOvertime.guests.items.filter((e) => e.life > 0 && e.kind < 5).length, ordinaryBeforeOvertime);
+assert.ok(gBossOvertime.guests.items.some((e) => e.life > 0 && e.kind === 8), 'Boss 加时应稳刷辣油桶');
 
 // 11.6 同屏怪物密度守卫（模拟 60s / 180s 高强度清怪，验证最低同屏配额永不空场）
 const gDense = new Game(restore(null));
@@ -807,7 +829,7 @@ assert.ok(
   '触屏开局只能出现单条顺序引导：先滑动走位，再指向右下角颠勺冲刺'
 );
 assert.ok(
-  webSrc.includes('锅气爆发 ${game.fever.toFixed(1)}s') && gameSrc.includes('食客胃口 1.45x') && !gameSrc.includes('血量 1.45x'),
+  webSrc.includes('锅气爆发 ${game.fever.toFixed(1)}s') && gameSrc.includes('食客胃口 1.25x') && !gameSrc.includes('血量 1.25x'),
   '难度说明统一使用「食客胃口」，满锅气狂热统一显示「锅气爆发 Xs」'
 );
 assert.ok(
@@ -909,7 +931,7 @@ assert.ok(
 
 // 24. Phase 1 三乘区、Boss 弹性承伤、增益掉落与旧机制清除
 assert.equal(Math.round(stoveFeedBonus(8, 1) * 1000), 160);
-assert.equal(Math.round(stoveFeedBonus(8, 10) * 1000), 592);
+assert.equal(Math.round(stoveFeedBonus(8, 10) * 1000), 304);
 assert.equal(bookFeedBonus(8), 0.12);
 assert.ok(guardedOpeningHit(16, 8, 8, 0.15, true) < 38, '满改满图鉴再加角色面板，对味首击仍不得秒杀大学生');
 assert.equal(weaponCdDiv(99, true), 0.45);
@@ -941,7 +963,7 @@ gPipe.hexes[7] = true;
 gPipe.magnet = 2;
 assert.equal(gPipe.inRunCoinBonus(), 0.75);
 gPipe.difficulty = 2;
-assert.equal(gPipe.scaleCoins(10), 42, '难度金币倍率在局内 +75% 上限之外单独相乘');
+assert.equal(gPipe.scaleCoins(10), 32, '难度金币倍率在局内 +75% 上限之外单独相乘');
 
 const gHp = new Game(restore(null));
 gHp.time = 300;
@@ -959,13 +981,13 @@ gBossEl.time = 299.95;
 gBossEl.tick(0.1, 0, 0);
 assert.ok(gBossEl.boss);
 gBossEl.bossInvuln = 0;
-gBossEl.bossSecDmg = gBossEl.boss.maxHp * 0.06;
+gBossEl.bossSecDmg = gBossEl.boss.maxHp * 0.045;
 const bossHpBefore = gBossEl.boss.hp;
 gBossEl.hit(gBossEl.boss, 0, 1000);
 const dealt = bossHpBefore - gBossEl.boss.hp;
-assert.ok(Math.abs(dealt - 350) < 1, `Boss 弹性承伤溢出应按 35% 结算，实际 ${dealt}`);
-const elastic = applyBossElastic(1000, gBossEl.boss.maxHp * 0.06, gBossEl.boss.maxHp);
-assert.ok(Math.abs(elastic.dmg - 350) < 1);
+assert.ok(Math.abs(dealt - 220) < 1, `Boss 弹性承伤溢出应按 22% 结算，实际 ${dealt}`);
+const elastic = applyBossElastic(1000, gBossEl.boss.maxHp * 0.045, gBossEl.boss.maxHp);
+assert.ok(Math.abs(elastic.dmg - 220) < 1);
 
 const gBuff = new Game(restore(null));
 gBuff.seeded = true;
@@ -1198,7 +1220,7 @@ gCat.fever = 1;
 gCat.hexes[7] = true;
 gCat.magnet = 1;
 assert.equal(gCat.inRunCoinBonus(), 0.75, '橘猫金币加成必须吃进 +75% 上限');
-assert.equal(gCat.scaleCoins(10), 42);
+assert.equal(gCat.scaleCoins(10), 32);
 function openingHit(characterId, weapon) {
   const meta = restore(JSON.stringify({ mods: [8, 8, 8, 8, 8, 8], book: Array(8).fill(true), wins: 1 }));
   const gOne = new Game(meta, () => {}, () => {}, () => {}, weapon, 0, characterId);
@@ -1550,5 +1572,37 @@ for (const rel of [
   assert.ok(existsSync(full), `缺失新增手绘素材: ${full}`);
   assert.ok(statSync(full).size <= 16 * 1024, `新增素材 ${full} 超出 16 KB 单图预算`);
 }
+
+// 28. 微信小游戏原生 Canvas 2D 客户端守卫：入口/模块/构建/工程配置与红线
+const wxFiles = readdirSync('wx').filter((f) => f.endsWith('.ts')).map((f) => `wx/${f}`);
+for (const f of ['wx/main.ts', 'wx/env.ts', 'wx/ui.ts', 'wx/gfx.ts', 'wx/render.ts', 'wx/hud.ts', 'wx/menu.ts', 'wx/receipt-png.ts', 'wx/open-data.ts', 'wx/global-rank.ts', 'wx/privacy.ts', 'wx/api.ts', 'cloudfunctions/chefRank/index.js']) {
+  assert.ok(existsSync(f), `微信小游戏客户端缺少核心文件 ${f}`);
+}
+assert.ok(existsSync('build-wx.mjs') && existsSync('tests/wx-preview.mjs'), '微信小游戏构建脚本与同构预览脚本必须存在');
+const wxSrc = wxFiles.map((f) => readFileSync(f, 'utf8')).join('\n');
+for (const [sym, label] of [
+  ['wx.createCanvas', '上屏画布'],
+  ['wx.getWindowInfo', '窗口与安全区信息'],
+  ['wx.createImage', '贴图加载'],
+  ['wx.createWebAudioContext', '离线音频解码与合成'],
+  ['wx.loadFont', '离线中文字体'],
+  ['cv.toTempFilePath', '小票导出到相册'],
+  ['wx.onTouchStart', '触屏输入'],
+  ['wx.getFriendCloudStorage', '微信好友排行'],
+  ['callFunction', '微信云函数全服排行'],
+  ['onNeedPrivacyAuthorization', '隐私授权提示'],
+  ['wx.setStorageSync', '本地存档'],
+]) {
+  assert.ok(wxSrc.includes(sym), `微信端必须通过小游戏原生能力 ${sym}（${label}）`);
+}
+assert.ok(!/https?:\/\//.test(wxSrc), '微信端源码严禁引用外部网络链接');
+assert.ok(!/ctx\.filter\s*=/.test(wxSrc), '微信端禁用 ctx.filter（Canvas 2D 性能红线）');
+assert.ok(wxSrc.includes('IS_WX') && wxSrc.includes('wx-preview-canvas'), '微信端需保留浏览器同构预览分支');
+const buildWxSrc = readFileSync('build-wx.mjs', 'utf8');
+for (const needle of ["compileType: 'game'", "'game.js'", "'game.json'", "'project.config.json'", 'WX_APPID', 'target: [\'es2017\']', '4 * 1024 * 1024']) {
+  assert.ok(buildWxSrc.includes(needle), `build-wx.mjs 缺少微信小游戏工程配置/预算守卫：${needle}`);
+}
+assert.ok(!wxSrc.includes('loadLocalRank(') && !wxSrc.includes('本机记录'), '微信版仅保留好友榜');
+assert.ok(wxSrc.length > 20000, '微信端应为完整 Canvas 客户端实现');
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、角色/秘方/增益/味觉反应/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

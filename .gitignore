@@ -8,3 +8,5 @@ dist/
 web-publish/
 *.genie
 .DS_Store
+dist-wx/
+dist-wx-preview/

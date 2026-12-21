@@ -1,6 +1,6 @@
 /**
  * 微信小游戏与纯离线 Web 统一平台适配层（零外链，严格兼容离线打包红线）
- * - 微信环境自动对接：右上角胶囊安全区避让、激励视频/分享换奖励、好友排行上报、主动转发
+ * - 微信环境自动对接：右上角胶囊安全区避让、激励视频、好友排行上报、主动转发
  * - 离线 Web 环境自动降级为本地演示闭环，不依赖任何外部网络
  */
 
@@ -18,15 +18,16 @@ export interface ICloudScore {
 interface WxMiniGameLike {
   getMenuButtonBoundingClientRect?: () => { top: number; bottom: number; left: number; right: number; width: number; height: number };
   getSystemInfoSync?: () => { windowWidth: number; windowHeight: number; statusBarHeight?: number };
-  shareAppMessage?: (opts: { title: string; query?: string }) => void;
+  shareAppMessage?: (opts: { title: string; query?: string; imageUrl?: string }) => void;
   showShareMenu?: (opts: { withShareTicket?: boolean; menus?: string[] }) => void;
-  setUserCloudStorage?: (opts: { KVDataList: { key: string; value: string }[] }) => void;
+  getOpenDataContext?: () => { postMessage(message: unknown): void };
   createRewardedVideoAd?: (opts: { adUnitId: string }) => {
     load: () => Promise<void>;
     show: () => Promise<void>;
     onClose: (cb: (res?: { isEnded?: boolean }) => void) => void;
     offClose?: (cb: (res?: { isEnded?: boolean }) => void) => void;
     onError: (cb: () => void) => void;
+    offError?: (cb: () => void) => void;
   };
 }
 
@@ -88,8 +89,9 @@ function getXhsMiniTool(): XhsMiniToolLike | null {
     : null;
 }
 
-/** 微信真机上线前填入广告位 ID 即可自动切换激励视频，留空则默认走分享换奖励 */
-export const WX_AD_UNIT_IDS: Partial<Record<RewardScene, string>> = {};
+declare const __WX_ADS__: Partial<Record<RewardScene, string>>;
+export const WX_AD_UNIT_IDS = typeof __WX_ADS__ === 'undefined' ? {} as Partial<Record<RewardScene, string>> : __WX_ADS__;
+let pendingAd = false;
 
 function getWx(): WxMiniGameLike | null {
   const g = globalThis as unknown as { wx?: WxMiniGameLike };
@@ -106,12 +108,10 @@ export const platform = {
     return getXhsMiniTool() !== null;
   },
 
-  /** 按当前运行环境判断激励路径：激励视频 / 微信分享 / 离线直领 */
-  rewardMode(scene: RewardScene): 'ad' | 'share' | 'offline' {
+  rewardMode(scene: RewardScene): 'ad' | 'unavailable' | 'offline' {
     const wx = getWx();
-    if (wx?.createRewardedVideoAd && WX_AD_UNIT_IDS[scene]) return 'ad';
-    if (wx?.shareAppMessage) return 'share';
-    return 'offline';
+    if (!wx) return 'offline';
+    return wx.createRewardedVideoAd && WX_AD_UNIT_IDS[scene] ? 'ad' : 'unavailable';
   },
 
   init() {
@@ -156,76 +156,58 @@ export const platform = {
     // 小红书容器：不注入 CSS 变量，由按钮位置本身避开胶囊
   },
 
-  /** 激励视频 / 好友分享换奖励统一入口 */
-  requestReward(scene: RewardScene, shareTitle: string, onGrant: () => void, onCancel?: () => void) {
+  requestReward(scene: RewardScene, onGrant: () => void, onCancel?: (reason: 'closed' | 'failed') => void) {
     const wx = getWx();
+    if (!wx) { setTimeout(onGrant, 320); return; }
+    if (pendingAd) return;
     const adUnitId = WX_AD_UNIT_IDS[scene];
-
-    // 1. 微信真机且已填广告位 ID：拉起激励视频
-    if (wx?.createRewardedVideoAd && adUnitId) {
-      try {
-        const ad = wx.createRewardedVideoAd({ adUnitId });
-        const handleClose = (res?: { isEnded?: boolean }) => {
-          ad.offClose?.(handleClose);
-          if (!res || res.isEnded !== false) onGrant();
-          else onCancel?.();
-        };
-        ad.onClose(handleClose);
-        ad.onError(() => {
-          // 广告拉取失败时自动降级为分享激励
-          wx.shareAppMessage?.({ title: shareTitle });
-          setTimeout(onGrant, 500);
-        });
-        ad.show().catch(() => {
-          ad.load()
-            .then(() => ad.show())
-            .catch(() => {
-              wx.shareAppMessage?.({ title: shareTitle });
-              setTimeout(onGrant, 500);
-            });
-        });
-        return;
-      } catch {}
-    }
-
-    // 2. 微信真机未配广告位：拉起微信分享换奖励
-    if (wx?.shareAppMessage) {
-      try {
-        wx.shareAppMessage({ title: shareTitle });
-        setTimeout(onGrant, 600);
-        return;
-      } catch {}
-    }
-
-    // 3. 离线 Web / 本地预览：快速模拟激励回执，完整验证局内闭环
-    setTimeout(onGrant, 320);
+    if (!wx.createRewardedVideoAd || !adUnitId) { onCancel?.('failed'); return; }
+    pendingAd = true;
+    let finished = false;
+    let ad: ReturnType<NonNullable<WxMiniGameLike['createRewardedVideoAd']>> | undefined;
+    const finish = (status: 'ended' | 'closed' | 'failed') => {
+      if (finished) return;
+      finished = true;
+      pendingAd = false;
+      clearTimeout(timer);
+      try { ad?.offClose?.(close); ad?.offError?.(error); } catch {}
+      if (status === 'ended') onGrant();
+      else onCancel?.(status);
+    };
+    const close = (res?: { isEnded?: boolean }) => finish(res?.isEnded === true ? 'ended' : 'closed');
+    const error = () => finish('failed');
+    const timer = setTimeout(error, 120000);
+    try {
+      const video = ad = wx.createRewardedVideoAd({ adUnitId });
+      video.onClose(close);
+      video.onError(error);
+      video.show().catch(async () => {
+        if (finished) return;
+        await video.load();
+        if (!finished) await video.show();
+      }).catch(error);
+    } catch { error(); }
   },
 
   /** 转发晒单 */
-  shareResult(title: string) {
+  shareResult(title: string, imageUrl?: string) {
     const wx = getWx();
     if (wx?.shareAppMessage) {
       try {
-        wx.shareAppMessage({ title });
+        wx.shareAppMessage(imageUrl ? { title, imageUrl } : { title });
         return true;
       } catch {}
     }
     return false;
   },
 
-  /** 上报微信开放数据域好友排行 + 同步写入本地销冠榜 */
+  /** 微信只向开放数据域上报成绩，网页版保留历史记录 */
   reportScore(entry: Omit<ICloudScore, 'at'>) {
     const record: ICloudScore = { ...entry, at: Date.now() };
     const wx = getWx();
-    if (wx?.setUserCloudStorage) {
-      try {
-        wx.setUserCloudStorage({
-          KVDataList: [
-            { key: 'max_fed', value: String(record.fed) },
-            { key: 'best_record', value: JSON.stringify(record) },
-          ],
-        });
-      } catch {}
+    if (wx) {
+      try { wx.getOpenDataContext?.().postMessage({ type: 'score', best: record }); } catch {}
+      return;
     }
     try {
       const list = this.loadLocalRank();
@@ -233,6 +215,7 @@ export const platform = {
       list.sort((a, b) => b.fed - a.fed || b.coins - a.coins);
       window.localStorage.setItem(RANK_STORAGE_KEY, JSON.stringify(list.slice(0, 8)));
     } catch {}
+
 
     // 小红书容器：向平台排行榜提交成绩；昵称由平台填充，不采集/存储用户资料。
     const mt = getXhsMiniTool();

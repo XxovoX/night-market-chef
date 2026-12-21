@@ -6,8 +6,8 @@ export const DASH_PERFECT_CD_MIN = 0.9
 export const MAX_SHIELD = 50
 export const FRESH_SWEET_HEAL_CD = 4
 export const MAX_INRUN_COIN_BONUS = 0.75
-export const BOSS_ELASTIC_RATIO = 0.06
-export const BOSS_ELASTIC_KEEP = 0.35
+export const BOSS_ELASTIC_RATIO = 0.045
+export const BOSS_ELASTIC_KEEP = 0.22
 export const MATCH_MUL = 1.35
 /** 攻速乘区上限。0 改造无增益时实际倍率远低于此，不会改动现有 DPS。 */
 export const FIRE_RATE_CAP = 3.8
@@ -21,7 +21,7 @@ const TRASH_HP_END = [3.85, 3.5, 4.2, 4.0, 4.15]
 export function stoveFeedBonus(level: number, runLevel = 1): number {
   const n = Math.max(0, Math.min(8, level | 0))
   const extraLv = Math.max(0, (runLevel | 0) - 1)
-  return n * 0.02 + n * 0.006 * extraLv
+  return n * 0.02 + Math.min(0.16, n * 0.002 * extraLv)
 }
 
 export function bookFeedBonus(lit: number): number {
@@ -30,9 +30,12 @@ export function bookFeedBonus(lit: number): number {
 
 export function formatStoveLine(level: number): string {
   const n = Math.max(0, level | 0)
-  const tenths = Math.round(n * 6)
-  const extra = tenths % 10 === 0 ? String(tenths / 10) : (tenths / 10).toFixed(1)
-  return `基础投喂 +${n * 2}% · 每升1级 +${extra}%`
+  return `基础投喂 +${n * 2}% · 每升1级 +${n * 2 / 10}% · 总上限 +${n ? n * 2 + 16 : 0}%`
+}
+
+export function gingerHurtGrace(gingerLv: number): number {
+  const lv = Math.max(0, Math.min(3, gingerLv | 0))
+  return Math.min(0.65, 0.25 + 0.12 * lv)
 }
 
 export function composeDamage(base: number, general: number, conditional: number, critMul: number, targetMul: number): number {

@@ -1,21 +1,33 @@
 # 真香幸存者
 
-2D 俯视角夜市美食幸存者小游戏，面向 **Cocos Creator 3.8.x（微信小游戏）** 与 **小红书小工具（纯离线 Web-Mobile）** 双端发布。
+2D 俯视角夜市美食幸存者小游戏，双端同源发布：
 
-世界观与文旅设定见 [`WORLDVIEW.md`](./WORLDVIEW.md)：无名摊主带着寻味橘猫“橘座”专挑被群嘲“美食荒漠”的城市出摊，首站 **杭州 · 西湖湖滨**，限定招牌菜“龙井虾仁”，按“一城市 · 一图 · 一菜 · 一 Boss”模板扩展。
+- **微信小游戏**：`wx/` 原生 Canvas 2D 客户端 + `build-wx.mjs` 打包（无引擎黑盒、包体小，复用 `assets/scripts` 纯 TS 引擎、数据与 `polish.ts` 音效合成）。
+- **小红书小工具（纯离线 Web-Mobile）**：`web.ts` 装配 DOM/CSS 界面，`build.mjs` 打包为离线 zip。
 
-项目模块骨架、大文件定位与改法导航见 [`AGENTS.md`](./AGENTS.md)。
+世界观与文旅设定见 [`WORLDVIEW.md`](./WORLDVIEW.md)，项目模块骨架与改法导航见 [`AGENTS.md`](./AGENTS.md)。
 
 ## 本地试玩与构建
 
 ```bash
-npm test      # 类型检查 + 核心玩法单元测试 + 工程红线守卫
-npm run build # 生成纯离线包 dist/index.html、dist/app.js 与 dist/night-market-chef-web-mobile.zip
+npm test           # 类型检查 + 玩法/平衡单测 + 全部工程与 UI/UX 守卫
+npm run build      # 生成纯离线包 dist/index.html、dist/app.js 与 dist/night-market-chef-web-mobile.zip
+npm run build:wx   # 生成微信小游戏工程 dist-wx/ 与浏览器同构预览 dist-wx-preview/
+npm run preview:wx # Playwright 在 390×844 手机视口逐屏截图验收（输出到 .workbuddy/wx-shots/）
 ```
 
-本地预览：`cd dist && python3 -m http.server 4173`，浏览器打开 `http://127.0.0.1:4173/`。
+- Web 预览：`cd dist && python3 -m http.server 4173`，浏览器打开 `http://127.0.0.1:4173/`。
+- 微信端同构预览：`cd dist-wx-preview && python3 -m http.server 4174`，浏览器打开 `http://127.0.0.1:4174/`（与微信端跑同一份打包逻辑，仅环境适配层走浏览器分支）。
 
 ## 双端发布
 
 - **小红书小工具**：直接上传 `dist/night-market-chef-web-mobile.zip`（零外部网络依赖，全相对路径）。
-- **微信小游戏**：在 Cocos Creator 3.8.x 中打开本目录，将 `assets/scripts/NightMarket.ts` 挂到主场景节点，构建选择 `WeChat Mini Game` 即可。
+- **微信小游戏**：
+  1. 在 [微信公众平台](https://mp.weixin.qq.com/) 注册“小程序”，服务类目选择“游戏 → 小游戏”，完成主体认证、小程序备案与平台要求的软著/版号材料，取得小游戏 AppID。
+  2. 用真实 AppID 重新构建：`WX_APPID=你的AppID npm run build:wx`（未指定时先读取本机 local/wx-appid，若不存在则使用开发者工具游客测试号 `wx6ac3f5090a6b99c5`）。
+  3. 打开微信开发者工具 → 导入项目 → 选择 `dist-wx` 目录；真机预览/调试无误后点击“上传”。
+  4. 在公众平台配置隐私保护指引、适龄提示（8+）、小游戏类目与自审信息，提交审核并发布。
+  5. 广告位：构建时通过 `WX_AD_REVIVE`、`WX_AD_REROLL`、`WX_AD_DOUBLE_COINS` 分别传入续摊、刷新和金币翻倍的激励视频广告位编号。未配置的入口隐藏，仅收到完整播放回调才发放奖励。
+  6. 销冠榜包含「全服排行」与「微信好友」两个页签：全服排行由 `cloudfunctions/chefRank` 云函数提供前 100 名与个人排名（构建时优先读 `WX_CLOUD_ENV`，再读本机 `local/wx-cloud-env`）；好友榜在开放数据域内绘制昵称与头像，首次查看需同意隐私指引并授权好友信息，拒绝后仍可玩游戏。
+
+> 备注：项目早期规划的 Cocos Creator 3.8 入口 `assets/scripts/NightMarket.ts` 只是无界面的旧占位，不参与微信构建；微信小游戏正式发布走 `wx/` 原生 Canvas 客户端。

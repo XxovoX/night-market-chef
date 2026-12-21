@@ -516,20 +516,40 @@ export class SoundEngine {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     if (!this.ctx) {
-      this.ctx = new AC();
-      this.initBus();
-      this.initNoise();
+      try {
+        this.ctx = new AC();
+        this.initBus();
+        this.initNoise();
+      } catch {
+        this.ctx = undefined;
+        return;
+      }
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx.state === 'suspended') Promise.resolve(this.ctx.resume()).catch(() => {});
     this.preloadSamples();
   }
 
   private preloadSamples() {
-    // 小工具容器 CSP 禁止 fetch / XHR 读取本地媒体，无法将随包音频解码为 AudioBuffer。
-    // 音频文件仍随包分发（离线资源完整），音效与 BGM 统一走本文件已有的纯 WebAudio 程序合成兜底：
-    // - 打击/拾取等音效：playSample 返回 false 时由各 case 的 tone()/noise() 合成分支接管；
-    // - BGM：NightMarketBGM.tick 在 bgmBuf 缺省时走五声音阶离线合成。
-    // 因此这里不再发起任何网络/文件读取，samples 恒为空，全部走合成路径。
+    const native = (globalThis as any).wx;
+    if (this.samplesRequested || !native?.getFileSystemManager || !this.ctx?.decodeAudioData) return;
+    this.samplesRequested = true;
+    const ctx = this.ctx;
+    // 微信从包内读取，解码失败的单个音效继续用程序合成。
+    try {
+      const fs = native.getFileSystemManager();
+      for (const key of Object.keys(AUDIO_FILES) as AudioKey[]) {
+        fs.readFile({
+          filePath: AUDIO_FILES[key].slice(2),
+          success: ({ data }: { data: ArrayBuffer }) => {
+            try {
+              const save = (buf: AudioBuffer) => { if (buf) this.samples.set(key, buf); };
+              ctx.decodeAudioData(data, save, () => {})?.then(save).catch(() => {});
+            } catch {}
+          },
+          fail: () => {},
+        });
+      }
+    } catch {}
   }
 
   getSample(key: AudioKey): AudioBuffer | undefined {
@@ -1087,8 +1107,12 @@ export class NightMarketBGM {
       } else if (this.gain) {
         const targetRate = fever ? 1.1 : 1.0;
         const targetVol = fever ? 0.062 : 0.045;
-        this.src.playbackRate.setTargetAtTime(targetRate, ctx.currentTime, 0.15);
-        this.gain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.15);
+        const rate = this.src.playbackRate;
+        const gain = this.gain.gain;
+        if (rate.setTargetAtTime) rate.setTargetAtTime(targetRate, ctx.currentTime, 0.15);
+        else rate.value = targetRate;
+        if (gain.setTargetAtTime) gain.setTargetAtTime(targetVol, ctx.currentTime, 0.15);
+        else gain.value = targetVol;
       }
       return;
     }

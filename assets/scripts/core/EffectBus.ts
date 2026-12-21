@@ -81,11 +81,12 @@ export class EffectBus {
     return n
   }
 
-  spawn(host: BuffHost, x: number, y: number, id: string): Thing | null {
+  spawn(host: BuffHost, x: number, y: number, id: string, source = 'unknown'): Thing | null {
     const cfg = BUFF_BY_ID[id]
     if (!cfg || this.groundCount(host) >= GROUND_BUFF_CAP) return null
     const q = host.loot.add(LOOT_BUFF, x, y, 999)
     q.label = cfg.id
+    q.source = source
     q.magnetic = cfg.magnetic
     q.next = BUFF_ARROW_SEC
     q.r = 18
@@ -107,7 +108,7 @@ export class EffectBus {
   }
 
   /** @returns 实际落地的个数 */
-  tryDrop(host: BuffHost, x: number, y: number, chance: number, count: number): number {
+  tryDrop(host: BuffHost, x: number, y: number, chance: number, count: number, source = 'unknown'): number {
     let spawned = 0
     for (let i = 0; i < count; i++) {
       const gate = Math.min(1, chance * this.dropMul(host))
@@ -115,7 +116,7 @@ export class EffectBus {
       if (this.groundCount(host) >= GROUND_BUFF_CAP) break
       const id = rollBuffId(this.nextUnit())
       const spread = (i - (count - 1) / 2) * 28
-      const item = this.spawn(host, x + spread, y, id)
+      const item = this.spawn(host, x + spread, y, id, source)
       if (item) {
         this.kick(host, item)
         spawned++
@@ -132,7 +133,7 @@ export class EffectBus {
     }
     if (this.nextUnit() < Math.min(1, this.pity * this.dropMul(host))) {
       this.pity = PRD_BASE
-      const item = this.spawn(host, x, y, rollBuffId(this.nextUnit()))
+      const item = this.spawn(host, x, y, rollBuffId(this.nextUnit()), 'trash')
       if (item) this.kick(host, item)
     } else {
       this.pity = Math.min(1, this.pity + PRD_STEP)
@@ -140,7 +141,7 @@ export class EffectBus {
   }
 
   onEliteFed(host: BuffHost, x: number, y: number) {
-    this.tryDrop(host, x, y, ELITE_BUFF_CHANCE, 1)
+    this.tryDrop(host, x, y, ELITE_BUFF_CHANCE, 1, 'elite')
   }
 
   pickup(host: BuffHost, id: string) {

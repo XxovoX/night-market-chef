@@ -2,7 +2,7 @@ import type { Save } from '../core/types'
 
 export const mods = ['炉灶火力', '防滑车轮', '叫卖大喇叭', '招牌稳固', '备菜效率', '旺火炉芯']
 export const benefits = [
-  '基础投喂 +2% · 每级额外 +0.6%',
+  '基础投喂 +2% · 局内成长最高 +16%',
   '移速 +3%',
   '拾取范围 +12%',
   '耐心上限 +15',
@@ -25,8 +25,8 @@ export interface IDifficulty {
 
 export const DIFFICULTIES: IDifficulty[] = [
   { id: 0, name: '夜市试营业', desc: '标准客流与难度 · 适合首局开荒', hpMul: 1.0, spdMul: 1.0, coinMul: 1.0, badge: '普通' },
-  { id: 1, name: '周末黄金周', desc: '食客胃口 1.45x · 移速 1.15x · 金币 1.6x', hpMul: 1.45, spdMul: 1.15, coinMul: 1.6, badge: '进阶' },
-  { id: 2, name: '网红不夜城', desc: '食客胃口 2.0x · 移速 1.25x · 金币 2.4x', hpMul: 2.0, spdMul: 1.25, coinMul: 2.4, badge: '地狱' },
+  { id: 1, name: '周末黄金周', desc: '食客胃口 1.25x · 移速 1.08x · 金币 1.35x', hpMul: 1.25, spdMul: 1.08, coinMul: 1.35, badge: '进阶' },
+  { id: 2, name: '网红不夜城', desc: '食客胃口 1.55x · 移速 1.15x · 金币 1.8x', hpMul: 1.55, spdMul: 1.15, coinMul: 1.8, badge: '地狱' },
 ]
 
 export interface IMilestone {

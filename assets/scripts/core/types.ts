@@ -69,6 +69,7 @@ export class Thing {
   lockTarget?: Thing
   hits = new Set<Thing>()
   label = ''
+  source = ''
   taunt = ''
   color = ''
   power = 0
@@ -135,6 +136,7 @@ export class Pool {
     p.lockTarget = undefined
     p.hits.clear()
     p.label = ''
+    p.source = ''
     p.taunt = ''
     this.items.push(p)
     return p
