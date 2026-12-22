@@ -88,6 +88,7 @@ export function gameShell(): string {
             </div>
           </div>
           <div class="menu-hero" id="menu-city">
+            <button class="menu-age-badge" id="btn-age-badge" type="button" aria-label="适龄提示 8+" title="适龄提示 8+"><img src="./sprites/ui/age_8_plus.png" alt="适龄提示 8+" /></button>
             <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
             <h1 class="brand-title">${GAME_TITLE}</h1>
             <p class="menu-hook">${CURRENT_CITY.menuHook}</p>

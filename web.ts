@@ -1666,10 +1666,12 @@ export function mountWebGame() {
     if (e.target === rankOverlay) closeRank();
   });
 
-  $('btn-age-tip').onclick = () => {
+  const openAgeTip = () => {
     sound.play('ui_tap');
     ageOverlay.classList.remove('hidden');
   };
+  $('btn-age-tip').onclick = openAgeTip;
+  $('btn-age-badge').onclick = openAgeTip;
   const closeAge = (silent = false) => {
     if (!silent) sound.play('ui_tap');
     ageOverlay.classList.add('hidden');
