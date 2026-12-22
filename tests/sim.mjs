@@ -24,9 +24,12 @@ function fixedWeapons(characterId, starterWeapon) {
   return [...new Set([starterWeapon, ...core])].slice(0, characterId === 3 ? 2 : 4)
 }
 
-function chooseCard(game, desiredWeapons) {
+const pairedCards = [79, 83]
+
+function chooseCard(game, desiredWeapons, paired = false) {
   const wanted = new Set(desiredWeapons)
   const score = (id) => {
+    if (paired && pairedCards.includes(id)) return -Infinity
     if (id >= 16 && id < 24) return wanted.has(id - 16) ? 1400 : -300
     if (id >= 41 && id < 57) return wanted.has(Math.floor((id - 41) / 2)) ? 1250 : -300
     if (id >= 86 && id < 94) return wanted.has(id - 86) ? 1100 : -300
@@ -79,7 +82,8 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     }
     if (game.choices.length) {
       const force = game.hexRound && game.level === 2 && audit?.force != null
-      let pick = force ? audit.force : chooseCard(game, desiredWeapons)
+      let pick = force ? audit.force : chooseCard(game, desiredWeapons, audit?.paired)
+      if (audit?.paired && !force && pairedCards.includes(pick)) throw Error('对照组后续选到了实验卡，请检查候选卡池')
       if (audit?.second && pick >= 41 && pick < 57 && pick % 2 && game.choices.includes(pick + 1)) pick++
       if (force) game.choices = pick === -1 ? [] : [pick]
       if (audit) offers.push([game.level, Math.round(game.clock), +game.chest, +game.hexRound, pick, ...game.choices])
@@ -166,19 +170,21 @@ const batch = (difficulty, characterId, starterWeapon, count, seedBase) => Array
 if (process.argv[2] === 'audit') {
   const [, , , mode, runs = '240', part = '0', workers = '1'] = process.argv
   const count = Number(runs), start = Number(part), step = Number(workers)
-  if (!['fresh', 'mid', 'adv', 'hard', 'dodge', 'branch', 'hex'].includes(mode) ||
+  if (!['fresh', 'mid', 'adv', 'hard', 'dodge', 'branch', 'hex', 'pair'].includes(mode) ||
     ![count, start, step].every(Number.isInteger) || start < 0 || start >= step || count <= 0) {
-    throw Error('用法：node tests/sim.mjs audit fresh|mid|adv|hard|dodge|branch|hex 每组局数 分片序号 分片总数')
+    throw Error('用法：node tests/sim.mjs audit fresh|mid|adv|hard|dodge|branch|hex|pair 每组局数 分片序号 分片总数')
   }
   const g = mode === 'fresh' ? 0 : mode === 'mid' ? 4 : 8
   const diff = mode === 'adv' ? 1 : g === 8 ? 2 : 0
-  const forced = mode === 'hex' ? [-1, ...HEX_AUGMENTS.map(h => h.id)] : [null]
+  // pair 在后续选卡中避开这两张卡，防止对照组补拿或实验组互相叠加。
+  const paired = mode === 'pair'
+  const forced = paired ? [-1, ...pairedCards] : mode === 'hex' ? [-1, ...HEX_AUGMENTS.map(h => h.id)] : [null]
   for (const force of forced) {
     for (let i = start; i < count; i += step) {
       const w0 = g ? i % 8 : [0, 1, 4][i % 3]
-      const c = g ? (Math.floor(i / 8) + (mode === 'hex' ? w0 : 0)) % 6 : Math.floor(i / 3) % 2
+      const c = g ? (Math.floor(i / 8) + (paired || mode === 'hex' ? w0 : 0)) % 6 : Math.floor(i / 3) % 2
       const seed = 900000 + (i % 48 + Math.floor(i / 48) * 144 + (g === 8 ? 48 : g === 0 ? 96 : 0)) * 17117
-      const row = runOne(diff, c, w0, seed, g, false, { force, dodge: mode === 'dodge', second: mode === 'branch' })
+      const row = runOne(diff, c, w0, seed, g, false, { force, paired, dodge: mode === 'dodge', second: mode === 'branch' })
       console.log(JSON.stringify({ i, c, w0, g, diff, seed, force, ...row }))
     }
   }

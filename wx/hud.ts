@@ -1326,9 +1326,9 @@ export function renderReceiptPreview(a: Api) {
 }
 
 // 供 main 使用：结算小票元信息
-export function buildBonusTags(g: Game, save: Api['save'], runStartBookCount: number, runStartCleared: boolean): string[] {
+export function buildBonusTags(g: Game, save: Api['save'], runStartBookCount: number): string[] {
   const tags: string[] = [];
-  if (g.result === '夜市销冠' && !runStartCleared) tags.push(`首通${g.diffCfg.badge}档`);
+  if (g.firstClearTag) tags.push(g.firstClearTag);
   const newBooks = save.book.filter(Boolean).length - runStartBookCount;
   if (newBooks > 0) tags.push(`新点亮 ${newBooks} 道图鉴`);
   for (const nw of g.newlyUnlocked) tags.push(`解锁新主菜：${DISH_SHORT_NAMES[nw]}`);
