@@ -38,11 +38,20 @@ const wait = (ms) => page.waitForTimeout(ms);
 
 await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load' });
 await wait(1000);
+await shot('00-updates');
+assert.equal(await page.evaluate(()=>window.__wxGame.modal), 'updates');
+await page.keyboard.press('Escape');
+await page.waitForFunction(()=>window.__wxGame.modal === null);
+await wait(150);
 await shot('01-menu');
 // 缓存命中时图片可能同步加载，再次启动也必须完成初始化。
 await page.reload();
 await page.waitForFunction(() => window.__wxGame?.ui.hot.some(r => r.h === 112));
 
+assert.equal(await page.evaluate(()=>window.__wxGame.modal), null);
+await page.touchscreen.tap(69, 769);
+await page.waitForFunction(()=>window.__wxGame.modal === 'updates', null, {timeout:2500});
+await page.keyboard.press('Escape');
 // 准备一份有金币/有解锁/可改造的存档用于验收各弹窗
 await page.evaluate(() => {
   const w = window.__wxGame;

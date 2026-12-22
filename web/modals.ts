@@ -130,10 +130,28 @@ export function gameShell(): string {
           </div>
           <div class="menu-footer" id="menu-footer">
             <div class="health-advice">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
-            <button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button>
+            <div class="menu-info"><button class="menu-age-link" id="btn-updates" type="button">更新日志</button><button class="menu-age-link" data-feedback type="button">意见反馈</button><button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button></div>
           </div>
         </div>
       </div>
+
+      <dialog id="updates" aria-labelledby="updates-title">
+        <div class="modal-box">
+          <div class="modal-head"><h2 class="modal-title" id="updates-title">更新日志</h2><button class="modal-close" type="button" aria-label="关闭更新日志" data-close>×</button></div>
+          <div class="modal-body"></div>
+          <div class="modal-foot"><button class="btn btn-secondary" type="button" data-feedback>意见反馈</button><button class="btn btn-primary" type="button" data-close autofocus>知道了</button></div>
+        </div>
+      </dialog>
+      <dialog id="feedback" aria-labelledby="feedback-title">
+        <div class="modal-box">
+          <div class="modal-head"><h2 class="modal-title" id="feedback-title">意见反馈</h2><button class="modal-close" type="button" aria-label="关闭反馈" data-close>×</button></div>
+          <div class="modal-body">
+            <textarea aria-label="反馈内容" maxlength="500" rows="5" placeholder="遇到了什么问题？也欢迎告诉我们你的想法。"></textarea>
+            <small></small><output></output>
+          </div>
+          <div class="modal-foot"><button class="btn btn-primary" id="copy-feedback" type="button">复制反馈</button></div>
+        </div>
+      </dialog>
 
       <div id="chef-overlay" class="overlay hidden" style="z-index:34">
         <div class="modal-box">
@@ -194,7 +212,7 @@ export function gameShell(): string {
           <div class="modal-head">
             <h2 class="modal-title">摊位暂歇中</h2>
             <div class="modal-head-right">
-              <button class="modal-icon-btn" id="btn-mute-pause" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
+              <button class="menu-age-link" data-feedback type="button">反馈</button><button class="modal-icon-btn" id="btn-mute-pause" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
               <button class="modal-close" id="btn-close-pause" type="button" aria-label="继续游戏">×</button>
             </div>
           </div>

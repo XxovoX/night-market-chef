@@ -47,6 +47,9 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── assets/scripts/data/combat.ts
   ├── assets/scripts/save/migration.ts     restore / serializeSave（v2 字符串 ID）
   ├── assets/scripts/polish.ts    粒子池 FxPool、离线采样+合成 SoundEngine、NightMarketBGM、资源路径映射
+  ├── assets/scripts/updates.ts   各端更新内容、日期和已读进度
+  ├── web/updates.ts              离线网页更新与反馈
+  ├── wx/updates.ts               微信、抖音更新与反馈
   ├── assets/scripts/platform.ts  微信小游戏 / 离线 Web 平台适配（胶囊安全区、激励/分享、本地与云排行）
   ├── assets/scripts/NightMarket.ts  旧 Cocos Creator 3.8 占位组件（无界面，不参与微信发布）
   ├── web.ts                      Web 端总装配（DOM/CSS）
@@ -118,7 +121,7 @@ assets/resources/
 2. **表现与流程**（`wx/render.ts`、`wx/hud.ts`、`wx/menu.ts`、`wx/receipt-png.ts`、`wx/main.ts`、`wx/api.ts`）：
    - `wx/render.ts`：`drawWorld`（视口剔除、食客/弹幕/掉落/粒子池）、`drawOffscreenArrows`、首页灯笼。
    - `wx/hud.ts`：HUD 条与槽位、触屏摇杆/颠勺按钮/触屏引导、`renderChoiceOverlay`（三阶卡框 + 换一批）、暂停面板、倒地续摊、胜利慢镜演出、小票与预览、伤害明细。
-   - `wx/menu.ts`：主菜单首页海报布局、摊主/主菜/难度选择、小吃车改造（6×8 改造项、备菜台禁选、无损退回）、夜市图鉴（招牌菜谱 + 城市风物 + 印章）、销冠榜（微信好友）、适龄提示。
+   - `wx/menu.ts`：主菜单首页海报布局、摊主/主菜/难度选择、小吃车改造（6×8 改造项、备菜台禁选、无损退回）、夜市图鉴（招牌菜谱 + 城市风物 + 印章）、销冠榜（全服与微信好友）、适龄提示。
    - `wx/receipt-png.ts`：`buildReceiptPng`（离屏 canvas 绘制高清小票，微信端导出临时文件保存相册，预览端导出 dataURL）。
    - `wx/main.ts`：`bootstrap` / 主循环、`api` 对象（`startRun` / `pause` / `finishRun` / `openModal` 等）、弹窗状态 `modal`、`persistSave`、`toggleMute`、`openPause`、`closePaused`；仅在 `!IS_WX` 时暴露 `window.__wxGame` 供 `tests/wx-preview.mjs` 自动化验收。
    - `wx/api.ts`：`Api` 接口、`Modal` 枚举、`Prefs`、`RewardScene`。

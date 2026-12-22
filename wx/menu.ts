@@ -35,6 +35,7 @@ import {
   syncCharacterUnlocks,
 } from '../assets/scripts/game';
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
+import { feedbackArea } from './updates';
 import { globalBoard, type Board } from './global-rank';
 import { ttOpenRank, ttOpenSidebar, ttSidebarAvailable } from './tt-platform';
 import { DISH_ROLES, DISH_SHORT_ROLES, DIFF_SHORT, GAME_TITLE } from '../web/meta';
@@ -297,6 +298,10 @@ export function renderMenu(a: Api, fresh: Set<number>) {
 
   // 底部《健康游戏忠告》：标题 + 完整正文（严格按平台文案，保证清晰可读）
   const footY = dockTop + panelH + 12;
+  text('更新日志', 133, footY+10, {size:24, weight:600, color:C.gold, align:'center'});
+  hot(44,footY-22,178,66,()=>a.openModal('updates'));
+  text('意见反馈', W-133, footY+10, {size:24, weight:600, color:C.gold, align:'center'});
+  feedbackArea(W-222,footY-22,178,66);
   text('《健康游戏忠告》', W / 2, footY + 10, { size: 22, weight: 700, color: '#f1e4d4', align: 'center' });
   para('抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。', 48, footY + 28, W - 96, {
     size: 21,

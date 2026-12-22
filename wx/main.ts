@@ -6,6 +6,7 @@ import { dashGesture, dashButton } from '../web/dash';
 import { submitGlobal } from './global-rank';
 import { bindPrivacy, privacyVisible, renderPrivacy } from './privacy';
 import { ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank } from './tt-platform';
+import { log, renderUpdates, syncFeedback } from './updates';
 import { IS_MINIGAME, IS_TT, IS_WX, miniHost, hapticLight, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
 import { beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
 import { G, initGfx } from './gfx';
@@ -248,6 +249,7 @@ function openModal(m: Modal) {
   if (modal === 'rank') hideRank();
   if (m === 'rank') openRank();
   modal = m;
+  if (m === 'updates') ui.scrollOff.updates = 0;
   if (m === 'shop') menuState.justBoughtIdx = -1;
   ui.scrollOff.chef = 0;
   ui.scrollOff.starter = 0;
@@ -455,6 +457,7 @@ const api: Api = {
   goHome: (openShopAfter) => goHome(openShopAfter),
   openModal: (m) => openModal(m),
   closeModal: () => {
+    if (modal === 'updates') log.dismiss();
     if (modal === 'rank') hideRank();
     if (modal === 'pause') {
       closePaused();
@@ -619,7 +622,7 @@ function resize() {
   refreshMetrics();
   const m = getMetrics();
   viewH = logicalHeight();
-  if (!IS_WX) {
+  if (!IS_MINIGAME) {
     canvas.style.width = m.windowWidth + 'px';
     canvas.style.left = (window.innerWidth - m.windowWidth) / 2 + 'px';
   }
@@ -797,7 +800,8 @@ function frame(now: number) {
   beginFrame(now);
   if (!game) {
     renderMenu(api, freshUnlocked);
-    if (modal === 'chef') renderChefPicker(api);
+    if (modal === 'updates') renderUpdates(api);
+    else if (modal === 'chef') renderChefPicker(api);
     else if (modal === 'starter') renderStarterPicker(api);
     else if (modal === 'shop') renderShopModal(api);
     else if (modal === 'book') renderBook(api);
@@ -818,6 +822,7 @@ function frame(now: number) {
     else if (modal === 'receipt') renderReceipt(api);
     else if (modal === 'receiptPreview') renderReceiptPreview(api);
   }
+  syncFeedback(!privacyVisible() && (!modal || modal === 'updates' || modal === 'pause'));
   renderPrivacy();
   drawToast();
   hudAccum += dt;
@@ -855,6 +860,7 @@ function boot() {
     ttInit(() => toast('欢迎从抖音侧边栏回到夜市！'));
   }
   refreshMenu();
+  if (log.unread()) openModal('updates');
 
   bindTouch({
     start: onTouchStart,

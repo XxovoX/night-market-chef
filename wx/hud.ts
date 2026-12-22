@@ -1,6 +1,7 @@
 /**
  * 局内界面：HUD、颠勺按钮、触屏引导、三选一卡牌、暂停、倒地续摊、关底胜利演出、结算小票与小票预览。
  */
+import { feedbackArea } from './updates';
 import { dashButton } from '../web/dash';
 import {
   BOSS_DANMAKU,
@@ -645,6 +646,8 @@ export function renderPause(a: Api) {
   // 头部静音按钮
   const mx = box.x + box.w - 36 - 56 - 62;
   const my = box.y + 24;
+  text('反馈', mx-64,my+28,{size:26,color:C.gold,align:'center'});
+  feedbackArea(mx-120,my-4,108,64);
   fillRR(mx, my, 56, 56, 28, 'rgba(255,255,255,0.08)');
   iconCenter(G.iconSprites[menuHooks.isMuted() ? 'soundOff' : 'soundOn'], mx + 28, my + 28, 32);
   hot(mx, my, 56, 56, () => a.toggleMute());

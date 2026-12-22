@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { build } from 'esbuild';
+import { runInNewContext } from 'node:vm';
 
 // 1. 编译 game.ts 为内存 ESM 模块进行核心玩法全量测试
 const built = await build({
@@ -1808,5 +1809,47 @@ assert.equal(gBossEcon.result, '夜市销冠');
 assert.ok(gBossEcon.coins >= coinsBeforeKillBoss + 80, '喂服关底 Boss 应发放通关营业额赏金');
 const maxMilestones = MILESTONES.reduce((sum, m) => sum + m.reward, 0);
 assert.ok(maxMilestones < singleMaxCost * 0.15, '里程碑一次性金币不得直接冲垮局外成长曲线');
+
+// 30. 更新日志与已读状态守卫：三端各自独立、日期倒序、关闭后不再重复弹出且旧版不覆盖新版
+for (const f of ['assets/scripts/updates.ts', 'web/updates.ts', 'wx/updates.ts']) {
+  assert.ok(existsSync(f), `缺少更新日志与反馈模块: ${f}`);
+}
+const updatesBundle = await build({
+  entryPoints: ['assets/scripts/updates.ts'],
+  bundle: true,
+  format: 'cjs',
+  write: false,
+});
+const updatesMem = new Map();
+const updatesMod = { exports: {} };
+runInNewContext(updatesBundle.outputFiles[0].text, {
+  module: updatesMod,
+  exports: updatesMod.exports,
+  localStorage: {
+    getItem: (k) => (updatesMem.has(k) ? updatesMem.get(k) : null),
+    setItem: (k, v) => updatesMem.set(k, String(v)),
+  },
+});
+const { releases: getReleases, updateLog: getUpdateLog } = updatesMod.exports;
+for (const ed of ['wx', 'tt', 'web']) {
+  const list = getReleases(ed);
+  assert.ok(list.length >= 2, `${ed} 端更新日志至少保留两条记录`);
+  for (let i = 0; i < list.length; i++) {
+    assert.match(list[i].date, /^\d{4}-\d{2}-\d{2}$/, `${ed} 端日期格式应为 YYYY-MM-DD`);
+    assert.ok(Number.isInteger(list[i].revision) && list[i].revision >= 1);
+    assert.ok(Array.isArray(list[i].lines) && list[i].lines.length >= 1);
+    if (i > 0) assert.ok(list[i - 1].date >= list[i].date, `${ed} 端更新日志必须按日期倒序`);
+  }
+  const u = getUpdateLog(ed);
+  assert.equal(u.unread(), true, `${ed} 端首次打开应判定有未读更新`);
+  u.dismiss();
+  assert.equal(u.unread(), false, `${ed} 端关闭后同版本不得再次自动弹出`);
+}
+// 更高已读版本不会被旧包覆盖
+updatesMem.set('night_market_chef_updates_wx', '20991231001');
+const uOld = getUpdateLog('wx');
+assert.equal(uOld.unread(), false);
+uOld.dismiss();
+assert.equal(updatesMem.get('night_market_chef_updates_wx'), '20991231001', '旧包不得覆盖更新版本的已读进度');
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、角色/秘方/增益/味觉反应/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

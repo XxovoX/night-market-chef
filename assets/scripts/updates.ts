@@ -1,0 +1,43 @@
+export type Edition = 'wx' | 'tt' | 'web';
+interface Release {
+  date: string;
+  revision: number;
+  lines: string[];
+}
+
+// 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
+export function releases(edition: Edition): Release[] {
+  const latest = {
+    date: '2026-12-22', revision: 1,
+    lines: [
+      '绝活卡池重做，三选一能搭出更多流派。',
+      '后半场食客更多，普通食客更容易喂饱。',
+      '拖动颠勺可瞄准，暂停时可开启快划冲刺。',
+      '首页可以回看更新，也能随时写下建议。',
+    ],
+  };
+  const previous = {
+    wx: {date: '2026-12-21', revision: 1, lines: ['销冠榜可以看全服排名，也能和好友比成绩。']},
+    tt: {date: '2026-12-21', revision: 1, lines: ['可以分享本局录像，在抖音排行榜查看名次。']},
+    web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
+  };
+  return [latest, previous[edition]];
+}
+
+export function updateLog(edition: Edition) {
+  const entries = releases(edition);
+  const latest = entries[0];
+  const version = Number(latest.date.replace(/-/g, '')) * 1000 + latest.revision;
+  const key = 'night_market_chef_updates_' + edition;
+  function unread() {
+    try { return !(Number(localStorage.getItem(key)) >= version); }
+    catch { return true; }
+  }
+  return {
+    entries, unread,
+    dismiss() {
+      try { if (unread()) localStorage.setItem(key, String(version)); }
+      catch { /* 存储不可用时仍能关闭 */ }
+    },
+  };
+}

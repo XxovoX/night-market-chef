@@ -1,7 +1,7 @@
 /** 微信端界面与主循环共享的交互接口与弹窗枚举 */
 import type { Game, Save } from '../assets/scripts/game';
 
-export type Modal = null | 'chef' | 'starter' | 'shop' | 'book' | 'rank' | 'age' | 'pause' | 'revive' | 'receipt' | 'receiptPreview';
+export type Modal = null | 'updates' | 'chef' | 'starter' | 'shop' | 'book' | 'rank' | 'age' | 'pause' | 'revive' | 'receipt' | 'receiptPreview';
 
 export interface Prefs {
   starterIdx: number;

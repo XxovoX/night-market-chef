@@ -55,7 +55,7 @@ export function submitGlobal(result: Result) {
   void flush().catch(() => {}); // 下次打开榜单时重试，绝不阻塞结算
 }
 export async function globalBoard(): Promise<Board> {
-  while (pending) await flush();
+  try { while (pending) await flush(); } catch { /* 保留待传成绩，仍允许查看已有榜单 */ }
   if (cache && Date.now() - cache.at < 45000) return cache.board;
   const version = revision;
   const board = await call({action:'list'});

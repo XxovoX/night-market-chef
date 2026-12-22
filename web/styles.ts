@@ -43,6 +43,22 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;background:rgba(12,10,9,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:20}
 .hidden{display:none!important}
 
+.menu-info{display:flex;justify-content:center}
+.menu-info .menu-age-link,.modal-head .menu-age-link{padding:0 8px}
+dialog{margin:auto;padding:0;border:none;width:min(404px,92%);background:transparent;color:var(--ink)}
+dialog::backdrop{background:rgba(12,10,9,.76);backdrop-filter:blur(8px)}
+dialog .modal-box{max-height:84vh;max-height:84dvh}
+#updates .modal-foot{flex-direction:row}
+#updates .btn{flex:1}
+#updates time{color:var(--gold);font:600 14px var(--font-sans)}
+#updates p{position:relative;margin:0;padding-left:16px;font:400 15px/1.6 var(--font-sans)}
+#updates p::before{content:"";position:absolute;left:0;top:8px;width:6px;height:6px;border-radius:8px;background:var(--gold)}
+#updates p+time{margin-top:8px;padding-top:16px;border-top:1px solid var(--surface-hover)}
+#feedback textarea{background:var(--surface-soft);border:1px solid var(--surface-hover);border-radius:12px;resize:none;padding:12px;color:var(--ink);font:400 16px/1.5 var(--font-sans);user-select:text;-webkit-user-select:text;touch-action:auto}
+#feedback textarea:focus{outline:1px solid var(--gold)}
+#feedback small{text-align:right;color:var(--ink-muted)}
+#feedback output{font-size:14px;line-height:1.5}
+#feedback button:disabled{opacity:.48}
 /* 全局轻反馈 Toast */
 .toast{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top, 0px));transform:translateX(-50%) translateY(-8px);z-index:50;pointer-events:none;background:rgba(32,25,21,.96);color:var(--ink);font-size:13px;font-weight:500;padding:8px 16px;border-radius:20px;box-shadow:0 12px 32px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,228,196,.12);opacity:0;transition:opacity .2s,transform .2s;white-space:nowrap;font-variant-numeric:tabular-nums}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}

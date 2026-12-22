@@ -4,15 +4,6 @@ cloud.init({env: cloud.DYNAMIC_CURRENT_ENV});
 const db = cloud.database();
 const table = db.collection('chef_scores');
 
-let ready;
-async function ensureScores() {
-  try { await table.limit(1).get(); }
-  catch (error) {
-    if (!/not exist|doesn.t exist|不存在|not found|-502005/i.test(String(error))) throw error;
-    try { await db.createCollection('chef_scores'); }
-    catch (race) { await table.limit(1).get(); }
-  }
-}
 function visible(row, rank, id) {
   return {
     rank, score: row.score, chef: row.chef,
@@ -44,8 +35,6 @@ exports.main = async (event) => {
   const { OPENID, APPID } = cloud.getWXContext();
   if (!OPENID || !APPID) throw Error('请从微信小游戏进入');
   const id = createHash('sha256').update(APPID + ':' + OPENID).digest('hex').slice(0,24);
-  if (!ready) ready = ensureScores().catch(error => { ready = undefined; throw error; });
-  await ready;
   if (event.action === 'submit') return submit(id, event);
   if (event.action !== 'list') throw Error('不支持的操作');
   const [top, own] = await Promise.all([

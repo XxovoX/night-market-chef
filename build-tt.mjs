@@ -34,6 +34,7 @@ if (!ads.revive) console.warn('未配置 TT_AD_REVIVE，抖音端不展示广告
 await build({
   entryPoints: [join(root, 'wx', 'main.ts')],
   define: {
+    __TT_BUILD__: "true",
     __WX_CLOUD_ENV__: JSON.stringify(''),
     __WX_ADS__: JSON.stringify({}),
     __TT_ADS__: JSON.stringify(ads),

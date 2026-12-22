@@ -1,3 +1,4 @@
+import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
 import {
   BOSS_DANMAKU,
@@ -1942,6 +1943,7 @@ export function mountWebGame() {
   dashBtnEl.addEventListener('lostpointercapture', e => dashGesture.cancel(e.pointerId));
 
   window.addEventListener('keydown', (e) => {
+    if (updatesVisible()) return;
     const k = e.key.toLowerCase();
     setInputMode('keyboard');
     keys.add(k);
@@ -3852,6 +3854,7 @@ export function mountWebGame() {
   resize();
   syncMuteButtons();
   updateHintText();
+  const updatesVisible = setupUpdates();
   refreshMenu();
   requestAnimationFrame(loop);
 
