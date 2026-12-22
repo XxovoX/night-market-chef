@@ -135,7 +135,6 @@ export class Game {
   // 2.0 地面残留（臭豆腐毒雾 / 糖丝减速带 / 红油火带 / 茶阵 / 冷面灼烧酱痕）
   hazards: { kind: 'tofu' | 'sugar' | 'chili' | 'tea' | 'sauce'; x: number; y: number; r: number; life: number; tick: number }[] = []
   canPerfectDash = false
-  camZoomPulse = 0
   evoFlash = 0
   moveVx = 0
   moveVy = 0
@@ -195,7 +194,7 @@ export class Game {
     const requested = characterId < 0 ? save.chef || 0 : characterId | 0
     const cid = save.chefs && save.chefs[requested] ? requested : 0
     this.characterId = Math.max(0, Math.min(CHARACTERS.length - 1, cid))
-    this.max = this.hp = 100 + 15 * (save.mods[3] || 0) + (sw === 1 ? 15 : 0)
+    this.max = this.hp = 100 + 15 * (save.mods[3] || 0) + (sw === 1 ? 30 : 0)
     const kit = CHARACTERS[this.characterId]
     this.panelBonus = kit.panel
     if (kit.hpMul !== 1) {
@@ -435,9 +434,19 @@ export class Game {
   }
 
   /** 2.0 主动技：颠勺滑步（Wok Dash） */
+  dashTarget(ix: number, iy: number) {
+    const a = ix !== 0 || iy !== 0 ? Math.atan2(iy, ix) : this.facing
+    const reach = this.characterId === 3 ? 250 : this.characterId === 2 || this.characterId === 5 ? 110 : 150
+    return {
+      x: Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, this.player.x + Math.cos(a) * reach)),
+      y: Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, this.player.y + Math.sin(a) * reach)),
+      a,
+    }
+  }
+
   dash(ix = 0, iy = 0): boolean {
     if (this.result || this.choices.length || this.dashCd > 0) return false
-    const a = ix !== 0 || iy !== 0 ? Math.atan2(iy, ix) : this.facing
+    const { x: nx, y: ny, a } = this.dashTarget(ix, iy)
     this.facing = a
     this.dashCd = this.dashMaxCd
     this.dashInvuln = this.characterId === 3 ? 0.34 : 0.25
@@ -447,18 +456,13 @@ export class Game {
     if (this.hasHex(82)) {
       this.hazards.push({
         kind: 'chili',
-        x: (this.player.x + Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, this.player.x + Math.cos(a) * (this.characterId === 3 ? 250 : this.characterId === 2 || this.characterId === 5 ? 110 : 150)))) / 2,
-        y: (this.player.y + Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, this.player.y + Math.sin(a) * (this.characterId === 3 ? 250 : this.characterId === 2 || this.characterId === 5 ? 110 : 150)))) / 2,
+        x: (this.player.x + nx) / 2,
+        y: (this.player.y + ny) / 2,
         r: 56,
         life: 1.2,
         tick: 0,
       })
     }
-    const reach = this.characterId === 3 ? 250 : this.characterId === 2 || this.characterId === 5 ? 110 : 150
-
-    // 1. 先计算突进落点并检测「完美颠勺（Perfect Toss）」（避免起跳气浪先打爆油桶导致漏判）
-    const nx = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, this.player.x + Math.cos(a) * reach))
-    const ny = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, this.player.y + Math.sin(a) * reach))
     const perfectPad = 1 + 0.14 * (this.passives[12] || 0) + (this.hasHex(81) ? 0.08 : 0)
 
     let perfect = false
@@ -548,7 +552,6 @@ export class Game {
         this.perfectBuff = 3
         for (let wi = 0; wi < WEAPON_COUNT; wi++) this.cool[wi] *= 0.5
       }
-      this.camZoomPulse = 0.065
       this.hitstop = Math.max(this.hitstop, 0.05)
       this.addHeat(18)
       this.sound('crit')
@@ -714,6 +717,18 @@ export class Game {
       if (hPool.length) out.push(hPool[Math.floor(rand(hPool.length))])
     }
 
+    // 前三次普通升级优先给起手主菜，保留绝活、秘方、进化与换牌排除规则。
+    if (!this.chest && this.level <= 6 && out.length < 3 && !out.includes(BRANCH_BASE + this.starterWeapon * 2)) {
+      const starter = [this.starterWeapon, WEAPON_COUNT + this.starterWeapon].find(
+        id => priority.includes(id) && !exclude.includes(id) && !out.includes(id)
+      )
+      if (starter !== undefined) out.push(starter)
+    }
+    // 已经进化且仍只有一道主菜时，优先提供可搭配的新菜。
+    if (!this.chest && wSlots === 1 && this.weapons[this.starterWeapon] === 6 && out.length < 3) {
+      const dishes = normal.filter(id => id < WEAPON_COUNT && !exclude.includes(id))
+      if (dishes.length) out.push(dishes[Math.floor(rand(dishes.length))])
+    }
     const freshPrio = priority.filter((x) => !exclude.includes(x) && !out.includes(x))
     if (out.length < 3 && freshPrio.length) {
       out.push(...freshPrio.splice(Math.floor(rand(freshPrio.length)), 1))
@@ -812,7 +827,6 @@ export class Game {
     this.dashInvuln = 3.0
     this.hurt = 0.5
     this.enemyBullets.length = 0
-    this.camZoomPulse = 0.08
     this.evoFlash = 0.4
     this.sound('fever')
     this.onEffect('evo', this.player.x, this.player.y)
@@ -943,7 +957,6 @@ export class Game {
       this.checkWeaponUnlocks()
       this.persist()
       this.evoFlash = 0.45
-      this.camZoomPulse = 0.08
       this.onEffect('evo', this.player.x, this.player.y)
       this.say((this.golden[idx] ? '黄金配方 · 招牌套餐：' : '招牌套餐：') + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
@@ -1455,7 +1468,6 @@ export class Game {
 
     if (crit) {
       this.sound('crit')
-      if (this.hexes[4] || isBossOrElite) this.hitstop = Math.max(this.hitstop, 0.025)
       if (this.hexes[4] && e.kind !== 7) this.knockback(e, aim(this.player, e), 24)
       // 秘制沙茶酱满级：暴击时 30% 概率弹出小型沙茶弹丸
       if (!isSecondary && this.passives[3] >= 3 && this.satayCd <= 0 && rand(1) < 0.3) {
@@ -1640,7 +1652,6 @@ export class Game {
     const coinVal = Math.max(1, ENEMY_STATS[e.kind][4])
     // 精英怪爆出高面额经验晶石与大额金币（收敛颗粒数，保持总收益不变）
     if (e.kind === 5) {
-      this.camZoomPulse = Math.max(this.camZoomPulse, 0.05)
       for (let k = 0; k < 3; k++) {
         const a = (TAU * k) / 3 + rand(0.3)
         const sp = 135 + rand(65)
@@ -1768,11 +1779,11 @@ export class Game {
   orbit(fn: (p: Point, outer: boolean) => void) {
     const l = this.weapons[1]
     if (!l) return
-    const total = l === 6 ? 10 : Math.min(5, l + 1)
+    const total = l === 6 ? 10 : Math.min(5, l + 2)
     for (let j = 0; j < total; j++) {
       const outer = j >= 5
-      const a = (outer ? -this.spin : this.spin) + (TAU * j) / Math.min(5, l + 1)
-      const r = (outer ? 148 : 92) * this.range
+      const a = (outer ? -this.spin : this.spin) + (TAU * j) / Math.min(5, l + 2)
+      const r = (outer ? 174 : 98) * this.range
       fn({ x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r }, outer)
     }
   }
@@ -1874,7 +1885,6 @@ export class Game {
     this.bossInvuln = Math.max(0, this.bossInvuln - dt)
     const elasticLeak = (this.boss && this.boss.maxHp > 0 ? this.boss.maxHp : BOSS_MAX_HP) * BOSS_ELASTIC_RATIO
     this.bossSecDmg = Math.max(0, this.bossSecDmg - elasticLeak * dt)
-    this.camZoomPulse = Math.max(0, this.camZoomPulse - dt * 0.28)
     this.evoFlash = Math.max(0, this.evoFlash - dt)
     // 首站城市限定招牌菜（杭州 · 龙井虾仁）：茶香回甘，定时回复耐心
     this.cityDishCd -= dt
@@ -1943,7 +1953,7 @@ export class Game {
         (this.dashHaste > 0 ? 1.2 : 1) *
         (this.blindTimer > 0 && !this.effects.has('buff_plum_juice') ? 0.65 : 1)
     )
-    const s = (215 * dt * moveMul) / Math.max(1, Math.hypot(x, y))
+    const s = ((this.difficulty === 0 ? 232 : 215) * dt * moveMul) / Math.max(1, Math.hypot(x, y))
     p.x = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, p.x + x * s))
     p.y = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, p.y + y * s))
     const mLen = Math.hypot(x, y) || 1
@@ -2110,7 +2120,6 @@ export class Game {
         if (this.bossPhase === 1 && e.hp <= e.maxHp * 0.5) {
           this.bossPhase = 2
           this.bossInvuln = 1.5 // 1.5 秒狂暴转场无敌保护，防止高爆发直接蒸发跳过二阶段演出
-          this.camZoomPulse = 0.08
           this.rivalSay(CURRENT_CITY.bossTauntPhase2)
           this.say('博主二阶段！躲聚光灯打辣油桶')
           this.spotlights = [
@@ -2290,7 +2299,7 @@ export class Game {
         b.life = 0
         this.enemyBullets.splice(idx, 1)
         if (this.dashInvuln <= 0 && this.bulletHurtCd <= 0) {
-          this.bulletHurtCd = 0.2
+          this.bulletHurtCd = this.difficulty === 0 ? 0.5 : 0.2
           this.damagePlayer(b.dmg || 10)
           this.applyBlind(b.kind === 'flash' ? 1.0 : 1.5)
           if (this.result) return
@@ -2303,16 +2312,16 @@ export class Game {
       const a = aim(sp, p)
       move(sp, a, dt * 118)
       if (dist(sp, p) <= sp.r ** 2 && this.spotlightDmgCd <= 0) {
-        this.spotlightDmgCd = 0.4
+        this.spotlightDmgCd = this.difficulty === 0 ? 0.65 : 0.4
         this.damagePlayer(6)
         if (this.result) return
       }
     }
 
     if (damage && this.hurt <= 0 && this.dashInvuln <= 0) {
-      this.hurt = gingerHurtGrace(this.passives[9] || 0)
-      const openingDmgScale = this.time < 10 ? 0.55 : 1
-      this.damagePlayer(damage * 0.34 * openingDmgScale)
+      this.hurt = gingerHurtGrace(this.passives[9] || 0) + (this.difficulty === 0 ? 0.15 : 0)
+      const contactScale = this.time < 10 ? 0.55 : this.difficulty === 0 ? 0.85 : 1
+      this.damagePlayer(damage * 0.34 * contactScale)
       if (this.result) return
     }
 
@@ -2340,10 +2349,11 @@ export class Game {
     }
 
     const pickupR =
-      145 *
+      (this.difficulty === 0 ? 206 : 164) *
       (1 + 0.12 * (this.save.mods[2] || 0) + 0.18 * (this.passives[7] || 0) + (this.hexes[0] ? 0.25 : 0)) *
       (this.characterId === 4 ? 1.25 : 1)
     const xpMul =
+      (this.level < 11 ? (this.difficulty === 0 ? 1.45 : 1.15) : 1) *
       (1 + 0.08 * (this.save.mods[4] || 0)) *
       (this.hexes[7] && this.magnet > 0 ? 1.2 : 1) *
       (1 + 0.07 * (this.passives[15] || 0)) *

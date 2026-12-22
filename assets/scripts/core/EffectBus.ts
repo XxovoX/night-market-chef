@@ -83,7 +83,13 @@ export class EffectBus {
 
   spawn(host: BuffHost, x: number, y: number, id: string, source = 'unknown'): Thing | null {
     const cfg = BUFF_BY_ID[id]
-    if (!cfg || this.groundCount(host) >= GROUND_BUFF_CAP) return null
+    if (!cfg) return null
+    if (this.groundCount(host) >= GROUND_BUFF_CAP) {
+      if (source !== 'elite' && source !== 'reviewer' && source !== 'rider_barrel' && source !== 'first_barrel') return null
+      const ordinary = host.loot.items.find(q => q.life > 0 && q.kind === LOOT_BUFF && q.source === 'trash')
+      if (!ordinary) return null
+      ordinary.life = 0
+    }
     const q = host.loot.add(LOOT_BUFF, x, y, 999)
     q.label = cfg.id
     q.source = source
@@ -113,7 +119,6 @@ export class EffectBus {
     for (let i = 0; i < count; i++) {
       const gate = Math.min(1, chance * this.dropMul(host))
       if (gate < 1 && this.nextUnit() >= gate) continue
-      if (this.groundCount(host) >= GROUND_BUFF_CAP) break
       const id = rollBuffId(this.nextUnit())
       const spread = (i - (count - 1) / 2) * 28
       const item = this.spawn(host, x + spread, y, id, source)

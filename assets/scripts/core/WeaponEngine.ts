@@ -22,15 +22,16 @@ export function stepWeapons(game: Game, dt: number) {
 
   // 1. 小笼包蒸笼环绕（AOE护身：清脆皮+续航，蟹黄爆汁分支溅射减速，叠笼疾转分支高速暴击）
   game.orbit((o, outer) =>
-    game.grid.around(o, 22 + game.weapons[1] * 1.4, (e) => {
+    game.grid.around(o, 31 + game.weapons[1] * 1.4, (e) => {
       if (e.power > game.clock) return
       const up = game.weapons[1] === 6
       e.power = game.clock + (up ? 0.25 : 0.3) / speed
-      const base = up ? 28 : 8 + (game.weapons[1] - 1) * 2.5
-      game.hit(e, 1, base)
+      const base = up ? 34 : (game.starterWeapon === 1 ? 14 : 12) + (game.weapons[1] - 1) * 3.2
+      game.hit(e, 1, e.kind === 7 ? base * 1.55 : base)
+      if (e.kind < 4 && e.life > 0 && !e.leave) game.knockback(e, aim(p, e), 18)
       if (game.weaponBranch[1] === 1) {
-        const splashR = up ? 76 : 58
-        const splashDmg = up ? 14 : base * 0.45
+        const splashR = up ? 104 : 94
+        const splashDmg = up ? 18 : base * 0.72
         game.grid.around(e, splashR, (b) => {
           b.slow = Math.max(b.slow, up ? 2.5 : 1.8)
           if (b !== e) game.hit(b, 1, splashDmg, true)
@@ -59,13 +60,13 @@ export function stepWeapons(game: Game, dt: number) {
 
     const lvCdMul = up ? 1 : Math.max(0.7, 1 - 0.07 * (l - 1))
     const cooldowns = [
-      up ? 0.45 : 0.8, // 0 烤串（单体/穿透）
+      up ? 0.45 : 0.72, // 0 烤串（单体/穿透）
       0, // 1 蒸笼（AOE护身）
-      up ? 2.2 : 2.35, // 2 火锅（AOE阵地）
-      up ? 1.0 : 1.05, // 3 牛肉丸（弹射）
+      up ? 2.2 : 2.08, // 2 火锅（AOE阵地）
+      up ? 1.0 : 0.91, // 3 牛肉丸（弹射）
       up ? 1.15 : 1.35, // 4 烤冷面（直线穿透）
-      up ? 1.35 : 1.55, // 5 工夫茶（Boss狙击）
-      up ? 1.55 : 2.05, // 6 臭豆腐（AOE易伤+控场）
+      up ? 1.35 : 1.42, // 5 工夫茶（Boss狙击）
+      up ? 1.35 : 1.6, // 6 臭豆腐（AOE易伤+控场）
       up ? 1.55 : 1.65, // 7 糖画（自动巡猎）
     ]
     const branchCdMul =
@@ -75,7 +76,7 @@ export function stepWeapons(game: Game, dt: number) {
 
     if (i === 6) {
       // 臭豆腐螺蛳粉：真实向外扩散的冲击波（十里飘香加范围强推，浓汤回震向内二次投喂）
-      const r = (up ? 210 : 112 + l * 18) * game.range * (game.weaponBranch[6] === 1 ? 1.28 : 1)
+      const r = (up ? 280 : 160 + l * 20) * game.range * (game.weaponBranch[6] === 1 ? 1.28 : 1)
       const wave = game.shots.add(6, p.x, p.y, 0.38)
       wave.r = r
       wave.power = up ? 1 : 0
@@ -107,8 +108,8 @@ export function stepWeapons(game: Game, dt: number) {
     const count =
       i === 0
         ? up
-          ? 16 // 12 散射 + 4 聚焦锁定
-          : l
+          ? 16 // 10 散射 + 6 聚焦锁定
+          : l + 1
         : i === 2
         ? up
           ? 9
@@ -174,14 +175,15 @@ export function stepWeapons(game: Game, dt: number) {
         if (pools >= 18 && oldestPool) oldestPool.life = 0
       }
       const q = game.shots.add(i, p.x, p.y, life)
-      const baseAngle = target ? aim(p, target) : rand(TAU)
+      const focus = i === 0 && up && game.boss && game.boss.life > 0 ? game.boss : target
+      const baseAngle = focus ? aim(p, focus) : rand(TAU)
       if (i === 0) {
         if (up) {
-          const ringCount = game.weaponBranch[0] === 1 ? 14 : 12
+          const ringCount = game.weaponBranch[0] === 1 ? 12 : 10
           const focusCount = shotCount - ringCount
           if (j < ringCount) q.angle = baseAngle + (TAU * j) / ringCount
           else {
-            const focusStep = game.weaponBranch[0] === 2 ? 0.05 : 0.12
+            const focusStep = game.weaponBranch[0] === 2 ? 0.045 : 0.105
             q.angle = baseAngle + (j - ringCount - (focusCount - 1) / 2) * focusStep
           }
         } else {
@@ -239,6 +241,7 @@ export function stepWeapons(game: Game, dt: number) {
   }
 
   // 3. 更新所有投射物/召唤物
+  let dragonOnBoss = false
   const projSpeedMul = (1 + 0.1 * game.passives[3]) * (game.synergyLevel('street') >= 2 ? 1.2 : 1)
   for (const q of game.shots.items) {
     q.life -= dt
@@ -283,7 +286,7 @@ export function stepWeapons(game: Game, dt: number) {
       }
       if ((q.wait -= dt) <= 0) {
         q.wait = 0.5 / speed
-        const burnDmg = up ? 25 : 5 + (l - 1) * 1.6
+        const burnDmg = up ? 33 : 5 + (l - 1) * 1.6
         game.grid.around(q, q.r, (e) => {
           if (game.clock - e.burnTick > 0.34) {
             e.burnTick = game.clock
@@ -292,7 +295,7 @@ export function stepWeapons(game: Game, dt: number) {
           if (e.burnCount >= 2) return
           e.burnCount++
           if (isWhiteBroth && e.life > 0) e.slow = Math.max(e.slow, 2.0)
-          game.hit(e, 2, burnDmg, false, isWhiteBroth ? 'fresh' : undefined)
+          game.hit(e, 2, up && e.kind === 7 ? burnDmg * 1.45 : burnDmg, false, isWhiteBroth ? 'fresh' : undefined)
         })
       }
       continue
@@ -310,7 +313,7 @@ export function stepWeapons(game: Game, dt: number) {
       game.grid.around(p, curR, (e) => {
         if (q.hits.has(e) || e.life <= 0) return
         q.hits.add(e)
-        game.hit(e, 6, up ? 52 : 15 + (l - 1) * 7.5)
+        game.hit(e, 6, up ? (e.kind === 7 ? 92 : 58) : 18 + (l - 1) * 7.5)
         if (e.life > 0) {
           const dRatio = Math.min(1, Math.sqrt(dist(p, e)) / Math.max(1, q.r))
           const falloff = 1.1 - dRatio * 0.45
@@ -326,7 +329,7 @@ export function stepWeapons(game: Game, dt: number) {
       if (game.weaponBranch[6] === 2 && prog > 0.92 && q.chemCd <= 0) {
         q.chemCd = 1
         game.onEffect('dash', p.x, p.y, 6)
-        const echo = (up ? 52 : 15 + (l - 1) * 7.5) * 0.55
+        const echo = (up ? 58 : 18 + (l - 1) * 7.5) * 0.55
         game.grid.around(p, curR * 0.85, (b) => {
           if (b.life > 0 && b.kind !== 8) game.hit(b, 6, echo, true)
         })
@@ -403,20 +406,24 @@ export function stepWeapons(game: Game, dt: number) {
       continue
     }
     if (i === 7) {
-      const tgt = game.weaponBranch[7] === 2 ? game.priorityTarget(q) : game.nearest(q)
+      // 一条金龙追首领，其余优先保护摊车，避免冲锋时整队远离玩家。
+      const chaseBoss = up && !dragonOnBoss && game.boss && game.boss.life > 0
+      const tgt = chaseBoss ? game.boss : game.weaponBranch[7] === 2 ? game.priorityTarget(p) : game.nearest(p)
+      if (chaseBoss) dragonOnBoss = true
       if (tgt) q.angle = aim(q, tgt)
-      const sugarSpd = (up ? 440 : 320 + l * 18) * projSpeedMul * (game.weaponBranch[7] === 2 ? 1.35 : 1)
+      const sugarSpd = (up ? 560 : 420 + l * 18) * projSpeedMul * (game.weaponBranch[7] === 2 ? 1.35 : 1)
       move(q, q.angle, dt * sugarSpd)
       if ((up || game.weaponBranch[7] === 1) && Math.floor(q.age * 2.5) > Math.floor((q.age - dt) * 2.5) && game.hazards.length < 20) {
         game.hazards.push({ kind: 'sugar', x: q.x, y: q.y, r: 46, life: 2.0, tick: 0 })
       }
       if ((q.wait -= dt) <= 0) {
         let touched = false
-        game.grid.around(q, q.r + 12, (e) => {
-          game.hit(e, 7, up ? 24 : 11 + (l - 1) * 1.6)
+        game.grid.around(q, q.r + (up ? 116 : 62 + l * 9), (e) => {
+          game.hit(e, 7, up ? (e.kind === 7 ? 76 : 40) : 10 + (l - 1) * 1.8)
+          if (e.kind < 4) e.slow = Math.max(e.slow, 0.45)
           touched = true
         })
-        if (touched) q.wait = up ? 0.3 : 0.38
+        if (touched) q.wait = up ? 0.22 : 0.38
       }
       continue
     }
@@ -452,13 +459,19 @@ export function stepWeapons(game: Game, dt: number) {
         : i === 0
         ? up
           ? 19
-          : 16 + (l - 1) * 2.2
+          : 9 + (l - 1) * 4.25
         : mainBallBase
       if (i === 3 && game.weaponBranch[3] === 2 && !isSataySub && !isBranchSub) {
         baseHit *= 1 + 0.15 * Math.min(4, q.power)
       }
       game.hit(e, i, baseHit, isSplit || isSataySub || isBranchSub)
-      if (i === 0 && (up || game.weaponBranch[0] === 1) && e.life > 0) game.knockback(e, q.angle, up ? 24 : 14)
+      // 未进化的牛肉丸弹射时兼顾相邻食客，单个目标不会重复吃到溅射。
+      if (i === 3 && !up && !isSataySub && !isBranchSub) {
+        game.grid.around(q, 78, other => {
+          if (other !== e && other.kind < 5) game.hit(other, 3, baseHit * 0.65, true)
+        })
+      }
+      if (i === 0 && e.kind !== 7 && (up || game.weaponBranch[0] === 1) && e.life > 0) game.knockback(e, q.angle, up ? 24 : 14)
       if (i === 3 && e.life > 0 && e.kind !== 7 && e.kind !== 8) game.knockback(e, q.angle, 18)
       if (i === 3 && game.weaponBranch[3] === 1 && !isSataySub && !isBranchSub && q.power > 0 && q.power % 3 === 0) {
         const sub = game.shots.add(3, q.x, q.y, 1.2)
@@ -472,7 +485,6 @@ export function stepWeapons(game: Game, dt: number) {
         q.power++
         if (up && q.power % 5 === 0) {
           game.sound('boom')
-          game.hitstop = Math.max(game.hitstop, 0.04)
           game.grid.around(q, 132, (b) => game.hit(b, 3, 90, true))
           game.loot.add(1, q.x, q.y).power = 6
           game.onEffect('boom', q.x, q.y, 3)

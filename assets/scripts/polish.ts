@@ -107,7 +107,6 @@ export class FxPool {
   private maxCount = 220;
   private replaceIdx = 0;
   private texCache = new Map<string, HTMLCanvasElement>();
-  shake = 0;
 
   private getTex(shape: 'ring' | 'smoke' | 'spark' | 'dot', color: string): HTMLCanvasElement | null {
     if (typeof document === 'undefined') return null;
@@ -211,17 +210,14 @@ export class FxPool {
       this.spawn(x, y, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 0.16, 7.5, '#ffe066', 'spark');
       // 分武器差异化命中打击感反馈
       if (weaponIdx === 1) {
-        this.shake = Math.max(this.shake, 1.4);
         this.spawn(x, y, 0, -26, 0.28, 13, 'rgba(255,248,236,0.62)', 'smoke');
         this.spawn(x, y, 0, 0, 0.18, 28, '#f5d08a', 'ring');
       } else if (weaponIdx === 2) {
-        this.shake = Math.max(this.shake, 1.5);
         for (let i = 0; i < 5; i++) {
           const a = Math.random() * TAU;
           this.spawn(x, y, Math.cos(a) * 115, Math.sin(a) * 115 - 28, 0.26, 5, '#ff4d2e', 'dot', 180);
         }
       } else if (weaponIdx === 3) {
-        this.shake = Math.max(this.shake, 3.8);
         this.spawn(x, y, 0, 0, 0.22, 40, '#ffe066', 'ring');
         this.spawn(x, y, 0, 0, 0.14, 22, '#ffffff', 'ring');
         for (let i = 0; i < 7; i++) {
@@ -230,19 +226,16 @@ export class FxPool {
           this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.26, 6, i % 2 === 0 ? '#fff5c0' : '#ffb347', 'spark');
         }
       } else if (weaponIdx === 4) {
-        this.shake = Math.max(this.shake, 2.0);
         for (let i = 0; i < 6; i++) {
           const a = Math.random() * TAU;
           this.spawn(x, y, Math.cos(a) * 155, Math.sin(a) * 155, 0.24, 6.2, '#fbbf24', 'spark');
         }
       } else if (weaponIdx === 5) {
-        this.shake = Math.max(this.shake, 1.6);
         for (let i = 0; i < 5; i++) {
           const a = Math.random() * TAU;
           this.spawn(x, y, Math.cos(a) * 130, Math.sin(a) * 130, 0.22, 4.8, '#fde68a', 'spark');
         }
       } else if (weaponIdx === 6) {
-        this.shake = Math.max(this.shake, 4.8);
         this.spawn(x, y, 0, 0, 0.28, 42, '#4ade80', 'ring');
       } else if (weaponIdx === 7) {
         for (let i = 0; i < 5; i++) {
@@ -250,7 +243,6 @@ export class FxPool {
           this.spawn(x, y, Math.cos(a) * 110, Math.sin(a) * 110, 0.28, 6.5, '#ffe066', 'spark');
         }
       } else {
-        this.shake = Math.max(this.shake, 1.4);
         for (let i = 0; i < 4; i++) {
           const a = Math.random() * TAU;
           const sp = 105 + Math.random() * 135;
@@ -258,7 +250,6 @@ export class FxPool {
         }
       }
     } else if (kind === 'crit') {
-      this.shake = Math.max(this.shake, 4.6);
       this.spawn(x, y, 0, 0, 0.24, 42, '#ffe066', 'ring');
       for (let i = 0; i < 9; i++) {
         const a = (TAU * i) / 9 + Math.random() * 0.3;
@@ -297,7 +288,6 @@ export class FxPool {
         this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 24, 0.28, 5, '#ffe066', 'spark');
       }
     } else if (kind === 'boom') {
-      this.shake = Math.max(this.shake, 7.8);
       this.spawn(x, y, 0, 0, 0.36, 122, '#ffd65a', 'ring');
       for (let i = 0; i < 16; i++) {
         const a = (TAU * i) / 16 + Math.random() * 0.2;
@@ -305,7 +295,6 @@ export class FxPool {
         this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.42, 6, i % 2 ? '#ff8a3d' : '#ffe066', 'spark');
       }
     } else if (kind === 'fever' || kind === 'evo') {
-      this.shake = Math.max(this.shake, 8.8);
       this.spawn(x, y, 0, 0, 0.5, 168, kind === 'evo' ? '#ffd65a' : '#ff7b3b', 'ring');
       for (let i = 0; i < 24; i++) {
         const a = (TAU * i) / 24;
@@ -313,7 +302,6 @@ export class FxPool {
         this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.55, 7, i % 2 ? '#ffd65a' : '#ff6b4a', 'spark');
       }
     } else if (kind === 'dash') {
-      this.shake = Math.max(this.shake, 4.5);
       this.spawn(x, y, 0, 0, 0.3, 130, '#ffd65a', 'ring');
       for (let i = 0; i < 12; i++) {
         const a = (TAU * i) / 12 + Math.random() * 0.2;
@@ -321,7 +309,6 @@ export class FxPool {
         this.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.32, 6, i % 2 ? '#ffe066' : '#ff8a3d', 'spark');
       }
     } else if (kind === 'hurt') {
-      this.shake = Math.max(this.shake, 6.2);
       for (let i = 0; i < 6; i++) {
         const a = Math.random() * TAU;
         this.spawn(x, y, Math.cos(a) * 120, Math.sin(a) * 120, 0.28, 5, '#ff5252', 'dot');
@@ -383,7 +370,6 @@ export class FxPool {
   }
 
   emitFirework(x: number, y: number, palette = ['#ffe066', '#ff7aa2', '#7dd3fc', '#ff8a3d']) {
-    this.shake = Math.max(this.shake, 5.5);
     const ringCol = palette[Math.floor(Math.random() * palette.length)];
     this.spawn(x, y, 0, 0, 0.55, 135, ringCol, 'ring');
     for (let i = 0; i < 20; i++) {
@@ -395,7 +381,6 @@ export class FxPool {
   }
 
   update(dt: number) {
-    this.shake = Math.max(0, this.shake - dt * 24);
     let n = 0;
     for (const p of this.list) {
       p.life -= dt;

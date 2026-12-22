@@ -1,6 +1,7 @@
 /**
  * 局内界面：HUD、颠勺按钮、触屏引导、三选一卡牌、暂停、倒地续摊、关底胜利演出、结算小票与小票预览。
  */
+import { dashButton } from '../web/dash';
 import {
   BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
@@ -30,7 +31,7 @@ import { platform } from '../assets/scripts/platform';
 import { CHEF_ACTIVE_SHORT, CHOICE_META, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
 import { formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
-import { getMetrics, hapticLight, IS_TT, sprite } from './env';
+import { getMetrics, IS_TT, sprite } from './env';
 import { G } from './gfx';
 import { hasAffordableUpgrade, menuHooks, spiceIconPath, spiceLabel } from './menu';
 import { beginScroll, button, C, centeredBox, clamp, drawImg, endScroll, fillRR, fillRect, hot, iconCenter, measure, modalFrame, para, text, toast, ui, W, wrapLines } from './ui';
@@ -370,7 +371,7 @@ export function renderHud(a: Api) {
     const fade = clamp((6 - g.time) / 0.8, 0, 1);
     ctx.save();
     ctx.globalAlpha = fade;
-    const label = hudState.movedInRun ? '点右下角「颠勺」冲刺' : '滑动屏幕移动摊车';
+    const label = hudState.movedInRun ? '拖动技能瞄准，松手冲刺' : '滑动屏幕移动摊车';
     const tw = measure(label, 22, 600) + 36;
     if (!hudState.movedInRun) {
       const gx = W / 2;
@@ -403,9 +404,7 @@ export function renderHud(a: Api) {
   }
 
   // 8. 颠勺按钮（右下角）
-  const r = 78;
-  const dcx = W - 104;
-  const dcy = ui.H - 122;
+  const { r, x: dcx, y: dcy } = dashButton(W, ui.H);
   const dashName = CHEF_ACTIVE_SHORT[g.characterId] || '颠勺';
   const cooling = g.dashCd > 0;
   const perfect = !cooling && g.canPerfectDash;
@@ -449,13 +448,6 @@ export function renderHud(a: Api) {
   text(dashName, dcx, dcy - 12, { size: 31, weight: 700, family: 'display', color: perfect ? '#241218' : '#fff', align: 'center' });
   text(cooling ? `${g.dashCd.toFixed(1)}s` : perfect ? '完美!' : '就绪', dcx, dcy + 24, { size: 22, weight: 600, color: perfect ? '#241218' : 'rgba(255,255,255,0.92)', align: 'center' });
   ctx.restore();
-  hot(dcx - r - 8, dcy - r - 8, r * 2 + 16, r * 2 + 16, () => {
-    a.unlockSound();
-    a.play('ui_tap');
-    a.triggerDash();
-    hudState.dashedInRun = true;
-    hapticLight();
-  });
 }
 
 // ===================== 三选一卡牌 =====================
@@ -672,6 +664,15 @@ export function renderPause(a: Api) {
   const w = c.w;
   const chef = CHARACTERS[g.characterId] || CHARACTERS[0];
 
+  button({
+    x, y: cy, w, h: 68, kind: 'ghost', size: 26,
+    label: '快划冲刺 · ' + (a.prefs.swipeDash ? '已开' : '已关'),
+    onTap: () => {
+      a.prefs.swipeDash = !a.prefs.swipeDash;
+      a.persistPrefs();
+    },
+  });
+  cy += 82;
   // 摊主信息条
   const passiveLines = wrapLines(chef.passive, w - 116, 21, 500, 'sans');
   const chefBarH = Math.max(96, 34 + passiveLines.length * 28 + 30);

@@ -1,3 +1,4 @@
+import { dashGesture } from './web/dash';
 import {
   BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
@@ -87,6 +88,7 @@ interface Prefs {
   starterIdx: number;
   difficultyIdx: number;
   muted: boolean;
+  swipeDash?: boolean;
 }
 
 function loadPrefs(): Prefs {
@@ -96,6 +98,7 @@ function loadPrefs(): Prefs {
       starterIdx: Math.max(0, Math.min(WEAPON_COUNT - 1, Number(raw?.starterIdx) | 0)),
       difficultyIdx: Math.max(0, Math.min(DIFFICULTIES.length - 1, Number(raw?.difficultyIdx) | 0)),
       muted: raw?.muted === true,
+      swipeDash: raw?.swipeDash === true,
     };
   } catch {
     return { starterIdx: 0, difficultyIdx: 0, muted: false };
@@ -941,6 +944,7 @@ export function mountWebGame() {
     hideEquipTip();
     paused = true;
     keys.clear();
+    dashGesture.cancel();
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
@@ -1423,6 +1427,7 @@ export function mountWebGame() {
     movedInRun = false;
     dashedInRun = false;
     hintDismissed = false;
+    dashGesture.cancel();
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
@@ -1464,6 +1469,7 @@ export function mountWebGame() {
     victoryPhase = 'idle';
     victoryTimer = 0;
     keys.clear();
+    dashGesture.cancel();
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
@@ -1894,7 +1900,7 @@ export function mountWebGame() {
     updateHud();
   };
 
-  function triggerDash() {
+  function triggerDash(aim?: { x: number; y: number }) {
     if (!game || paused || game.result || game.choices.length || game.pendingRevive) return;
     let ix = joy.active ? joy.dx : 0;
     let iy = joy.active ? joy.dy : 0;
@@ -1902,19 +1908,36 @@ export function mountWebGame() {
     if (keys.has('s') || keys.has('arrowdown')) iy += 1;
     if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
     if (keys.has('d') || keys.has('arrowright')) ix += 1;
-    if (game.dash(ix, iy)) {
+    if (game.dash(aim?.x ?? ix, aim?.y ?? iy)) {
       dashedInRun = true;
       // 颠勺成功给一次轻量触感反馈（用户主动、低频）
       platform.xhsHaptic('light');
     }
   }
 
-  $('btn-dash').addEventListener('pointerdown', (e) => {
+  const swipeButton = $('btn-swipe-dash');
+  function syncSwipe() {
+    swipeButton.textContent = '快划冲刺 · ' + (prefs.swipeDash ? '已开' : '已关');
+    swipeButton.setAttribute('aria-pressed', String(!!prefs.swipeDash));
+  }
+  swipeButton.onclick = () => {
+    prefs.swipeDash = !prefs.swipeDash;
+    persistPrefs(prefs);
+    syncSwipe();
+  };
+  syncSwipe();
+
+  dashBtnEl.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     if (e.pointerType === 'touch') setInputMode('touch');
     sound.unlock();
-    triggerDash();
+    if (game && !paused && !game.dashCd && !game.choices.length && !game.result && !game.pendingRevive &&
+        dashGesture.begin(e.pointerId, stagePoint(e))) dashBtnEl.setPointerCapture(e.pointerId);
   });
+  dashBtnEl.addEventListener('pointermove', e => dashGesture.move(e.pointerId, stagePoint(e)));
+  dashBtnEl.addEventListener('pointerup', e => dashGesture.release(e.pointerId, stagePoint(e), triggerDash));
+  dashBtnEl.addEventListener('pointercancel', e => dashGesture.cancel(e.pointerId));
+  dashBtnEl.addEventListener('lostpointercapture', e => dashGesture.cancel(e.pointerId));
 
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
@@ -2009,7 +2032,9 @@ export function mountWebGame() {
     hideEquipTip();
     if (e.pointerType === 'touch') setInputMode('touch');
     if (!game || paused || game.result || game.choices.length || game.pendingRevive) return;
+    if (joy.active) return;
     const pt = stagePoint(e);
+    if (prefs.swipeDash && !game.dashCd) dashGesture.startSwipe(e.pointerId, pt, Date.now());
     joy.active = true;
     joy.id = e.pointerId;
     joy.ox = joy.x = pt.x;
@@ -2034,6 +2059,8 @@ export function mountWebGame() {
   });
   const releaseJoy = (e: PointerEvent) => {
     if (!joy.active || e.pointerId !== joy.id) return;
+    if (e.type === 'pointerup') dashGesture.endSwipe(e.pointerId, stagePoint(e), Date.now(), triggerDash);
+    else dashGesture.cancel(e.pointerId);
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
@@ -2274,7 +2301,7 @@ export function mountWebGame() {
         touchGuideEl.classList.remove('hidden', 'fade-out');
         if (movedInRun) {
           touchGuideEl.classList.add('step-dash');
-          setText(guideLabelEl, '点右下角「颠勺」冲刺');
+          setText(guideLabelEl, '拖动技能瞄准，松手冲刺');
         } else {
           touchGuideEl.classList.remove('step-dash');
           setText(guideLabelEl, '滑动屏幕移动摊车');
@@ -2427,7 +2454,6 @@ export function mountWebGame() {
       victoryTimer = 1.35;
       victoryFxAccum = 0;
       victoryPopIdx = 0;
-      game.camZoomPulse = 0.085;
       sound.play('victory');
       const bx = game.boss ? game.boss.x : game.player.x;
       const by = game.boss ? game.boss.y : game.player.y - 60;
@@ -2601,12 +2627,8 @@ export function mountWebGame() {
       return;
     }
 
-    const sx = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
-    const sy = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
-    const zoom = 1 + game.camZoomPulse;
     ctx.save();
-    ctx.translate(cx + sx, cy + sy);
-    if (zoom > 1.001) ctx.scale(zoom, zoom);
+    ctx.translate(cx, cy);
     ctx.translate(-camX, -camY);
 
     // 当前视口世界坐标边界：所有场景实体先剔除屏外对象，后期高密度战斗可省下大量不可见绘制
@@ -3042,12 +3064,11 @@ export function mountWebGame() {
       const strideTilt = isStaticProp ? 0 : (stepFrame === 0 ? -0.075 : 0.075) * (e.fire > 0 ? 1.55 : 1);
       const strideLift = isStaticProp ? 0 : stepFrame === 0 ? 2.4 : 0;
       const sqWave = e.squish > 0 ? Math.sin((e.squish / 0.16) * Math.PI) : 0;
-      const hitJitterX = e.flash > 0 ? (Math.sin(now * 0.28 + e.id * 3) > 0 ? 3 : -3) : 0;
       const kbTilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
       const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
       const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
       ctx.save();
-      ctx.translate(e.x + hitJitterX, e.y);
+      ctx.translate(e.x, e.y);
 
       // 底部阴影随 2 帧步态呼吸微缩（不随角色倾角旋转）
       ctx.fillStyle = 'rgba(0,0,0,0.34)';
@@ -3500,6 +3521,7 @@ export function mountWebGame() {
     }
     ctx.globalAlpha = 1;
 
+    dashGesture.draw(ctx, game);
     ctx.restore();
 
     if (game.goldenHour) {
@@ -3531,7 +3553,7 @@ export function mountWebGame() {
       ctx.globalAlpha = 1;
     }
     if (game.evoFlash > 0) {
-      ctx.fillStyle = `rgba(255, 224, 110, ${(game.evoFlash * 0.7).toFixed(2)})`;
+      ctx.fillStyle = `rgba(255, 224, 110, ${(game.evoFlash * 0.24).toFixed(2)})`;
       ctx.fillRect(0, 0, VIEW_W, viewH);
     }
     if (game.fever > 0) {
@@ -3689,6 +3711,7 @@ export function mountWebGame() {
       if (keys.has('d') || keys.has('arrowright')) ix += 1;
       if (ix !== 0 || iy !== 0) movedInRun = true;
       game.tick(dt, ix, iy);
+      if (game.choices.length || game.result || game.pendingRevive) dashGesture.cancel();
       steamAccum += dt;
       const moveSpd = Math.hypot(game.moveVx, game.moveVy);
       if (moveSpd > 0.05) {
@@ -3712,7 +3735,6 @@ export function mountWebGame() {
     if (victoryPhase === 'playing' && game) {
       victoryTimer -= dt;
       victoryFxAccum += dt;
-      game.camZoomPulse = Math.max(0.02, game.camZoomPulse - dt * 0.05);
       // 慢镜头烟花连放与五星好评祝福飘字
       if (victoryFxAccum >= 0.22) {
         victoryFxAccum = 0;

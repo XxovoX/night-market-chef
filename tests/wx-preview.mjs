@@ -39,6 +39,9 @@ const wait = (ms) => page.waitForTimeout(ms);
 await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load' });
 await wait(1000);
 await shot('01-menu');
+// 缓存命中时图片可能同步加载，再次启动也必须完成初始化。
+await page.reload();
+await page.waitForFunction(() => window.__wxGame?.ui.hot.some(r => r.h === 112));
 
 // 准备一份有金币/有解锁/可改造的存档用于验收各弹窗
 await page.evaluate(() => {
@@ -175,6 +178,22 @@ await page.touchscreen.tap(195, startY);
 await page.waitForFunction(() => window.__wxGame.game, null, {timeout: 2200});
 await wait(700);
 await shot('13-hud-start');
+// 对比落点与实际释放方向，拉回取消不能进入冷却。
+await page.mouse.move(336, 781);
+await page.mouse.down();
+await page.mouse.move(232, 688);
+await page.mouse.move(336, 781);
+await page.mouse.up();
+assert.equal(await page.evaluate(() => window.__wxGame.game.dashCd), 0);
+await page.mouse.down();
+await page.mouse.move(232, 688);
+await wait(120);
+await shot('13-dash-aim');
+await page.mouse.up();
+assert.ok(await page.evaluate(() => {
+  const g = window.__wxGame.game;
+  return g.dashCd > 0 && g.player.x < 0 && g.player.y < 0;
+}), '拖向左上方松手，应向左上方冲刺');
 // 等几秒让食客靠近、操作移动一下
 await page.touchscreen.tap(195, 300);
 await page.mouse.move(120, 650);

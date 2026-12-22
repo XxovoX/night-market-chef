@@ -131,7 +131,7 @@ function attachBrowserCanvas(c: any) {
 
 // ===== 图片：统一包装 naturalWidth / naturalHeight / complete 供既有渲染代码复用 =====
 
-export function createImage(src?: string, onReady?: () => void): any {
+export function createImage(src?: string, onReady?: (image: any) => void): any {
   if (IS_MINIGAME) {
     const img: any = IS_TT ? tt.createImage() : wx.createImage();
     let loaded = false;
@@ -152,7 +152,7 @@ export function createImage(src?: string, onReady?: () => void): any {
     img.onload = () => {
       loaded = true;
       try {
-        onReady?.();
+        onReady?.(img);
       } catch {
         // 忽略回调异常
       }
@@ -164,8 +164,8 @@ export function createImage(src?: string, onReady?: () => void): any {
   const img: any = new Image();
   if (src) img.src = src;
   if (onReady) {
-    if (img.complete && img.naturalWidth > 0) onReady();
-    else img.onload = () => onReady();
+    if (img.complete && img.naturalWidth > 0) onReady(img);
+    else img.onload = () => onReady(img);
   }
   return img;
 }

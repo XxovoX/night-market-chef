@@ -7,6 +7,7 @@ export interface Prefs {
   starterIdx: number;
   difficultyIdx: number;
   muted: boolean;
+  swipeDash?: boolean;
 }
 
 export type RewardScene = 'revive' | 'double_coins' | 'reroll';
@@ -30,7 +31,6 @@ export interface Api {
   requestReroll(): void;
   commitChoice(cid: number): void;
   skipVictory(): void;
-  triggerDash(): void;
   openReceiptPreview(): void;
   saveReceiptToAlbum(): void;
   shareReceipt(): void;

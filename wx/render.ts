@@ -2,6 +2,7 @@
  * 局内世界渲染 + 屏外目标箭头 + 首页灯笼：由 web.ts 的 drawScene 移植到微信 Canvas 2D，
  * 复用同一套预烘焙贴图与粒子池（FxPool）。
  */
+import { dashGesture } from '../web/dash';
 import { Game, TAU } from '../assets/scripts/game';
 import type { FxPool } from '../assets/scripts/polish';
 import { G, getBubbleWidth, getTextSprite } from './gfx';
@@ -92,12 +93,8 @@ export function drawWorld(o: SceneOpts) {
     return;
   }
 
-  const sx = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
-  const sy = fx.shake > 0.1 ? (Math.random() - 0.5) * fx.shake * 2 : 0;
-  const zoom = 1 + game.camZoomPulse;
   ctx.save();
-  ctx.translate(cx + sx, cy + sy);
-  if (zoom > 1.001) ctx.scale(zoom, zoom);
+  ctx.translate(cx, cy);
   ctx.translate(-camX, -camY);
 
   const visL = camX - VIEW_W / 2;
@@ -477,12 +474,11 @@ export function drawWorld(o: SceneOpts) {
     const strideTilt = isStaticProp ? 0 : (stepFrame === 0 ? -0.075 : 0.075) * (e.fire > 0 ? 1.55 : 1);
     const strideLift = isStaticProp ? 0 : stepFrame === 0 ? 2.4 : 0;
     const sqWave = e.squish > 0 ? Math.sin((e.squish / 0.16) * Math.PI) : 0;
-    const hitJitterX = e.flash > 0 ? (Math.sin(now * 0.28 + e.id * 3) > 0 ? 3 : -3) : 0;
     const kbTilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
     const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
     const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
     ctx.save();
-    ctx.translate(e.x + hitJitterX, e.y);
+    ctx.translate(e.x, e.y);
     ctx.fillStyle = 'rgba(0,0,0,0.34)';
     ctx.beginPath();
     const shadowScale = 1 - strideLift * 0.035;
@@ -905,6 +901,7 @@ export function drawWorld(o: SceneOpts) {
   }
   ctx.globalAlpha = 1;
 
+  dashGesture.draw(ctx, game);
   ctx.restore();
 
   if (game.goldenHour) {
@@ -935,7 +932,7 @@ export function drawWorld(o: SceneOpts) {
     ctx.globalAlpha = 1;
   }
   if (game.evoFlash > 0) {
-    ctx.fillStyle = `rgba(255, 224, 110, ${(game.evoFlash * 0.7).toFixed(2)})`;
+    ctx.fillStyle = `rgba(255, 224, 110, ${(game.evoFlash * 0.24).toFixed(2)})`;
     ctx.fillRect(0, 0, VIEW_W, viewH);
   }
   if (game.fever > 0) {

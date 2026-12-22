@@ -146,6 +146,63 @@ assert.ok(g.bookDamageMul > 1.01, '点亮图鉴应永久提供全局投喂增伤
 assert.ok(persisted >= 1);
 assert.equal(g.ace, packageNames[0]);
 
+// 三端共用输入，按住不释放，拉回或被系统中断时不消耗位移。
+const dashModule = await build({ entryPoints: ['web/dash.ts'], bundle: true, write: false, format: 'esm' });
+const { DashGesture } = await import('data:text/javascript;base64,' + Buffer.from(dashModule.outputFiles[0].text).toString('base64'));
+const gesture = new DashGesture();
+const origin = { x: 10, y: 10 };
+const aimed = { x: -150, y: 10 };
+const fired = [];
+const fire = (dir) => fired.push(dir);
+assert.ok(gesture.begin(1, origin));
+assert.ok(!gesture.begin(2, origin));
+gesture.move(1, aimed);
+gesture.release(2, aimed, fire);
+assert.deepEqual(gesture.direction, { x: -160, y: 0 });
+gesture.release(1, origin, fire);
+gesture.begin(1, origin);
+gesture.cancel();
+gesture.release(1, aimed, fire);
+assert.equal(fired.length, 0);
+gesture.begin(1, origin);
+gesture.release(1, origin, fire);
+gesture.begin(1, origin);
+gesture.release(1, aimed, fire);
+gesture.startSwipe(1, origin, 0);
+gesture.endSwipe(1, aimed, 300, fire);
+gesture.startSwipe(1, origin, 0);
+gesture.endSwipe(1, aimed, 100, fire);
+gesture.endSwipe(1, aimed, 110, fire);
+assert.deepEqual(fired, [undefined, { x: -160, y: 0 }, { x: -160, y: 0 }]);
+for (const [dx, dy] of [[1,0], [1,1], [0,1], [-1,1], [-1,0], [-1,-1], [0,-1], [1,-1]]) {
+  for (let chef = 0; chef < 6; chef++) {
+    const save = restore(null);
+    save.chefs.fill(true);
+    const g = new Game(save, undefined, undefined, undefined, 0, 0, chef);
+    const dest = g.dashTarget(dx, dy);
+    assert.ok(Math.abs(Math.hypot(dest.x, dest.y) - [150,150,110,250,150,110][chef]) < 0.001);
+    assert.ok(g.dash(dx, dy));
+    assert.equal(g.player.x, dest.x);
+    assert.equal(g.player.y, dest.y);
+    assert.ok(!g.dash(-dx, -dy));
+  }
+}
+for (const starter of [0, 1, 4]) {
+  const g = new Game(restore(null), undefined, undefined, undefined, starter);
+  for (let level = 2; level <= 6; level++) {
+    g.xp = g.need;
+    g.offer();
+    if (level === 2 || level === 5) assert.ok(g.hexRound);
+    else assert.ok(g.choices.includes(starter), '普通升级应优先提供可升级的起手主菜');
+    g.choices = [];
+  }
+}
+const eliteDrop = new Game(restore(null));
+for (let i = 0; i < 2; i++) eliteDrop.effects.spawn(eliteDrop, i * 100, 0, 'buff_chili_oil', 'trash');
+eliteDrop.effects.onEliteFed(eliteDrop, 0, 0);
+assert.equal(eliteDrop.effects.groundCount(eliteDrop), 2);
+assert.ok(eliteDrop.loot.items.some(q => q.life > 0 && q.source === 'elite'), '普通掉落占满时应让位给精英奖励');
+
 // 4. 4 主菜 + 4 调料槽位上限守卫
 const gSlot = new Game(restore(null));
 gSlot.weapons = [1, 1, 1, 1, 0, 0, 0, 0];
@@ -825,7 +882,7 @@ assert.ok(
   '普通播报、博主挑衅与二阶段弹幕必须共用同一 HUD 消息位串行显示，避免互相挤压'
 );
 assert.ok(
-  webSrc.includes('step-dash') && webSrc.includes('点右下角「颠勺」冲刺') && webSrc.includes('滑动屏幕移动摊车') && webSrc.includes('id="touch-guide-label"'),
+  webSrc.includes('step-dash') && webSrc.includes('拖动技能瞄准，松手冲刺') && webSrc.includes('滑动屏幕移动摊车') && webSrc.includes('id="touch-guide-label"'),
   '触屏开局只能出现单条顺序引导：先滑动走位，再指向右下角颠勺冲刺'
 );
 assert.ok(
@@ -1580,6 +1637,12 @@ for (const f of ['wx/main.ts', 'wx/env.ts', 'wx/ui.ts', 'wx/gfx.ts', 'wx/render.
 }
 assert.ok(existsSync('build-wx.mjs') && existsSync('tests/wx-preview.mjs'), '微信小游戏构建脚本与同构预览脚本必须存在');
 const wxSrc = wxFiles.map((f) => readFileSync(f, 'utf8')).join('\n');
+assert.doesNotMatch(gameSrc + webSrc + wxSrc, /\.shake\b|camZoomPulse|hitJitterX/, '战斗反馈应保持镜头稳定，禁止逐击震屏与缩放');
+for (const client of [webSrc, wxSrc]) {
+  for (const event of ['begin','move','release','cancel','draw','startSwipe','endSwipe']) {
+    assert.ok(client.includes('dashGesture.' + event + '('), '三端必须接入位移手势 ' + event);
+  }
+}
 for (const [sym, label] of [
   ['wx.createCanvas', '上屏画布'],
   ['wx.getWindowInfo', '窗口与安全区信息'],

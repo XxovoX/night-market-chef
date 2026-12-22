@@ -2,6 +2,7 @@
  * 真香幸存者 · 微信小游戏入口（Canvas 2D 原生实现，无引擎依赖）
  * 复用 assets/scripts 的纯 TS 引擎/数据/音效合成与手绘资源，界面全部用 Canvas 重做。
  */
+import { dashGesture, dashButton } from '../web/dash';
 import { submitGlobal } from './global-rank';
 import { bindPrivacy, privacyVisible, renderPrivacy } from './privacy';
 import { ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank } from './tt-platform';
@@ -87,7 +88,7 @@ let choiceTimer: ReturnType<typeof setTimeout> | null = null;
 const freshUnlocked = new Set<number>();
 const joy: JoyState = { active: false, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0 };
 let joyId = -1;
-const touchRoles = new Map<number, 'ui' | 'joy'>();
+const touchRoles = new Map<number, 'ui' | 'joy' | 'dash'>();
 let uiPointer: number | null = null;
 
 function loadPrefs(): Prefs {
@@ -97,6 +98,7 @@ function loadPrefs(): Prefs {
       starterIdx: Math.max(0, Math.min(WEAPON_COUNT - 1, Number(raw?.starterIdx) | 0)),
       difficultyIdx: Math.max(0, Math.min(DIFFICULTIES.length - 1, Number(raw?.difficultyIdx) | 0)),
       muted: raw?.muted === true,
+      swipeDash: raw?.swipeDash === true,
     };
   } catch {
     return { starterIdx: 0, difficultyIdx: 0, muted: false };
@@ -202,6 +204,7 @@ function startRun() {
   steamAccum = 0;
   dustAccum = 0;
   hudAccum = 0;
+  dashGesture.cancel();
   joy.active = false;
   joy.dx = 0;
   joy.dy = 0;
@@ -224,6 +227,7 @@ function goHome(openShopAfter = false) {
   victoryTimer = 0;
   receiptShown = false;
   modal = null;
+  dashGesture.cancel();
   joy.active = false;
   joy.dx = 0;
   joy.dy = 0;
@@ -259,6 +263,7 @@ function openPause() {
   if (paused) return;
   paused = true;
   modal = 'pause';
+  dashGesture.cancel();
   joy.active = false;
   joy.dx = 0;
   joy.dy = 0;
@@ -346,9 +351,9 @@ function keyDown(e: any) {
 function keepAwake(keepScreenOn: boolean) {
   try { miniHost?.setKeepScreenOn?.({ keepScreenOn }); } catch {}
 }
-function triggerDash() {
+function triggerDash(aim?: { x: number; y: number }) {
   if (!game || paused || game.result || game.choices.length || game.pendingRevive || victoryPhase === 'playing') return;
-  if (game.dash(inputX(), inputY())) {
+  if (game.dash(aim?.x ?? inputX(), aim?.y ?? inputY())) {
     hudState.dashedInRun = true;
     hapticLight();
   }
@@ -497,7 +502,6 @@ const api: Api = {
   },
   requestReroll: () => requestReroll(),
   commitChoice: (cid) => commitChoice(cid),
-  triggerDash: () => triggerDash(),
   openReceiptPreview: () => openReceiptPreview(),
   saveReceiptToAlbum: () => saveReceiptToAlbum(),
   shareReceipt: () => shareReceipt(),
@@ -523,6 +527,7 @@ const api: Api = {
 
 function resetInput() {
   keys.clear();
+  dashGesture.cancel();
   touchRoles.clear();
   uiPointer = null;
   uiCancel();
@@ -535,6 +540,13 @@ function onTouchStart(points: TouchPoint[]) {
   sound.unlock();
   for (const pt of points) {
     if (touchRoles.has(pt.id)) continue;
+    if (game && !paused && !game.result && !game.choices.length && !game.pendingRevive && !modal && victoryPhase !== 'playing' && !privacyVisible()) {
+      const b = dashButton(VIEW_W, viewH);
+      if (Math.hypot(pt.x - b.x, pt.y - b.y) <= b.r + 8) {
+        if (!game.dashCd && dashGesture.begin(pt.id, pt)) touchRoles.set(pt.id, 'dash');
+        continue;
+      }
+    }
     if (uiPointer === null) {
       if (uiDownSafe(pt.x, pt.y)) {
         touchRoles.set(pt.id, 'ui');
@@ -544,6 +556,7 @@ function onTouchStart(points: TouchPoint[]) {
     }
     // 未命中任何 UI：局内进入浮动摇杆
     if (joyId === -1 && game && !paused && !game.result && !game.choices.length && !game.pendingRevive && victoryPhase !== 'playing' && modal === null) {
+      if (prefs.swipeDash && !game.dashCd) dashGesture.startSwipe(pt.id, pt, Date.now());
       touchRoles.set(pt.id, 'joy');
       joyId = pt.id;
       joy.active = true;
@@ -562,7 +575,8 @@ let uiUpSafe = (): void => uiUp();
 function onTouchMove(points: TouchPoint[]) {
   for (const pt of points) {
     const role = touchRoles.get(pt.id);
-    if (role === 'ui') {
+    if (role === 'dash') dashGesture.move(pt.id, pt);
+    else if (role === 'ui') {
       uiMoveSafe(pt.x, pt.y);
     } else if (role === 'joy' && joy.active && pt.id === joyId) {
       const dx = pt.x - joy.ox;
@@ -583,12 +597,14 @@ function onTouchEnd(points: TouchPoint[]) {
   for (const pt of points) {
     const role = touchRoles.get(pt.id);
     touchRoles.delete(pt.id);
-    if (role === 'ui') {
+    if (role === 'dash') dashGesture.release(pt.id, pt, triggerDash);
+    else if (role === 'ui') {
       if (uiPointer === pt.id) {
         uiUpSafe();
         uiPointer = null;
       }
     } else if (role === 'joy' && pt.id === joyId) {
+      dashGesture.endSwipe(pt.id, pt, Date.now(), triggerDash);
       joy.active = false;
       joy.dx = 0;
       joy.dy = 0;
@@ -665,7 +681,6 @@ function updateGameState(now: number) {
     victoryPopIdx = 0;
     modal = null;
     paused = false;
-    g.camZoomPulse = 0.085;
     sound.play('victory');
     const bx = g.boss ? g.boss.x : g.player.x;
     const by = g.boss ? g.boss.y : g.player.y - 60;
@@ -720,6 +735,7 @@ function frame(now: number) {
     const iy = inputY();
     if (ix || iy) hudState.movedInRun = true;
     game.tick(dt, ix, iy);
+    if (game.choices.length || game.result || game.pendingRevive) dashGesture.cancel();
     steamAccum += dt;
     const moveSpd = Math.hypot(game.moveVx, game.moveVy);
     if (moveSpd > 0.05) {
@@ -745,7 +761,6 @@ function frame(now: number) {
   if (victoryPhase === 'playing' && game) {
     victoryTimer -= dt;
     victoryFxAccum += dt;
-    game.camZoomPulse = Math.max(0.02, game.camZoomPulse - dt * 0.05);
     if (victoryFxAccum >= 0.22) {
       victoryFxAccum = 0;
       const ox = (Math.random() - 0.5) * 360;

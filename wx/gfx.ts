@@ -60,10 +60,9 @@ function bakeSpriteVariant(img: any, mode: TintMode): any {
 
 function loadSpritePack(src: string, modes: TintMode[]): SpritePack {
   const pack: SpritePack = { base: null };
-  const img = createImage(src, () => {
-    for (const m of modes) pack[m] = bakeSpriteVariant(img, m);
+  pack.base = createImage(src, image => {
+    for (const m of modes) pack[m] = bakeSpriteVariant(image, m);
   });
-  pack.base = img;
   return pack;
 }
 

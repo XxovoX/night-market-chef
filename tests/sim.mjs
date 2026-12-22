@@ -47,16 +47,18 @@ function chooseCard(game, desiredWeapons) {
   return game.choices.reduce((best, id) => (score(id) > score(best) ? id : best), game.choices[0])
 }
 
-function runOne(difficulty, characterId, starterWeapon, seed) {
+function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive = true) {
   seedRandom(seed)
   const save = restore(null)
-  // 机器人基准使用满局外成长，专门测战斗后段和难度倍率，不代表真人首通率。
-  save.unlocked.fill(true)
-  save.chefs.fill(true)
-  save.mods.fill(8)
-  save.book.fill(true)
+  // 默认满成长，部分成长开放全部组合但不点图鉴，零成长使用初始存档。
+  if (growth > 0) {
+    save.unlocked.fill(true)
+    save.chefs.fill(true)
+    save.mods.fill(growth)
+    if (growth === 8) save.book.fill(true)
+  }
   const game = new Game(save, () => {}, () => {}, () => {}, starterWeapon, difficulty, characterId)
-  game.enableRevivePrompt = true
+  game.enableRevivePrompt = revive
   const desiredWeapons = fixedWeapons(characterId, starterWeapon)
   const buffDrops = { first_barrel: 0, barrel: 0, elite: 0, reviewer: 0, rider_barrel: 0, trash: 0, unknown: 0 }
   const spawnBuff = game.effects.spawn.bind(game.effects)
@@ -68,17 +70,19 @@ function runOne(difficulty, characterId, starterWeapon, seed) {
   let bossLevel = 0
   let bossAt = 0
   let bossKill = 0
-  for (let frame = 0; frame < 12000 && !game.result; frame++) {
+  for (let frame = 0; frame < 24000 && !game.result; frame++) {
     if (game.pendingRevive) {
       game.revive()
       continue
     }
     if (game.choices.length) game.choose(chooseCard(game, desiredWeapons))
-    const danger = game.guests.items
-      .filter((e) => e.life > 0 && e.leave <= 0 && e.kind < 9)
-      .sort((a, b) => Math.hypot(a.x - game.player.x, a.y - game.player.y) - Math.hypot(b.x - game.player.x, b.y - game.player.y))[0]
+    let danger, dangerDistance = Infinity
+    for (const e of game.guests.items) {
+      if (e.life <= 0 || e.leave > 0 || e.kind >= 9) continue
+      const d = Math.hypot(e.x - game.player.x, e.y - game.player.y)
+      if (d < dangerDistance) { dangerDistance = d; danger = e }
+    }
     const target = game.loot.items.find((q) => q.life > 0 && (q.kind === 0 || q.kind === 1 || q.kind === 5) && Math.hypot(q.x - game.player.x, q.y - game.player.y) < 240)
-    const dangerDistance = danger ? Math.hypot(danger.x - game.player.x, danger.y - game.player.y) : Infinity
     const away = danger && dangerDistance < 260
     const outX = away ? game.player.x - danger.x : 0
     const outY = away ? game.player.y - danger.y : 0
@@ -97,7 +101,7 @@ function runOne(difficulty, characterId, starterWeapon, seed) {
     }
     if (bossAt && game.result === '夜市销冠') bossKill = game.overtime
   }
-  return { win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
+  return { unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
 }
 
 function percentile(values, p) {
@@ -126,7 +130,17 @@ function summarize(rows) {
 
 const batch = (difficulty, characterId, starterWeapon, count, seedBase) => Array.from({ length: count }, (_, i) => runOne(difficulty, characterId, starterWeapon, (seedBase + i) >>> 0))
 
-if (process.argv[2] === 'focus') {
+// 每个起手使用同组种子，按角色分开运行，便于并行复核。零成长只测初始开放组合。
+if (process.argv[2] === 'matrix') {
+  const [character = 0, difficulty = 0, growth = 8, count = 30, revive = 0] = process.argv.slice(3).map(Number)
+  if (!growth && (character > 1 || difficulty)) throw Error('新存档仅开放前两位摊主与普通难度')
+  for (const starter of growth ? Array.from({ length: WEAPON_COUNT }, (_, i) => i) : [0, 1, 4]) {
+    const rows = Array.from({ length: count }, (_, i) => runOne(difficulty, character, starter, 100 + character * 10000 + i, growth, !!revive))
+    console.log(JSON.stringify({ character, difficulty, growth, count, revive, starter,
+      minute: rows.filter(r => r.time >= 60).length, entered: rows.filter(r => r.bossAt).length,
+      unfinished: rows.filter(r => r.unfinished).length, maxCoins: Math.max(...rows.map(r => r.coins)), ...summarize(rows) }))
+  }
+} else if (process.argv[2] === 'focus') {
   console.log('固定种子专项：网红不夜城 Boss（200局，土哥/烤冷面固定构筑）')
   console.log(JSON.stringify(summarize(batch(2, 0, 4, 200, 0x72000000))))
   console.log('固定种子专项：蒸笼与烤冷面起手（每角色每起手30局，普通难度固定构筑）')

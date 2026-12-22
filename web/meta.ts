@@ -2,6 +2,7 @@ import {
   ADV_SPICE_BASE,
   BRANCH_BASE,
   BRANCH_DESC,
+  DIFFICULTIES,
   BRANCH_NAME,
   Game,
   HEX_AUGMENTS,
@@ -43,21 +44,20 @@ export const DISH_SHORT_ROLES = [
   '寻敌糖兽',
 ];
 export const CHEF_ACTIVE_SHORT = ['颠勺', '爆燃', '茶阵', '猛冲', '糖兵', '铃铛'];
-export const DIFF_SHORT = [
-  { label: '普通', sub: '标准收益' },
-  { label: '进阶', sub: '金币×1.6' },
-  { label: '地狱', sub: '金币×2.4' },
-];
+export const DIFF_SHORT = DIFFICULTIES.map(d => ({
+  label: d.badge,
+  sub: d.coinMul === 1 ? '标准收益' : '金币×' + d.coinMul,
+}));
 
 export const DISH_CARD_ROLES = [
   '扇形齐射烤串\n穿透前方食客',
-  '环绕护身蒸笼\n贴身持续投喂',
+  '环绕护身蒸笼\n轻推普通食客',
   '抛投沸腾红油\n持续范围灼烧',
-  '高弹牛肉丸\n食客间连续弹射',
+  '牛肉丸连续弹射\n溅射周围食客',
   '直线回旋冷面\n去程返程双倍',
   '高压工夫茶柱\n远距穿透锁敌',
   '周身香气冲击\n击退并附易伤',
-  '召唤糖画小兽\n自动寻敌巡猎',
+  '糖兽自动寻敌\n减速普通食客',
 ];
 
 export const SPICE_DELTA_DESC = [
@@ -128,8 +128,8 @@ export const CHOICE_META = (game: Game, id: number) => {
     } else if (id === 0) {
       desc = next === 2 || next === 4 ? '齐射\u00A0+1\u00A0根\n穿透\u00A0+1\n投喂与攻速提升' : '齐射\u00A0+1\u00A0根\n投喂与攻速提升';
     } else if (id === 1) {
-      const curN = Math.min(5, lv + 1);
-      const nextN = Math.min(5, next + 1);
+      const curN = Math.min(5, lv + 2);
+      const nextN = Math.min(5, next + 2);
       desc = nextN > curN ? '蒸笼\u00A0+1\u00A0只\n转速与投喂提升' : '转速加快\n投喂大幅提升';
     } else if (id === 2) {
       desc = next === 3 || next === 5 ? '热油锅\u00A0+1\u00A0口\n范围与灼烧提升' : '红油范围扩大\n灼烧与持续提升';
@@ -174,7 +174,7 @@ export const CHOICE_META = (game: Game, id: number) => {
   if (id < WEAPON_COUNT * 3) {
     const idx = id - WEAPON_COUNT * 2;
     const shortEvo = [
-      '360°烤串暴雨\n击退清屏扫街',
+      '360°烤串暴雨\n聚焦首领',
       '双环蒸笼减速\n命中回复耐心',
       '九宫格连片沸腾\n高额热油灼烧',
       '五弹爆香掉金币\n单挑往返连弹',
