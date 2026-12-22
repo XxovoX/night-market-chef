@@ -503,14 +503,12 @@ for (let s = 0; s < 120; s++) {
   gDense.hp = gDense.max;
   gDense.choices = [];
   gDense.tick(0.05, 0, 0);
+  const liveCameras = gDense.guests.items.filter(e => e.life > 0 && e.leave <= 0 && e.kind === 2).length;
+  assert.ok(liveCameras <= 4, `高密度时可出手拍客超限 (${liveCameras})，请检查补怪上限`);
+  assert.ok(gDense.enemyBullets.filter(b => b.kind === 'flash').length <= 4, '同屏闪光弹幕超出可躲避上限');
 }
 const alive180 = gDense.guests.items.filter((e) => e.life > 0 && e.kind < 5).length;
 assert.ok(alive180 >= 26, `3 分钟网红打卡潮同屏食客密度过低 (${alive180})`);
-const selfie180 = gDense.guests.items.filter((e) => e.life > 0 && e.kind === 2).length;
-assert.ok(selfie180 <= 5, `高密度人海下远程打卡拍客过多 (${selfie180})，会造成弹幕地狱`);
-const flash180 = gDense.enemyBullets.filter((b) => b.kind === 'flash').length;
-assert.ok(flash180 <= 4, `同屏闪光弹幕超出可躲避上限 (${flash180})`);
-
 // 验证颠勺滑步气浪可震碎周围敌方弹幕（清掉模拟结束时可能挂着的升级三选一，否则滑步会被拦住）
 gDense.choices = [];
 gDense.dashCd = 0;
@@ -1590,6 +1588,8 @@ for (const difficulty of [0, 1, 2]) {
   g.stepCamera(0.11);
   assert.equal(g.hp, g.max - mod.CAMERA_ATTACKS[difficulty].damage);
   assert.equal(g.cameraShot, undefined);
+  // 单独复测定点快门；完整轮换与两种新招分别覆盖。
+  g.cameraTurn = 0;
   g.stepCamera(5);
   boss.x = g.player.x; boss.y = g.player.y;
   g.player.x += 200;
@@ -1597,10 +1597,82 @@ for (const difficulty of [0, 1, 2]) {
   g.stepCamera(1.5);
   assert.equal(g.hp, hp);
   assert.ok(boss.fragile > 0 && boss.fragileMul === 0.35);
+  g.cameraTurn = 0;
   g.stepCamera(5);
   g.dashInvuln = 0.2;
   g.stepCamera(1.5);
   assert.equal(g.hp, hp, '颠勺无敌可抵挡拍摄');
+}
+
+for (const difficulty of [1, 2]) {
+  const cfg = mod.CAMERA_MOVES[difficulty];
+  const make = first => {
+    const g = new Game(restore(null), undefined, undefined, undefined, 0, difficulty);
+    const boss = g.spawn(7);
+    boss.x = -200; boss.y = 0;
+    g.firstCombo = first;
+    g.cameraTurn = 1;
+    g.stepCamera(2);
+    return g;
+  };
+  const burst = make('burst');
+  for (let i = 0; i < 3; i++) {
+    const shot = burst.cameraShot;
+    assert.equal(shot.mode, 'burst');
+    assert.equal(shot.index, i + 1);
+    assert.equal(shot.r, cfg.burstRadii[i]);
+    assert.ok(shot.r < 215 * 0.92 * shot.delay, '最慢摊主也能走出连拍');
+    assert.equal(shot.x, burst.player.x, '每次重新锁定当前位置');
+    burst.player.x += 160;
+    burst.stepCamera(shot.delay);
+    assert.equal(burst.hp, burst.max);
+  }
+  assert.ok(!burst.cameraShot && burst.boss.wait > 0 && burst.boss.dash <= 0, '三连拍后停顿，不出现假冲锋');
+  burst.boss.wait = 0;
+  burst.stepCamera(5);
+  assert.equal(burst.cameraShot.mode, difficulty === 1 ? 'spot' : 'sweep');
+
+  const sweep = make('sweep');
+  const beam = sweep.cameraShot;
+  assert.equal(beam.mode, 'sweep');
+  sweep.stepCamera(beam.delay);
+  assert.equal(sweep.hp, sweep.max, '扫拍预警底色不扣耐心');
+  sweep.stepCamera(beam.duration * 0.6);
+  assert.equal(sweep.hp, sweep.max - mod.CAMERA_ATTACKS[difficulty].damage, '低帧率跨过亮线也应正确结算');
+  sweep.stepCamera(beam.duration * 0.41);
+  assert.equal(sweep.hp, sweep.max - mod.CAMERA_ATTACKS[difficulty].damage, '同一次扫拍最多命中一次');
+  assert.equal(sweep.cameraShot, undefined);
+  sweep.boss.wait = 0;
+  sweep.stepCamera(5);
+  assert.equal(sweep.cameraShot.mode, difficulty === 1 ? 'spot' : 'burst');
+  const flank = make('sweep');
+  flank.player.x = -350;
+  flank.stepCamera(5);
+  assert.equal(flank.hp, flank.max);
+  assert.equal(flank.boss.fragileMul, 0.35, '绕后应让博主易伤');
+  const slip = make('sweep');
+  slip.stepCamera(cfg.windup + cfg.sweepTime * 0.4);
+  slip.dashInvuln = 0.2;
+  slip.stepCamera(cfg.sweepTime * 0.12);
+  slip.dashInvuln = 0;
+  slip.stepCamera(cfg.sweepTime * 0.5);
+  assert.equal(slip.hp, slip.max, '穿过镜头后不可补扣耐心');
+  const charging = make('sweep');
+  charging.cameraShot = undefined; charging.cameraTurn = 1;
+  charging.boss.dash = 0.7;
+  charging.stepCamera(5);
+  assert.equal(charging.cameraShot, undefined, '冲锋期间不能架机扫拍');
+
+  for (const shape of ['arc', 'flank']) {
+    const g = new Game(restore(null), undefined, undefined, undefined, 0, difficulty);
+    g.waveShape = shape;
+    for (const count of [14, 18, 22]) {
+      g.guests.items.length = 0;
+      g.lateWave(count, 100, count === 22);
+      assert.equal(g.guests.items.length, count);
+      assert.equal(g.guests.items.filter(e => e.kind === 0).length, count === 22 ? 11 : 0);
+    }
+  }
 }
 
 const tasted = restore(null);
@@ -1866,6 +1938,10 @@ assert.ok(existsSync('build-wx.mjs') && existsSync('tests/wx-preview.mjs'), '微
 const wxSrc = wxFiles.map((f) => readFileSync(f, 'utf8')).join('\n');
 assert.doesNotMatch(gameSrc + webSrc + wxSrc, /\.shake\b|camZoomPulse|hitJitterX/, '战斗反馈应保持镜头稳定，禁止逐击震屏与缩放');
 for (const client of [webSrc, wxSrc]) {
+  for (const effect of ['drawSelfie', 'drawBullet', 'drawStove', 'drawCameraShot']) {
+    assert.ok(client.includes('.' + effect + '('), '三端需要共用战斗光效 ' + effect);
+  }
+  assert.ok(!client.includes('e.angle - 0.62'), '拍客预警应使用共用镜头光效，不能恢复硬边扇形');
   for (const event of ['begin','move','release','cancel','draw','startSwipe','endSwipe']) {
     assert.ok(client.includes('dashGesture.' + event + '('), '三端必须接入位移手势 ' + event);
   }

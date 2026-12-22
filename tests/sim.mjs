@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 
 const built = await build({ entryPoints: ['assets/scripts/game.ts'], bundle: true, write: false, format: 'esm', target: ['es2020'] })
 const code = built.outputFiles[0].text
-const { Game, restore, WEAPON_COUNT, CHARACTERS, HEX_AUGMENTS, HEX_INDEX, ARENA_HALF_W, ARENA_MIN_Y, ARENA_MAX_Y } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+const { Game, restore, WEAPON_COUNT, CHARACTERS, HEX_AUGMENTS, HEX_INDEX, ARENA_HALF_W, ARENA_MIN_Y, ARENA_MAX_Y, angleDiff, sweepAngle } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
 
 function seedRandom(seed) {
   let state = seed >>> 0
@@ -109,12 +109,37 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     let dx = away ? outX * 0.75 + tangentX * 0.66 : (target ? target.x : 0) - game.player.x
     let dy = away ? outY * 0.75 + tangentY * 0.66 : (target ? target.y : 0) - game.player.y
     // 对照组沿用原走位；躲圈组在看到预警 0.3 秒后向空地走，来不及时再颠勺。
-    const shot = audit?.dodge && game.cameraShot
+    const camera = audit?.dodge && game.cameraShot
+    const shot = camera && (camera.mode !== 'sweep' || audit.sweep) && camera
     let evade = false
     if (shot && shot.delay - shot.remaining >= 0.3) {
       const x = game.player.x, y = game.player.y
       const moved = Math.hypot(x - shot.x, y - shot.y)
-      if (moved < shot.r + 25) {
+      if (shot.mode === 'sweep') {
+        // 只依据画面已显示的扇面和扫动方向，找最近出口。来不及走出时迎着亮线颠勺。
+        const bearing = Math.atan2(y - shot.y, x - shot.x)
+        const center = shot.start + shot.arc / 2
+        const half = Math.abs(shot.arc) / 2
+        if (moved < shot.r + 25 && angleDiff(bearing, center) < half + 0.15 && !shot.crossed) {
+          let best = -Infinity
+          for (let step = 0; step < 12; step++) {
+            const a = step * Math.PI / 6
+            const tx = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, x + 210 * Math.cos(a)))
+            const ty = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, y + 210 * Math.sin(a)))
+            const range = Math.hypot(tx - shot.x, ty - shot.y)
+            const offset = angleDiff(Math.atan2(ty - shot.y, tx - shot.x), center)
+            const score = Math.max(range - shot.r, (offset - half) * range) +
+              (danger ? 0.25 * Math.hypot(tx - danger.x, ty - danger.y) : 0)
+            if (score > best) { best = score; dx = tx - x; dy = ty - y }
+          }
+          const eta = Math.max(0, shot.remaining) + angleDiff(sweepAngle(shot), bearing) * shot.duration / Math.abs(shot.arc)
+          evade = eta < 0.2 && moved < shot.r
+          if (evade) {
+            dx = Math.sign(shot.arc) * Math.sin(bearing)
+            dy = -Math.sign(shot.arc) * Math.cos(bearing)
+          }
+        }
+      } else if (moved < shot.r + 25) {
         let best = -Infinity
         for (let step = 0; step < 12; step++) {
           const a = step * Math.PI / 6
@@ -137,7 +162,7 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     }
     if (bossAt && game.result === '夜市销冠') bossKill = game.overtime
   }
-  return { ...(audit && {log: offers, lv: game.level, fed: game.fed, hp: game.hp, w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
+  return { ...(audit && {shape: game.waveShape, combo: game.firstCombo, log: offers, lv: game.level, fed: game.fed, hp: game.hp, w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
 }
 
 function percentile(values, p) {
@@ -170,21 +195,25 @@ const batch = (difficulty, characterId, starterWeapon, count, seedBase) => Array
 if (process.argv[2] === 'audit') {
   const [, , , mode, runs = '240', part = '0', workers = '1'] = process.argv
   const count = Number(runs), start = Number(part), step = Number(workers)
-  if (!['fresh', 'mid', 'adv', 'hard', 'dodge', 'branch', 'hex', 'pair'].includes(mode) ||
+  const modes = ['fresh', 'mid', 'adv', 'hard', 'dodge', 'counter', 'advCounter', 'branch', 'branchCounter', 'hex', 'hexDodge', 'pair']
+  if (!modes.includes(mode) ||
     ![count, start, step].every(Number.isInteger) || start < 0 || start >= step || count <= 0) {
-    throw Error('用法：node tests/sim.mjs audit fresh|mid|adv|hard|dodge|branch|hex|pair 每组局数 分片序号 分片总数')
+    throw Error(`用法：node tests/sim.mjs audit ${modes.join('|')} 每组局数 分片序号 分片总数`)
   }
   const g = mode === 'fresh' ? 0 : mode === 'mid' ? 4 : 8
-  const diff = mode === 'adv' ? 1 : g === 8 ? 2 : 0
+  const diff = mode === 'adv' || mode === 'advCounter' ? 1 : g === 8 ? 2 : 0
   // pair 在后续选卡中避开这两张卡，防止对照组补拿或实验组互相叠加。
+  const sweep = mode === 'counter' || mode === 'advCounter' || mode === 'branchCounter'
   const paired = mode === 'pair'
-  const forced = paired ? [-1, ...pairedCards] : mode === 'hex' ? [-1, ...HEX_AUGMENTS.map(h => h.id)] : [null]
+  const allHexes = mode === 'hex' || mode === 'hexDodge'
+  const dodge = sweep || mode === 'dodge' || mode === 'hexDodge'
+  const forced = paired ? [-1, ...pairedCards] : allHexes ? [-1, ...HEX_AUGMENTS.map(h => h.id)] : [null]
   for (const force of forced) {
     for (let i = start; i < count; i += step) {
       const w0 = g ? i % 8 : [0, 1, 4][i % 3]
-      const c = g ? (Math.floor(i / 8) + (paired || mode === 'hex' ? w0 : 0)) % 6 : Math.floor(i / 3) % 2
+      const c = g ? (Math.floor(i / 8) + (paired || allHexes ? w0 : 0)) % 6 : Math.floor(i / 3) % 2
       const seed = 900000 + (i % 48 + Math.floor(i / 48) * 144 + (g === 8 ? 48 : g === 0 ? 96 : 0)) * 17117
-      const row = runOne(diff, c, w0, seed, g, false, { force, paired, dodge: mode === 'dodge', second: mode === 'branch' })
+      const row = runOne(diff, c, w0, seed, g, false, { force, paired, sweep, dodge, second: mode === 'branch' || mode === 'branchCounter' })
       console.log(JSON.stringify({ i, c, w0, g, diff, seed, force, ...row }))
     }
   }

@@ -61,7 +61,7 @@ import {
   SoundEngine,
   UI_ICONS,
 } from './assets/scripts/polish';
-import { buffArrowTag, drawBuffGlyph, drawCameraShot } from './web/renderer';
+import { buffArrowTag, drawBuffGlyph, makeBattleLight } from './web/renderer';
 import { ico, gameShell } from './web/modals';
 import {
   CHEF_ACTIVE_SHORT,
@@ -644,6 +644,12 @@ export function mountWebGame() {
     return c;
   }
   const chargeLaneTex = makeChargeLaneTex();
+  const light = makeBattleLight((width, height) => {
+    const texture = document.createElement('canvas');
+    texture.width = width;
+    texture.height = height;
+    return texture;
+  });
 
   function makeOrbTex(tier: 'xp_s' | 'xp_m' | 'xp_l' | 'coin_s' | 'coin_l'): HTMLCanvasElement {
     const c = document.createElement('canvas');
@@ -2934,7 +2940,7 @@ export function mountWebGame() {
     let fedBubblesLeft = 5;
     let tauntBubblesLeft = 4;
     for (const e of game.guests.items) {
-      const isTelegraph = (e.kind === 4 || e.kind === 7) && e.wait > 0 && e.leave <= 0;
+      const isTelegraph = (e.kind === 4 || (e.kind === 7 && e.dash > 0)) && e.wait > 0 && e.leave <= 0;
       const padX = isTelegraph ? 460 : 140;
       const padT = isTelegraph ? 460 : 170;
       const padB = isTelegraph ? 460 : 120;
@@ -3023,17 +3029,9 @@ export function mountWebGame() {
         continue;
       }
 
-      if (e.mark > 0 && e.leave <= 0) {
-        ctx.save();
-        ctx.strokeStyle = e.mark === 1 ? 'rgba(255, 214, 90, 0.9)' : e.mark === 2 ? '#e54d22' : e.mark === 3 ? '#ffd65a' : '#86efac';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r + 8, e.angle - 0.7, e.angle + 0.7);
-        ctx.stroke();
-        ctx.restore();
-      }
+      if (e.mark > 0 && e.leave <= 0) light.drawTrail(ctx, e);
       // 骑手/Boss 冲锋预警危险光带（柔和渐变通道 + 流动警示脉冲，告别粗虚线段）
-      if ((e.kind === 4 || e.kind === 7) && e.wait > 0) {
+      if (isTelegraph) {
         const laneW = e.kind === 7 ? 52 : 28;
         const laneLen = 420;
         const pulse = 0.72 + 0.28 * Math.sin(now * 0.022);
@@ -3052,20 +3050,7 @@ export function mountWebGame() {
         }
         ctx.restore();
       }
-      // 打卡拍客举自拍杆扇形闪光减速区
-      if (e.kind === 2 && e.wait > 0) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(255, 250, 190, 0.24)';
-        ctx.strokeStyle = 'rgba(255, 235, 130, 0.7)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(e.x, e.y);
-        ctx.arc(e.x, e.y, 155, e.angle - 0.62, e.angle + 0.62);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
+      if (e.kind === 2 && e.wait > 0) light.drawSelfie(ctx, e.x, e.y, e.angle, e.wait);
 
       // 2 帧交替迈步步态（每 0.16s 切换左右迈步倾角与起落）+ 弹性受击挤压形变（Squash & Stretch）
       const isStaticProp = e.kind === 8;
@@ -3130,12 +3115,7 @@ export function mountWebGame() {
       }
 
       // 喷火状态火焰 / 易伤紫圈 / 打卡闪光
-      if (e.kind === 2 && e.wait > 0) {
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.beginPath();
-        ctx.arc(e.r * 0.72, -e.r * 0.65, 10, 0, TAU);
-        ctx.fill();
-      }
+      if (e.kind === 2 && e.wait > 0) light.drawFlash(ctx, e.r, e.wait);
       if (e.fire > 0) {
         const fr = 12 + Math.sin(now * 0.02 + e.id) * 2.5;
         ctx.drawImage(softSparkGoldTex, -fr, -e.r - 8 - fr, fr * 2, fr * 2);
@@ -3232,21 +3212,7 @@ export function mountWebGame() {
     // 5.5 远程敌方弹幕（拍客金白闪光弹 & Boss/精英红色差评弹；屏外剔除）
     for (const b of game.enemyBullets) {
       if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      const isFlash = b.kind === 'flash';
-      ctx.fillStyle = isFlash ? '#fef08a' : '#ef4444';
-      ctx.strokeStyle = isFlash ? '#f59e0b' : '#fff1f2';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, b.r, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#78350f' : '#ffffff';
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(isFlash ? '闪' : '差', 0, 4);
-      ctx.restore();
+      light.drawBullet(ctx, b);
     }
 
     // 5.8 颠勺滑步柔焰气浪残影（告别粗黄直线段）
@@ -3305,13 +3271,7 @@ export function mountWebGame() {
       const sr = 62 + Math.sin(now * 0.008) * 2;
       ctx.drawImage(shieldDomeTex, -sr, -sr, sr * 2, sr * 2);
     }
-    if (game.fever > 0 || game.effects.has('buff_chili_oil') || game.comboTier === 3) {
-      ctx.fillStyle =
-        game.fever > 0 ? 'rgba(255, 138, 61, 0.28)' : game.comboTier === 3 ? 'rgba(255, 214, 90, 0.25)' : 'rgba(255, 82, 82, 0.2)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 62 + Math.sin(now * 0.015) * 6, 0, TAU);
-      ctx.fill();
-    }
+    light.drawStove(ctx, game);
     ctx.fillStyle = 'rgba(0,0,0,0.36)';
     ctx.beginPath();
     ctx.ellipse(0, 34, 42, 13, 0, 0, TAU);
@@ -3546,7 +3506,7 @@ export function mountWebGame() {
     }
     ctx.globalAlpha = 1;
 
-    drawCameraShot(ctx, game.cameraShot);
+    light.drawCameraShot(ctx, game.cameraShot);
     dashGesture.draw(ctx, game);
     ctx.restore();
 
