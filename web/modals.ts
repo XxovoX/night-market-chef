@@ -80,7 +80,10 @@ export function gameShell(): string {
         <div class="menu-top">
           <div class="menu-bar">
             <div class="menu-bar-left">
-              <div class="menu-chip" id="menu-coins">${ico(UI_ICONS.coin, 'ico-sm')} 金币 0</div>
+              <div class="menu-bar-toprow">
+                <div class="menu-chip" id="menu-coins">${ico(UI_ICONS.coin, 'ico-sm')} 金币 0</div>
+                <button class="menu-age-badge" id="btn-age-badge" type="button" aria-label="适龄提示 8+" title="适龄提示 8+"><img src="./sprites/ui/age_8_plus.png" alt="适龄提示 8+" /></button>
+              </div>
               <div class="menu-quick-actions">
                 <button class="menu-icon menu-sound-toggle" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
                 <button class="menu-text-action hidden" id="btn-share-app" type="button">分享给好友</button>
@@ -88,7 +91,6 @@ export function gameShell(): string {
             </div>
           </div>
           <div class="menu-hero" id="menu-city">
-            <button class="menu-age-badge" id="btn-age-badge" type="button" aria-label="适龄提示 8+" title="适龄提示 8+"><img src="./sprites/ui/age_8_plus.png" alt="适龄提示 8+" /></button>
             <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
             <h1 class="brand-title">${GAME_TITLE}</h1>
             <p class="menu-hook">${CURRENT_CITY.menuHook}</p>
