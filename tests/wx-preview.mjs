@@ -50,7 +50,8 @@ await page.waitForFunction(() => window.__wxGame?.ui.hot.some(r => r.h === 112))
 
 assert.equal(await page.evaluate(()=>window.__wxGame.modal), null);
 const updatesTap = await page.evaluate(() => {
-  const hit = window.__wxGame.ui.hot.find(r => r.h === 66 && r.x > 200 && r.x < 450);
+  const hits = window.__wxGame.ui.hot.filter(r => r.h === 66).sort((a, b) => a.x - b.x);
+  const hit = hits[1];
   return { x: (hit.x + hit.w / 2) * 390 / 750, y: (hit.y + hit.h / 2) * 390 / 750 };
 });
 await page.touchscreen.tap(updatesTap.x, updatesTap.y);
@@ -183,11 +184,11 @@ await page.evaluate(() => window.__wxGame.api.closeModal());
 await wait(150);
 
 // 开局
-const startY = await page.evaluate(() => {
+const startTap = await page.evaluate(() => {
   const hit = window.__wxGame.ui.hot.find(r => r.h === 112);
-  return (hit.y + hit.h / 2) * 390 / 750;
+  return { x: (hit.x + hit.w / 2) * 390 / 750, y: (hit.y + hit.h / 2) * 390 / 750 };
 });
-await page.touchscreen.tap(195, startY);
+await page.touchscreen.tap(startTap.x, startTap.y);
 await page.waitForFunction(() => window.__wxGame.game, null, {timeout: 2200});
 await wait(700);
 await shot('13-hud-start');

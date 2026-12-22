@@ -1081,7 +1081,7 @@ export function mountWebGame() {
     coinChip.setAttribute('aria-label', `当前金币 ${save.coins}`);
     const unlocked = save.book.filter(Boolean).length;
     const bookCountEl = $('menu-book-count');
-    bookCountEl.textContent = unlocked > 0 ? `${unlocked}/${WEAPON_COUNT}` : '';
+    bookCountEl.textContent = unlocked > 0 ? `${unlocked} / ${WEAPON_COUNT}` : '';
     bookCountEl.classList.toggle('hidden', unlocked <= 0);
     const canUpgrade = hasAffordableUpgrade();
     $('shop-dot').classList.toggle('hidden', !canUpgrade);

@@ -84,51 +84,54 @@ export function gameShell(): string {
           <div class="menu-hero" id="menu-city">
             <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
             <h1 class="brand-title">${GAME_TITLE}</h1>
-            <p class="menu-hook">${CURRENT_CITY.menuHook}</p>
+            <div class="menu-hero-rule" aria-hidden="true"></div>
             <p class="menu-dish-note">${CURRENT_CITY.city}限定 · <b>${CURRENT_CITY.dish}</b></p>
           </div>
         </div>
         <div class="menu-dock">
-          <div class="menu-scene-bar">
-            <button class="menu-age-badge" id="btn-age-badge" type="button" aria-label="适龄提示 8+" title="适龄提示 8+"><img src="./sprites/ui/age_8_plus.png" alt="适龄提示 8+" /></button>
-          </div>
           <div class="menu-panel">
-            <div class="dock-row hidden" id="diff-row">
-              <div class="diff-bar" id="diff-bar"></div>
+            <div class="menu-play-block">
+              <button class="btn-start-main" id="btn-start" type="button"><span class="start-cursor" aria-hidden="true"></span><span>开始出摊</span></button>
+              <div class="dock-row hidden" id="diff-row">
+                <div class="diff-bar" id="diff-bar"></div>
+              </div>
+            </div>
+            <div class="dock-links">
+              <button class="dock-link" id="btn-shop" type="button"><span>小吃车改造</span><span class="upgrade-tag hidden" id="shop-dot" aria-label="有可升级改造"></span></button>
+              <button class="dock-link" id="btn-book" type="button"><span>夜市图鉴</span><span class="dock-link-count hidden" id="menu-book-count"></span></button>
+              <button class="dock-link" id="btn-rank" type="button"><span>销冠榜</span></button>
             </div>
             <div class="dock-row dock-loadout">
               <button class="starter-pick" id="btn-chef-pick" type="button" aria-haspopup="dialog" aria-controls="chef-overlay">
                 <span class="starter-ico-wrap chef-ico-wrap" id="chef-pick-ico"></span>
                 <span class="starter-pick-info">
                   <span class="starter-pick-name" id="chef-desc"></span>
-                  <span class="starter-pick-sub" id="chef-sub"></span>
+                  <span class="starter-pick-sub hidden" id="chef-sub"></span>
                 </span>
-                <span class="starter-pick-go" id="chef-pick-go"><i class="starter-chev" aria-hidden="true">›</i></span>
+                <span class="starter-pick-go hidden" id="chef-pick-go"></span>
               </button>
+              <span class="loadout-sep" aria-hidden="true">·</span>
               <button class="starter-pick" id="btn-starter-pick" type="button" aria-haspopup="dialog" aria-controls="starter-overlay">
                 <span class="starter-ico-wrap" id="starter-pick-ico"></span>
                 <span class="starter-pick-info">
                   <span class="starter-pick-name" id="starter-desc"></span>
-                  <span class="starter-pick-sub" id="starter-sub"></span>
+                  <span class="starter-pick-sub hidden" id="starter-sub"></span>
                 </span>
                 <span class="starter-pick-go" id="starter-pick-go"><i class="starter-chev" aria-hidden="true">›</i></span>
               </button>
             </div>
             <div class="menu-goal hidden" id="menu-goal"></div>
-            <button class="btn btn-start-main" id="btn-start" type="button">${ico(UI_ICONS.fire, 'ico-md')} 开始出摊</button>
-            <div class="dock-links">
-              <button class="dock-link" id="btn-shop" type="button">${ico(UI_ICONS.cart, 'ico-sm')} 小吃车改造<span class="upgrade-tag hidden" id="shop-dot">可升级</span></button>
-              <button class="dock-link" id="btn-book" type="button">${ico(UI_ICONS.book, 'ico-sm')} 夜市图鉴 <span class="dock-link-count hidden" id="menu-book-count"></span></button>
-              <button class="dock-link" id="btn-rank" type="button">${ico(UI_ICONS.coin, 'ico-sm')} 销冠榜</button>
-            </div>
           </div>
           <div class="menu-footer" id="menu-footer">
-            <div class="menu-info">
-              <button class="menu-age-link menu-sound-link" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico-sm')}<span>音效</span></button>
-              <button class="menu-age-link" id="btn-updates" type="button">更新日志</button>
-              <button class="menu-age-link" data-feedback type="button">意见反馈</button>
-              <button class="menu-age-link hidden" id="btn-share-app" type="button">分享</button>
-              <button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button>
+            <div class="menu-foot-row">
+              <button class="menu-age-badge" id="btn-age-badge" type="button" aria-label="适龄提示 8+" title="适龄提示 8+"><img src="./sprites/ui/age_8_plus.png" alt="适龄提示 8+" /></button>
+              <div class="menu-info">
+                <button class="menu-age-link menu-sound-link" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico-sm')}<span>音效</span></button>
+                <button class="menu-age-link" id="btn-updates" type="button">更新日志</button>
+                <button class="menu-age-link" data-feedback type="button">意见反馈</button>
+                <button class="menu-age-link hidden" id="btn-share-app" type="button">分享</button>
+                <button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button>
+              </div>
             </div>
             <div class="health-advice">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
           </div>

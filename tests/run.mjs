@@ -828,15 +828,15 @@ assert.ok(
   /\.menu-chip\{[^}]*border-radius:0/.test(webSrc) &&
     /\.menu-panel\{[^}]*border-radius:0/.test(webSrc) &&
     /\.btn-start-main\{[^}]*border-radius:0/.test(webSrc) &&
-    webSrc.includes('class="menu-scene-bar"') &&
+    webSrc.includes('class="menu-foot-row"') &&
     webSrc.includes('menu-sound-link'),
-  '首页必须保持独立游戏去胶囊漆木风格：金币/底座/主按钮禁止圆角胶囊，8+ 落位场景左下，音效开关放在底部工具栏'
+  '首页必须保持方案 B 极简画卷左菜单：无圆角胶囊与底部卡片，8+ 落位左下角，音效开关放在右下底栏'
 );
 assert.ok(
   webSrc.includes('id="starter-overlay"') &&
   webSrc.includes('id="starter-picker-grid"') &&
   webSrc.includes('grid-template-columns:repeat(2,minmax(0,1fr))') &&
-  webSrc.includes('.starter-pick{flex:1;min-width:0;min-height:56px') &&
+  webSrc.includes('.starter-pick{') &&
   webSrc.includes('.starter-card{position:relative') &&
   !webSrc.includes('starter-bar') &&
   !webSrc.includes('starter-opt'),
@@ -1738,11 +1738,11 @@ for (const needle of ["compileType: 'game'", "'game.js'", "'game.json'", "'proje
 }
 const wxMenuSrc = readFileSync('wx/menu.ts', 'utf8');
 assert.ok(
-  wxMenuSrc.includes('drawStartPlaque(') &&
-    wxMenuSrc.includes('dockTop - ageH') &&
+  wxMenuSrc.includes('drawDiamond(') &&
+    wxMenuSrc.includes('footTop + footBarH - ageH') &&
     !wxMenuSrc.includes('drawLanterns(') &&
     !wxMenuSrc.includes('drawMuteBtn('),
-  '微信/抖音端首页必须同步去胶囊漆木风格：用漆木红匾替代圆角主按钮、8+ 落位左下石板、音效归入底部工具栏且不再叠画顶栏矢量灯笼'
+  '微信/抖音端首页必须同步方案 B 全屏画卷左菜单：无圆角胶囊与底部面板、8+ 落位左下角、音效归入右下工具栏且不叠画顶栏矢量灯笼'
 );
 assert.ok(!wxSrc.includes('loadLocalRank(') && !wxSrc.includes('本机记录'), '微信版仅保留好友榜');
 assert.ok(wxSrc.length > 20000, '微信端应为完整 Canvas 客户端实现');
