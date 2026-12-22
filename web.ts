@@ -816,14 +816,19 @@ export function mountWebGame() {
   }
 
   function syncMuteButtons() {
-    const iconHtml = ico(sound.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn, 'ico');
     const label = sound.muted ? '已静音，点击开启声音' : '声音已开，点击静音';
-    for (const id of ['btn-mute-menu', 'btn-mute-pause']) {
-      const btn = document.getElementById(id);
-      if (!btn) continue;
-      btn.innerHTML = iconHtml;
-      btn.setAttribute('aria-label', label);
-      btn.title = label;
+    const menuBtn = document.getElementById('btn-mute-menu');
+    if (menuBtn) {
+      menuBtn.innerHTML = `${ico(sound.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn, 'ico-sm')}<span>${sound.muted ? '静音' : '音效'}</span>`;
+      menuBtn.classList.toggle('is-muted', sound.muted);
+      menuBtn.setAttribute('aria-label', label);
+      menuBtn.title = label;
+    }
+    const pauseBtn = document.getElementById('btn-mute-pause');
+    if (pauseBtn) {
+      pauseBtn.innerHTML = ico(sound.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn, 'ico');
+      pauseBtn.setAttribute('aria-label', label);
+      pauseBtn.title = label;
     }
   }
 
@@ -1072,7 +1077,8 @@ export function mountWebGame() {
       coinChip.classList.add('bump');
     }
 
-    coinChip.innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} 金币 ${save.coins}`;
+    coinChip.innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')}<span class="menu-coin-val">${save.coins}</span>`;
+    coinChip.setAttribute('aria-label', `当前金币 ${save.coins}`);
     const unlocked = save.book.filter(Boolean).length;
     const bookCountEl = $('menu-book-count');
     bookCountEl.textContent = unlocked > 0 ? `${unlocked}/${WEAPON_COUNT}` : '';

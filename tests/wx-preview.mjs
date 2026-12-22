@@ -49,7 +49,11 @@ await page.reload();
 await page.waitForFunction(() => window.__wxGame?.ui.hot.some(r => r.h === 112));
 
 assert.equal(await page.evaluate(()=>window.__wxGame.modal), null);
-await page.touchscreen.tap(69, 769);
+const updatesTap = await page.evaluate(() => {
+  const hit = window.__wxGame.ui.hot.find(r => r.h === 66 && r.x > 200 && r.x < 450);
+  return { x: (hit.x + hit.w / 2) * 390 / 750, y: (hit.y + hit.h / 2) * 390 / 750 };
+});
+await page.touchscreen.tap(updatesTap.x, updatesTap.y);
 await page.waitForFunction(()=>window.__wxGame.modal === 'updates', null, {timeout:2500});
 await page.keyboard.press('Escape');
 // 准备一份有金币/有解锁/可改造的存档用于验收各弹窗

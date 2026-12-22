@@ -79,16 +79,7 @@ export function gameShell(): string {
       <div id="menu-overlay" class="overlay menu-overlay">
         <div class="menu-top">
           <div class="menu-bar">
-            <div class="menu-bar-left">
-              <div class="menu-bar-toprow">
-                <div class="menu-chip" id="menu-coins">${ico(UI_ICONS.coin, 'ico-sm')} 金币 0</div>
-                <button class="menu-age-badge" id="btn-age-badge" type="button" aria-label="适龄提示 8+" title="适龄提示 8+"><img src="./sprites/ui/age_8_plus.png" alt="适龄提示 8+" /></button>
-              </div>
-              <div class="menu-quick-actions">
-                <button class="menu-icon menu-sound-toggle" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
-                <button class="menu-text-action hidden" id="btn-share-app" type="button">分享给好友</button>
-              </div>
-            </div>
+            <div class="menu-chip" id="menu-coins" aria-label="当前金币">${ico(UI_ICONS.coin, 'ico-sm')}<span class="menu-coin-val">0</span></div>
           </div>
           <div class="menu-hero" id="menu-city">
             <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
@@ -98,11 +89,14 @@ export function gameShell(): string {
           </div>
         </div>
         <div class="menu-dock">
+          <div class="menu-scene-bar">
+            <button class="menu-age-badge" id="btn-age-badge" type="button" aria-label="适龄提示 8+" title="适龄提示 8+"><img src="./sprites/ui/age_8_plus.png" alt="适龄提示 8+" /></button>
+          </div>
           <div class="menu-panel">
             <div class="dock-row hidden" id="diff-row">
               <div class="diff-bar" id="diff-bar"></div>
             </div>
-            <div class="dock-row">
+            <div class="dock-row dock-loadout">
               <button class="starter-pick" id="btn-chef-pick" type="button" aria-haspopup="dialog" aria-controls="chef-overlay">
                 <span class="starter-ico-wrap chef-ico-wrap" id="chef-pick-ico"></span>
                 <span class="starter-pick-info">
@@ -129,8 +123,14 @@ export function gameShell(): string {
             </div>
           </div>
           <div class="menu-footer" id="menu-footer">
+            <div class="menu-info">
+              <button class="menu-age-link menu-sound-link" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico-sm')}<span>音效</span></button>
+              <button class="menu-age-link" id="btn-updates" type="button">更新日志</button>
+              <button class="menu-age-link" data-feedback type="button">意见反馈</button>
+              <button class="menu-age-link hidden" id="btn-share-app" type="button">分享</button>
+              <button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button>
+            </div>
             <div class="health-advice">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
-            <div class="menu-info"><button class="menu-age-link" id="btn-updates" type="button">更新日志</button><button class="menu-age-link" data-feedback type="button">意见反馈</button><button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button></div>
           </div>
         </div>
       </div>

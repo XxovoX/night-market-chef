@@ -825,6 +825,14 @@ assert.ok(
   '首页主菜需为当前摘要入口 + 独立网格选择器、难度为文字页签、城市限定菜为一行轻注释'
 );
 assert.ok(
+  /\.menu-chip\{[^}]*border-radius:0/.test(webSrc) &&
+    /\.menu-panel\{[^}]*border-radius:0/.test(webSrc) &&
+    /\.btn-start-main\{[^}]*border-radius:0/.test(webSrc) &&
+    webSrc.includes('class="menu-scene-bar"') &&
+    webSrc.includes('menu-sound-link'),
+  '首页必须保持独立游戏去胶囊漆木风格：金币/底座/主按钮禁止圆角胶囊，8+ 落位场景左下，音效开关放在底部工具栏'
+);
+assert.ok(
   webSrc.includes('id="starter-overlay"') &&
   webSrc.includes('id="starter-picker-grid"') &&
   webSrc.includes('grid-template-columns:repeat(2,minmax(0,1fr))') &&
@@ -1728,6 +1736,14 @@ const buildWxSrc = readFileSync('build-wx.mjs', 'utf8');
 for (const needle of ["compileType: 'game'", "'game.js'", "'game.json'", "'project.config.json'", 'WX_APPID', 'target: [\'es2017\']', '4 * 1024 * 1024']) {
   assert.ok(buildWxSrc.includes(needle), `build-wx.mjs 缺少微信小游戏工程配置/预算守卫：${needle}`);
 }
+const wxMenuSrc = readFileSync('wx/menu.ts', 'utf8');
+assert.ok(
+  wxMenuSrc.includes('drawStartPlaque(') &&
+    wxMenuSrc.includes('dockTop - ageH') &&
+    !wxMenuSrc.includes('drawLanterns(') &&
+    !wxMenuSrc.includes('drawMuteBtn('),
+  '微信/抖音端首页必须同步去胶囊漆木风格：用漆木红匾替代圆角主按钮、8+ 落位左下石板、音效归入底部工具栏且不再叠画顶栏矢量灯笼'
+);
 assert.ok(!wxSrc.includes('loadLocalRank(') && !wxSrc.includes('本机记录'), '微信版仅保留好友榜');
 assert.ok(wxSrc.length > 20000, '微信端应为完整 Canvas 客户端实现');
 

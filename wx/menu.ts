@@ -42,7 +42,6 @@ import { DISH_ROLES, DISH_SHORT_ROLES, DIFF_SHORT, GAME_TITLE } from '../web/met
 import type { Api } from './api';
 import { IS_TT, sprite } from './env';
 import { G } from './gfx';
-import { drawLanterns } from './render';
 import { beginScroll, button, C, centeredBox, clamp, drawImg, endScroll, fillRR, fillRect, hot, iconCenter, measure, modalFrame, para, scrollTop, text, toast, ui, W, wrapLines } from './ui';
 
 export const menuState = {
@@ -98,9 +97,9 @@ export function drawDim(onTap?: () => void) {
 export function drawBackdrop() {
   const ctx = ui.ctx;
   const g = ctx.createLinearGradient(0, 0, 0, ui.H);
-  g.addColorStop(0, '#2b1d15');
-  g.addColorStop(0.42, '#191310');
-  g.addColorStop(1, '#0f0c0b');
+  g.addColorStop(0, '#18120f');
+  g.addColorStop(0.45, '#15100e');
+  g.addColorStop(1, '#110d0b');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, ui.H);
   ctx.save();
@@ -108,17 +107,13 @@ export function drawBackdrop() {
   const width = height * 576 / 1024;
   drawImg(sprite('sprites/home_bg.jpg'), (W - width) / 2, -ui.H * 0.12, width, height);
   const shade = ctx.createLinearGradient(0, 0, 0, ui.H);
-  shade.addColorStop(0, 'rgba(14,11,9,0.75)');
-  shade.addColorStop(0.32, 'rgba(14,11,9,0.38)');
-  shade.addColorStop(0.52, 'rgba(17,13,11,0.24)');
-  shade.addColorStop(0.66, '#110d0b');
+  shade.addColorStop(0, 'rgba(12,9,8,0.82)');
+  shade.addColorStop(0.24, 'rgba(14,11,9,0.34)');
+  shade.addColorStop(0.42, 'rgba(14,11,9,0.06)');
+  shade.addColorStop(0.56, 'rgba(17,13,11,0.38)');
+  shade.addColorStop(0.68, '#110d0b');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, W, ui.H);
-  ctx.restore();
-  ctx.save();
-  ctx.translate(0, Math.max(0, ui.safeTop - 56));
-  ctx.globalAlpha = 0.85;
-  drawLanterns(ctx, ui.now, W);
   ctx.restore();
 }
 
@@ -127,34 +122,261 @@ export const menuHooks = {
   isMuted: () => false,
 };
 
-function drawMuteBtn(x: number, y: number, size: number, a: Api) {
-  fillRR(x, y, size, size, size / 2, 'rgba(22,17,15,0.86)');
-  iconCenter(G.iconSprites[menuHooks.isMuted() ? 'soundOff' : 'soundOn'], x + size / 2, y + size / 2, size * 0.56);
-  hot(x, y, size, size, () => a.toggleMute());
+function drawStartPlaque(x: number, y: number, w: number, h: number, label: string, icon: any, onTap: () => void) {
+  const ctx = ui.ctx;
+  // 立体漆木底沿投影（零圆角胶囊）
+  fillRect(x, y + 6, w, h, '#6e1c0a');
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, '#eb5a29');
+  grad.addColorStop(1, '#c73712');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+  // 外细金边 + 内嵌细金框 + 顶部高光
+  ctx.strokeStyle = 'rgba(255,214,132,0.48)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  ctx.strokeStyle = 'rgba(255,228,168,0.40)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 9, y + 9, w - 18, h - 18);
+  fillRect(x + 2, y + 2, w - 4, 2, 'rgba(255,238,196,0.42)');
+  // 四角小金钉
+  ctx.fillStyle = 'rgba(255,228,168,0.72)';
+  const inset = 15;
+  ctx.fillRect(x + inset, y + inset, 4, 4);
+  ctx.fillRect(x + w - inset - 4, y + inset, 4, 4);
+  ctx.fillRect(x + inset, y + h - inset - 4, 4, 4);
+  ctx.fillRect(x + w - inset - 4, y + h - inset - 4, 4, 4);
+
+  const fontSize = 46;
+  const isz = 44;
+  const tw = measure(label, fontSize, 400, 'display');
+  const total = isz + 14 + tw;
+  const sx = x + (w - total) / 2;
+  drawImg(icon, sx, y + (h - isz) / 2, isz, isz, 1);
+  text(label, sx + isz + 14, y + h / 2 + 2, { size: fontSize, weight: 400, family: 'display', color: '#fff9ee', shadow: true });
+  hot(x, y, w, h, onTap);
 }
 
 export function renderMenu(a: Api, fresh: Set<number>) {
   const save = a.save;
   const H = ui.H;
+  const ctx = ui.ctx;
   drawBackdrop();
 
-  // 顶部：金币胶囊 + 静音按钮（避让右上角微信胶囊）
-  const topY = ui.safeTop;
-  const coinW = measure(`金币 ${save.coins}`, 26, 700, 'sans') + 26 + 56;
-  fillRR(24, topY, coinW, 56, 28, 'rgba(22,17,15,0.86)');
-  drawImg(G.iconSprites.coin, 44, topY + 13, 30, 30);
-  text(`金币 ${save.coins}`, 86, topY + 29, { size: 26, weight: 700 });
-  drawMuteBtn(24 + coinW + 12, topY, 56, a);
+  // 顶部左上：纯净金币读数（无胶囊、无多余按钮；右上完全避让平台胶囊）
+  const topY = Math.max(36, ui.safeTop - 8);
+  const coinStr = String(save.coins);
+  const coinTextW = measure(coinStr, 32, 700, 'sans');
+  drawImg(G.iconSprites.coin, 32, topY + 6, 34, 34);
+  text(coinStr, 78, topY + 24, { size: 32, weight: 700, color: C.gold, shadow: true });
+  const ruleW = Math.max(96, 46 + coinTextW + 24);
+  const coinRule = ctx.createLinearGradient(32, 0, 32 + ruleW, 0);
+  coinRule.addColorStop(0, 'rgba(255,214,90,0.55)');
+  coinRule.addColorStop(1, 'rgba(255,214,90,0)');
+  ctx.fillStyle = coinRule;
+  ctx.fillRect(32, topY + 48, ruleW, 2);
+
+  const unlockedDiffs = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id));
+  const showDiff = unlockedDiffs.length > 1;
+  const nextIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx]);
+  const nextM = nextIdx >= 0 ? MILESTONES[nextIdx] : null;
+  const gap = 16;
+  const utilH = 72;
+  const adviceH = 112;
+  const stagePadTop = 26;
+  const dockH =
+    stagePadTop +
+    (showDiff ? 76 + gap : 0) +
+    108 +
+    gap +
+    (nextM ? 36 + gap : 0) +
+    112 +
+    gap +
+    72 +
+    12 +
+    utilH +
+    adviceH;
+  const dockTop = H - dockH;
+
+  // 英雄区文案：稳稳落在星空与远山之间，中腹完整留给西湖摊车与橘座
+  const compactTop = dockTop - (topY + 64) < 520;
+  const kickerY = topY + (compactTop ? 62 : 76);
+  const kickerTxt = `${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
+  const kickerW = measure(kickerTxt, 23, 600, 'sans');
+  const lineLen = 32;
+  const lgL = ctx.createLinearGradient(W / 2 - kickerW / 2 - 14 - lineLen, 0, W / 2 - kickerW / 2 - 14, 0);
+  lgL.addColorStop(0, 'rgba(255,214,90,0)');
+  lgL.addColorStop(1, 'rgba(255,214,90,0.58)');
+  ctx.fillStyle = lgL;
+  ctx.fillRect(W / 2 - kickerW / 2 - 14 - lineLen, kickerY - 1, lineLen, 2);
+  const lgR = ctx.createLinearGradient(W / 2 + kickerW / 2 + 14, 0, W / 2 + kickerW / 2 + 14 + lineLen, 0);
+  lgR.addColorStop(0, 'rgba(255,214,90,0.58)');
+  lgR.addColorStop(1, 'rgba(255,214,90,0)');
+  ctx.fillStyle = lgR;
+  ctx.fillRect(W / 2 + kickerW / 2 + 14, kickerY - 1, lineLen, 2);
+  text(kickerTxt, W / 2, kickerY, { size: 23, weight: 600, color: 'rgba(255,232,188,0.88)', align: 'center', shadow: true });
+
+  const titleSize = compactTop ? 78 : 88;
+  const titleY = kickerY + (compactTop ? 62 : 70);
+  // 双层朱砂立体影
+  text(GAME_TITLE, W / 2, titleY + 5, { size: titleSize, weight: 400, family: 'display', align: 'center', color: 'rgba(92,24,10,0.88)' });
+  text(GAME_TITLE, W / 2, titleY, { size: titleSize, weight: 400, family: 'display', align: 'center', color: '#fff9f0', shadow: true });
+
+  const hookY = titleY + (compactTop ? 46 : 54);
+  const hookH = para(CURRENT_CITY.menuHook, 56, hookY, W - 112, { size: 24, weight: 500, color: 'rgba(255,246,235,0.90)', align: 'center', lineH: 34, shadow: true });
+  const dishY = hookY + hookH + 18;
+  text(`${CURRENT_CITY.city}限定 · ${CURRENT_CITY.dish}`, W / 2, dishY, { size: 23, weight: 600, color: '#ffe08a', align: 'center', shadow: true });
+  ui.toastY = dishY + 34;
+
+  // 官方标准适龄提示标识（CADPA 8+）：稳稳落地于摊车左侧青石板空位，不挡主视觉与右上系统胶囊
+  const ageW = 64;
+  const ageH = Math.round(ageW * 1038 / 810);
+  const ageX = 32;
+  const ageY = dockTop - ageH - 18;
+  drawImg(G.ageIcon, ageX, ageY, ageW, ageH);
+  hot(ageX - 12, ageY - 12, ageW + 24, ageH + 24, () => {
+    a.play('ui_tap');
+    a.openModal('age');
+  });
+
+  // 底部无缝暗墨舞台（零圆角大卡片，顶部细金装饰线 + 菱形钉）
+  const stageGrad = ctx.createLinearGradient(0, dockTop, 0, H);
+  stageGrad.addColorStop(0, 'rgba(19,14,12,0.92)');
+  stageGrad.addColorStop(0.28, '#110d0b');
+  stageGrad.addColorStop(1, '#110d0b');
+  ctx.fillStyle = stageGrad;
+  ctx.fillRect(0, dockTop, W, dockH);
+
+  const topRule = ctx.createLinearGradient(36, 0, W - 36, 0);
+  topRule.addColorStop(0, 'rgba(255,214,90,0)');
+  topRule.addColorStop(0.2, 'rgba(255,214,90,0.36)');
+  topRule.addColorStop(0.5, 'rgba(255,214,90,0.62)');
+  topRule.addColorStop(0.8, 'rgba(255,214,90,0.36)');
+  topRule.addColorStop(1, 'rgba(255,214,90,0)');
+  ctx.fillStyle = topRule;
+  ctx.fillRect(36, dockTop, W - 72, 2);
+  ctx.save();
+  ctx.translate(W / 2, dockTop + 1);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = C.gold;
+  ctx.fillRect(-5, -5, 10, 10);
+  ctx.restore();
+
+  let cy = dockTop + stagePadTop;
+  const cx = 36;
+  const cw = W - 72;
+
+  // 难度页签：无框细下划线风格
+  if (showDiff) {
+    const tw = cw / unlockedDiffs.length;
+    fillRect(cx, cy + 74, cw, 2, 'rgba(255,228,196,0.10)');
+    unlockedDiffs.forEach((d, i) => {
+      const info = DIFF_SHORT[d.id] || { label: d.badge, sub: '' };
+      const on = a.prefs.difficultyIdx === d.id;
+      const x = cx + i * tw;
+      if (i > 0) fillRect(x, cy + 16, 2, 42, 'rgba(255,228,196,0.10)');
+      text(info.label, x + tw / 2, cy + 24, { size: 28, weight: 700, color: on ? C.gold : 'rgba(246,241,234,0.56)', align: 'center' });
+      const subTxt = save.clears[d.id] ? `${info.sub} · 已通` : info.sub;
+      text(subTxt, x + tw / 2, cy + 54, { size: 20, weight: 500, color: on ? '#ffe4a0' : C.faint, align: 'center' });
+      if (on) {
+        const ug = ctx.createLinearGradient(x + 20, 0, x + tw - 20, 0);
+        ug.addColorStop(0, 'rgba(255,214,90,0)');
+        ug.addColorStop(0.2, C.gold);
+        ug.addColorStop(0.8, C.warm);
+        ug.addColorStop(1, 'rgba(255,138,61,0)');
+        ctx.fillStyle = ug;
+        ctx.fillRect(x + 20, cy + 72, tw - 40, 4);
+      }
+      hot(x, cy, tw, 76, () => {
+        a.prefs.difficultyIdx = d.id;
+        a.persistPrefs();
+        a.play('ui_tap');
+        a.refreshMenu();
+      });
+    });
+    cy += 76 + gap;
+  }
+
+  // 摊主 / 主菜开放式备菜栏（零圆角盒，中间细竖线分隔）
+  if (!isWeaponUnlocked(save, a.prefs.starterIdx)) a.prefs.starterIdx = 0;
+  const starterIdx = a.prefs.starterIdx;
+  if (!isCharacterUnlocked(save, save.chef || 0)) save.chef = 0;
+  const chefIdx = save.chef || 0;
+  const chef = CHARACTERS[chefIdx];
+  const anyFresh = Array.from(fresh).some((i) => isWeaponUnlocked(save, i));
+  const selFresh = fresh.has(starterIdx);
+  const halfW = cw / 2;
+
+  drawPickerButton(cx, cy, halfW - 12, 108, CHEF_ICONS[chefIdx], chef.name, `${chef.title} · ${chef.active}`, false, () => {
+    a.play('ui_tap');
+    a.openModal('chef');
+  });
+  fillRect(cx + halfW - 1, cy + 16, 2, 74, 'rgba(255,228,196,0.12)');
+  drawPickerButton(cx + halfW + 12, cy, halfW - 12, 108, DISH_ICONS[starterIdx], dishes[starterIdx], DISH_SHORT_ROLES[starterIdx], !selFresh && anyFresh, () => {
+    a.play('ui_tap');
+    a.openModal('starter');
+  });
+  fillRect(cx, cy + 106, cw, 2, 'rgba(255,228,196,0.08)');
+  cy += 108 + gap;
+
+  // 里程碑进度
+  if (nextM) {
+    const cur = Math.min(nextM.target, Math.max(0, nextM.progress(save)));
+    text(`下个里程碑：${nextM.title}（${cur}/${nextM.target}）`, W / 2, cy + 16, { size: 22, weight: 500, color: C.muted, align: 'center' });
+    cy += 36 + gap;
+  }
+
+  // 开始出摊：中式漆木红匾（高度保持 112）
+  drawStartPlaque(cx, cy, cw, 112, '开始出摊', G.iconSprites.fire, () => a.startRun());
+  cy += 112 + gap;
+
+  // 三个次级入口：无框文字+图标菜单行，按文案长度分配列宽，细竖线分隔
+  const canUp = hasAffordableUpgrade(save);
+  const unlockedBook = save.book.filter(Boolean).length;
+  const links: { label: string; icon: any; ratio: number; badge?: string; onTap: () => void }[] = [
+    { label: '小吃车改造', icon: G.iconSprites.cart, ratio: 0.42, badge: canUp ? '可升级' : undefined, onTap: () => { a.play('ui_tap'); menuState.shopFromReceipt = false; a.openModal('shop'); } },
+    { label: unlockedBook > 0 ? `图鉴 ${unlockedBook}/8` : '夜市图鉴', icon: G.iconSprites.book, ratio: 0.33, onTap: () => { a.play('ui_tap'); a.openModal('book'); } },
+    { label: '销冠榜', icon: G.iconSprites.coin, ratio: 0.25, onTap: () => { a.play('ui_tap'); a.openModal('rank'); } },
+  ];
+  let linkX = cx;
+  links.forEach((lk, i) => {
+    const linkW = cw * lk.ratio;
+    const x = linkX;
+    linkX += linkW;
+    if (i > 0) fillRect(x, cy + 16, 2, 40, 'rgba(255,228,196,0.14)');
+    const iconSz = 28;
+    const tw = measure(lk.label, 24, 600, 'sans');
+    const badgeW = lk.badge ? measure(lk.badge, 16, 700, 'sans') + 12 : 0;
+    const total = iconSz + 8 + tw + (badgeW ? 8 + badgeW : 0);
+    const sx = x + (linkW - total) / 2;
+    drawImg(lk.icon, sx, cy + (72 - iconSz) / 2, iconSz, iconSz);
+    text(lk.label, sx + iconSz + 8, cy + 37, { size: 24, weight: 600, color: 'rgba(246,241,234,0.92)' });
+    if (lk.badge) {
+      const bx = sx + iconSz + 8 + tw + 8;
+      const by = cy + 23;
+      fillRect(bx, by, badgeW, 26, '#c9372c');
+      ctx.strokeStyle = 'rgba(255,214,90,0.48)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx + 0.75, by + 0.75, badgeW - 1.5, 24.5);
+      text(lk.badge, bx + badgeW / 2, by + 14, { size: 16, weight: 700, color: '#fff9ee', align: 'center' });
+    }
+    hot(x, cy, linkW, 72, lk.onTap);
+  });
+  cy += 72 + 12;
+
+  // 底部工具行：音效开关 · 更新日志 · 意见反馈（抖音可选侧边栏）
+  fillRect(cx, cy, cw, 2, 'rgba(255,228,196,0.08)');
+  const muted = menuHooks.isMuted();
+  const utilItems: { key: string; label: string; icon?: any; color: string; onTap?: () => void }[] = [
+    { key: 'mute', label: muted ? '静音' : '音效', icon: G.iconSprites[muted ? 'soundOff' : 'soundOn'], color: muted ? C.faint : 'rgba(255,232,190,0.88)', onTap: () => a.toggleMute() },
+    { key: 'updates', label: '更新日志', color: 'rgba(246,241,234,0.72)', onTap: () => { a.play('ui_tap'); a.openModal('updates'); } },
+    { key: 'feedback', label: '意见反馈', color: 'rgba(246,241,234,0.72)' },
+  ];
   if (IS_TT && ttSidebarAvailable()) {
-    const sbX = 24 + coinW + 12 + 56 + 12;
-    button({
-      x: sbX,
-      y: topY,
-      w: 132,
-      h: 56,
+    utilItems.push({
+      key: 'sidebar',
       label: '侧边栏',
-      kind: 'secondary',
-      size: 24,
+      color: 'rgba(255,232,190,0.86)',
       onTap: () => {
         a.play('ui_tap');
         ttOpenSidebar((ok) => {
@@ -163,173 +385,58 @@ export function renderMenu(a: Api, fresh: Set<number>) {
       },
     });
   }
-
-  const unlockedDiffs = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id));
-  const showDiff = unlockedDiffs.length > 1;
-  const nextIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx]);
-  const nextM = nextIdx >= 0 ? MILESTONES[nextIdx] : null;
-  const gap = 16;
-  const dockH = 24 + (showDiff ? 84 + gap : 0) + 116 + gap + (nextM ? 44 + gap : 0) + 112 + gap + 76 + 24 + 166;
-  const dockTop = H - dockH;
-  const heroTop = topY + 76;
-  const heroH = Math.max(160, dockTop - heroTop - 8);
-
-  // 英雄区文案
-  text(`${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, W / 2, heroTop + heroH * 0.14, { size: 24, weight: 600, color: C.gold, align: 'center' });
-  const titleSize = Math.round(clamp(heroH * 0.19, 64, 104));
-  text(GAME_TITLE, W / 2, heroTop + heroH * 0.4, { size: titleSize, weight: 700, family: 'display', align: 'center', color: C.ink, shadow: true });
-  const hookY = heroTop + heroH * 0.58;
-  const hookH = para(CURRENT_CITY.menuHook, 64, hookY, W - 128, { size: 28, weight: 500, color: '#eadfd2', align: 'center', lineH: 42 });
-  text(`${CURRENT_CITY.city}限定 · ${CURRENT_CITY.dish}`, W / 2, Math.min(dockTop - 36, hookY + hookH + 34), { size: 24, weight: 600, color: C.gold, align: 'center' });
-
-  // 底部主面板
-  const panelX = 24;
-  const panelW = W - 48;
-  const panelH = dockH - 166;
-  fillRR(panelX, dockTop + 2, panelW, panelH, 34, 'rgba(0,0,0,0.35)');
-  fillRR(panelX, dockTop, panelW, panelH, 34, 'rgba(26,20,17,0.94)');
-  // 边框
-  ui.ctx.strokeStyle = C.border;
-  ui.ctx.lineWidth = 2;
-  ui.ctx.beginPath();
-  ui.ctx.roundRect(panelX, dockTop, panelW, panelH, 34);
-  ui.ctx.stroke();
-
-  let cy = dockTop + 24;
-  const cx = panelX + 24;
-  const cw = panelW - 48;
-
-  // 难度页签
-  if (showDiff) {
-    const tw = (cw - 20) / unlockedDiffs.length;
-    unlockedDiffs.forEach((d, i) => {
-      const info = DIFF_SHORT[d.id] || { label: d.badge, sub: '' };
-      const on = a.prefs.difficultyIdx === d.id;
-      const x = cx + i * (tw + 10);
-      fillRR(x, cy, tw, 84, 22, on ? 'rgba(255,214,90,0.16)' : 'rgba(255,255,255,0.05)');
-      ui.ctx.strokeStyle = on ? C.gold : C.borderSoft;
-      ui.ctx.lineWidth = 2;
-      ui.ctx.beginPath();
-      ui.ctx.roundRect(x, cy, tw, 84, 22);
-      ui.ctx.stroke();
-      text(info.label, x + tw / 2, cy + 30, { size: 28, weight: 700, color: on ? C.gold : C.ink, align: 'center' });
-      const subTxt = save.clears[d.id] ? `${info.sub} · 已通` : info.sub;
-      text(subTxt, x + tw / 2, cy + 62, { size: 20, weight: 500, color: C.muted, align: 'center' });
-      hot(x, cy, tw, 84, () => {
-        a.prefs.difficultyIdx = d.id;
-        a.persistPrefs();
-        a.play('ui_tap');
-        a.refreshMenu();
-      });
-    });
-    cy += 84 + gap;
-  }
-
-  // 摊主 / 主菜选择
-  if (!isWeaponUnlocked(save, a.prefs.starterIdx)) a.prefs.starterIdx = 0;
-  const starterIdx = a.prefs.starterIdx;
-  if (!isCharacterUnlocked(save, save.chef || 0)) save.chef = 0;
-  const chefIdx = save.chef || 0;
-  const chef = CHARACTERS[chefIdx];
-  const anyFresh = Array.from(fresh).some((i) => isWeaponUnlocked(save, i));
-  const selFresh = fresh.has(starterIdx);
-  const halfW = (cw - 12) / 2;
-
-  drawPickerButton(cx, cy, halfW, 116, CHEF_ICONS[chefIdx], chef.name, `${chef.title} · ${chef.active}`, false, () => {
-    a.play('ui_tap');
-    a.openModal('chef');
-  });
-  drawPickerButton(cx + halfW + 12, cy, halfW, 116, DISH_ICONS[starterIdx], dishes[starterIdx], DISH_SHORT_ROLES[starterIdx], !selFresh && anyFresh, () => {
-    a.play('ui_tap');
-    a.openModal('starter');
-  });
-  cy += 116 + gap;
-
-  // 里程碑进度
-  if (nextM) {
-    const cur = Math.min(nextM.target, Math.max(0, nextM.progress(save)));
-    text(`下个里程碑：${nextM.title}（${cur}/${nextM.target}）`, W / 2, cy + 22, { size: 22, weight: 500, color: C.muted, align: 'center' });
-    cy += 44 + gap;
-  }
-
-  // 开始出摊
-  button({
-    x: cx,
-    y: cy,
-    w: cw,
-    h: 112,
-    label: '开始出摊',
-    kind: 'gold',
-    size: 44,
-    icon: G.iconSprites.fire,
-    onTap: () => a.startRun(),
-  });
-  cy += 112 + gap;
-
-  // 三个次级入口
-  const linkW = (cw - 20) / 3;
-  const canUp = hasAffordableUpgrade(save);
-  const unlockedBook = save.book.filter(Boolean).length;
-  const links: { label: string; icon: any; badge?: string; onTap: () => void }[] = [
-    { label: '小吃车改造', icon: G.iconSprites.cart, badge: canUp ? '可升级' : undefined, onTap: () => { a.play('ui_tap'); menuState.shopFromReceipt = false; a.openModal('shop'); } },
-    { label: unlockedBook > 0 ? `图鉴 ${unlockedBook}/8` : '夜市图鉴', icon: G.iconSprites.book, onTap: () => { a.play('ui_tap'); a.openModal('book'); } },
-    { label: '销冠榜', icon: G.iconSprites.coin, onTap: () => { a.play('ui_tap'); a.openModal('rank'); } },
-  ];
-  links.forEach((lk, i) => {
-    const x = cx + i * (linkW + 10);
-    button({ x, y: cy, w: linkW, h: 76, label: lk.label, kind: 'secondary', size: 23, icon: lk.icon, onTap: lk.onTap });
-    if (lk.badge) {
-      const bw = measure(lk.badge, 18, 700) + 20;
-      fillRR(x + linkW - bw - 6, cy - 12, bw, 30, 15, C.accent);
-      text(lk.badge, x + linkW - bw / 2 - 6, cy + 4, { size: 18, weight: 700, color: '#fff', align: 'center' });
+  const uw = cw / utilItems.length;
+  utilItems.forEach((item, i) => {
+    const ux = cx + i * uw;
+    const uy = cy + 4;
+    if (item.icon) {
+      const isz = 26;
+      const tw = measure(item.label, 23, 600, 'sans');
+      const total = isz + 8 + tw;
+      const sx = ux + (uw - total) / 2;
+      drawImg(item.icon, sx, uy + (66 - isz) / 2, isz, isz, muted ? 0.55 : 0.92);
+      text(item.label, sx + isz + 8, uy + 34, { size: 23, weight: 600, color: item.color });
+    } else {
+      text(item.label, ux + uw / 2, uy + 34, { size: 23, weight: 600, color: item.color, align: 'center' });
     }
+    if (item.key === 'feedback') feedbackArea(ux, uy, uw, 66);
+    else if (item.onTap) hot(ux, uy, uw, 66, item.onTap);
   });
 
-  // 官方标准适龄提示标识（CADPA 8+）：置于游戏名称附近显著位置，点击打开适龄说明
-  const ageW = 84;
-  const ageH = Math.round(ageW * 1038 / 810);
-  const ageX = W - 36 - ageW;
-  const ageY = heroTop + 8;
-  drawImg(G.ageIcon, ageX, ageY, ageW, ageH);
-  hot(ageX - 10, ageY - 10, ageW + 20, ageH + 20, () => {
-    a.play('ui_tap');
-    a.openModal('age');
-  });
-
-  // 底部《健康游戏忠告》：标题 + 完整正文（严格按平台文案，保证清晰可读）
-  const footY = dockTop + panelH + 12;
-  text('更新日志', 133, footY+10, {size:24, weight:600, color:C.gold, align:'center'});
-  hot(44,footY-22,178,66,()=>a.openModal('updates'));
-  text('意见反馈', W-133, footY+10, {size:24, weight:600, color:C.gold, align:'center'});
-  feedbackArea(W-222,footY-22,178,66);
-  text('《健康游戏忠告》', W / 2, footY + 10, { size: 22, weight: 700, color: '#f1e4d4', align: 'center' });
-  para('抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。', 48, footY + 28, W - 96, {
-    size: 21,
+  // 底部《健康游戏忠告》：标题 + 完整正文（严格按平台文案，对称双行不留孤标点）
+  const footY = cy + utilH;
+  text('《健康游戏忠告》', W / 2, footY + 12, { size: 20, weight: 700, color: 'rgba(241,228,212,0.72)', align: 'center' });
+  para('抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。\n适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。', 24, footY + 28, W - 48, {
+    size: 19,
     weight: 500,
-    color: '#ddcfc1',
+    color: 'rgba(221,207,193,0.56)',
     align: 'center',
-    lineH: 27,
+    lineH: 26,
   });
 }
 
 function drawPickerButton(x: number, y: number, w: number, h: number, iconSrc: string, title: string, sub: string, hasNew: boolean, onTap: () => void) {
-  fillRR(x, y, w, h, 22, 'rgba(255,255,255,0.055)');
-  ui.ctx.strokeStyle = C.borderSoft;
-  ui.ctx.lineWidth = 2;
-  ui.ctx.beginPath();
-  ui.ctx.roundRect(x, y, w, h, 22);
-  ui.ctx.stroke();
-  // 图标底
-  fillRR(x + 12, y + (h - 88) / 2, 88, 88, 20, 'rgba(0,0,0,0.28)');
-  iconCenter(sprite(iconSrc), x + 56, y + h / 2, 76);
+  const ctx = ui.ctx;
+  // 方形漆黑印章头像框 + 细金边（零圆角盒）
+  const boxSize = 82;
+  const bx = x + 4;
+  const by = y + (h - boxSize) / 2;
+  fillRect(bx, by, boxSize, boxSize, 'rgba(12,9,8,0.78)');
+  ctx.strokeStyle = 'rgba(255,214,90,0.32)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(bx + 1, by + 1, boxSize - 2, boxSize - 2);
+  iconCenter(sprite(iconSrc), bx + boxSize / 2, by + boxSize / 2, 70);
   if (hasNew) {
-    fillRR(x + 72, y + 10, 34, 34, 17, C.accent);
-    text('新', x + 89, y + 28, { size: 19, weight: 700, color: '#fff', align: 'center' });
+    fillRect(bx + boxSize - 22, by - 8, 30, 30, '#c9372c');
+    ctx.strokeStyle = 'rgba(255,214,90,0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx + boxSize - 21.25, by - 7.25, 28.5, 28.5);
+    text('新', bx + boxSize - 7, by + 8, { size: 18, weight: 700, color: '#fff9ee', align: 'center' });
   }
-  const tx = x + 112;
-  text(title, tx, y + 40, { size: 30, weight: 700, maxWidth: w - 148 });
-  text(sub, tx, y + 78, { size: 21, weight: 500, color: C.muted, maxWidth: w - 152 });
-  chevron(x + w - 24, y + h / 2, 22, C.muted);
+  const tx = bx + boxSize + 16;
+  text(title, tx, y + 36, { size: 29, weight: 700, color: C.ink, maxWidth: w - (tx - x) - 28 });
+  text(sub, tx, y + 72, { size: 20, weight: 500, color: C.muted, maxWidth: w - (tx - x) - 28 });
+  chevron(x + w - 14, y + h / 2, 20, 'rgba(255,214,90,0.62)');
   hot(x, y, w, h, onTap);
 }
 

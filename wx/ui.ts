@@ -72,6 +72,7 @@ export const ui = {
   scrollDrag: null as null | { key: string; sx: number; sy: number; startOff: number },
   toastMsg: '',
   toastUntil: 0,
+  toastY: 0,
 };
 
 const widthCache = new Map<string, number>();
@@ -105,6 +106,7 @@ export function beginFrame(now: number) {
   ui.hot.length = 0;
   ui.scrollViews = {};
   ui.curScroll = null;
+  ui.toastY = 0;
 }
 
 // ===== 基础绘制 =====
@@ -397,15 +399,17 @@ export function drawToast() {
   const size = 24;
   const tw = measure(ui.toastMsg, size, 600, 'sans');
   const w = Math.min(W - 48, tw + 56);
-  const h = 58;
+  const h = 56;
   const x = (W - w) / 2;
-  const y = ui.safeTop + 72;
+  const y = ui.toastY > 0 ? ui.toastY : ui.safeTop + 72;
   ctx.save();
   ctx.globalAlpha = alpha;
-  fillRR(x + 2, y + 4, w, h, h / 2, 'rgba(0,0,0,0.35)');
-  fillRR(x, y, w, h, h / 2, 'rgba(36,28,24,0.97)');
-  strokeRR(x, y, w, h, h / 2, 'rgba(255,228,196,0.14)', 2);
-  text(ui.toastMsg, W / 2, y + h / 2 + 1, { size, weight: 600, align: 'center', maxWidth: w - 40 });
+  fillRect(x + 2, y + 4, w, h, 'rgba(0,0,0,0.45)');
+  fillRect(x, y, w, h, 'rgba(24,18,15,0.96)');
+  ctx.strokeStyle = 'rgba(255,214,90,0.38)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  text(ui.toastMsg, W / 2, y + h / 2 + 1, { size, weight: 600, color: '#fff6e6', align: 'center', maxWidth: w - 40 });
   ctx.restore();
 }
 
