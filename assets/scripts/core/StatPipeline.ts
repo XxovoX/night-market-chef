@@ -14,9 +14,14 @@ export const FIRE_RATE_CAP = 3.8
 /** 移速乘区上限。给走位手感留余量，同时挡住爆发、红油和角色加乘叠到 3 倍。 */
 export const MOVE_MUL_CAP = 2.35
 /** 精英 5 分钟血量终点。比最厚杂兵再厚一截，不再使用会在 5 分钟涨到 8.75 倍的二次曲线。 */
-export const ELITE_HP_END = 4.8
+export const ELITE_HP_END = 4.5
 
-const TRASH_HP_END = [3.85, 3.5, 4.2, 4.0, 4.15]
+/**
+ * 杂兵 5 分钟血量分层终点：
+ * 0 打工人 / 1 大学生为酥脆人海（2.45x~2.65x），确保后期构筑成型后一扫一大片；
+ * 2 拍客 / 3 怕辣 / 4 骑手为中坚压力怪（3.1x~3.3x），保留定位差异而不堆成血牛墙。
+ */
+const TRASH_HP_END = [2.65, 2.45, 3.25, 3.1, 3.3]
 
 export function stoveFeedBonus(level: number, runLevel = 1): number {
   const n = Math.max(0, Math.min(8, level | 0))
@@ -73,20 +78,20 @@ export function clampMoveMul(raw: number): number {
 }
 
 /**
- * 普通杂兵（0-4）5 分钟成长锁在 3.5x~4.2x。
- * 精英走独立缓出曲线，5 分钟约 4.8 倍：底血仍远厚于杂兵，但后期不再被二次曲线堆成墙。
- * 橘猫、Boss、辣油桶、探子不随时间膨胀。
+ * 普通杂兵（0-4）按定位分层：人海脆皮（0/1）5 分钟锁在 2.45x~2.65x，中坚怪（2/3/4）锁在 3.1x~3.3x；
+ * 曲线微凸（x^1.08），避免中期过早发肉，把压力放到成团数量与站位拉扯上。
+ * 精英走独立曲线，5 分钟 4.5 倍；橘猫、Boss、辣油桶、探子不随时间膨胀。
  */
 export function layeredHpScale(mins: number, kind: number): number {
   if (kind === 5) {
     const x = Math.min(Math.max(mins, 0), 5) / 5
-    const u = 1 - Math.pow(1 - x, 1.45)
+    const u = Math.pow(x, 1.08)
     return 1 + (ELITE_HP_END - 1) * u
   }
   if (kind < 0 || kind > 4) return 1
   const end = TRASH_HP_END[kind]
   const x = Math.min(Math.max(mins, 0), 5) / 5
-  const u = 1 - Math.pow(1 - x, 1.45)
+  const u = Math.pow(x, 1.08)
   return 1 + (end - 1) * u
 }
 

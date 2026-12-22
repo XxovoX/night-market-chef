@@ -9,7 +9,7 @@ export const benefits = [
   '经验 +8% · Lv.3/6/8重随+1',
   '爆发所需锅气 -3',
 ]
-export const MOD_COSTS = [40, 80, 140, 240, 380, 560, 800, 1100]
+export const MOD_COSTS = [50, 110, 210, 360, 580, 900, 1400, 2100]
 
 export const DIFF_UNLOCK_HINTS = ['初始开放', '通关「夜市试营业」解锁', '通关「周末黄金周」解锁']
 

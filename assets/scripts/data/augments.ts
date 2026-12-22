@@ -27,7 +27,7 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 29, tier: 'silver', category: 'econ', name: '备用酸梅汤', desc: '耐心上限 +25 · 回复 40 耐心' },
   { id: 30, tier: 'silver', category: 'mech', name: '旺火煤气罐', desc: '锅气 +35% · 全攻速 +10%' },
   { id: 31, tier: 'gold', category: 'action', name: '铁板重击', desc: '暴击率 +20% · 暴击重击击退' },
-  { id: 32, tier: 'gold', category: 'econ', name: '老顾客回头', desc: '每喂饱 25 人 · 爆 10 金币红包' },
+  { id: 32, tier: 'gold', category: 'econ', name: '老顾客回头', desc: '每喂饱 60 人 · 爆 3 金币红包' },
   { id: 33, tier: 'gold', category: 'mech', name: '加辣不手软', desc: '辣味投喂 +30% · 红油罐延长 4 秒', requireTag: 'spicy' },
   { id: 34, tier: 'gold', category: 'econ', name: '招财猫巡街', desc: '每 15 秒全屏吸物 · 经验金币 +20%' },
   { id: 35, tier: 'prism', category: 'form', name: '吃饱二次爆香', desc: '食客吃饱原地 · 炸香投喂周围' },

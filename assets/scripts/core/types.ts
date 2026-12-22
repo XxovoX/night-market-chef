@@ -58,6 +58,12 @@ export class Thing {
   kbCrash = false
   /** 单次击退速度上限。0 表示沿用全局 460。 */
   kbCap = 0
+  /** 击退防连推冷却（秒）：避免高频多弹道把怪永久定在原地 */
+  kbCd = 0
+  /** 连续受击退递减层数（0..3，满 3 层进入短暂霸体防无限连推） */
+  kbResist = 0
+  /** 距离递减层数清零的剩余时间（秒） */
+  kbResistTimer = 0
   cutTimer = 0
   chemCd = 0
   vx = 0
@@ -117,6 +123,9 @@ export class Pool {
       p.squish =
       p.kbx =
       p.kby =
+      p.kbCd =
+      p.kbResist =
+      p.kbResistTimer =
       p.cutTimer =
       p.chemCd =
       p.vx =

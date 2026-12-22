@@ -317,8 +317,8 @@ export function stepWeapons(game: Game, dt: number) {
         if (e.life > 0) {
           const dRatio = Math.min(1, Math.sqrt(dist(p, e)) / Math.max(1, q.r))
           const falloff = 1.1 - dRatio * 0.45
-          const push = (e.kind === 7 ? basePush * 0.2 : basePush) * falloff
-          game.knockback(e, aim(p, e), push)
+          const push = basePush * falloff
+          game.knockback(e, aim(p, e), push, true)
           const tofuLv = game.passives[14] || 0
           let fragileDur = up ? 4.0 : 2.5
           if (game.weaponBranch[6] === 1) fragileDur = Math.max(fragileDur, 4)
@@ -471,8 +471,10 @@ export function stepWeapons(game: Game, dt: number) {
           if (other !== e && other.kind < 5) game.hit(other, 3, baseHit * 0.65, true)
         })
       }
-      if (i === 0 && e.kind !== 7 && (up || game.weaponBranch[0] === 1) && e.life > 0) game.knockback(e, q.angle, up ? 24 : 14)
-      if (i === 3 && e.life > 0 && e.kind !== 7 && e.kind !== 8) game.knockback(e, q.angle, 18)
+      if (i === 0 && !isSplit && e.kind < 4 && e.mark < 2 && (up || game.weaponBranch[0] === 1) && e.life > 0) {
+        game.knockback(e, q.angle, up ? 16 : 11)
+      }
+      if (i === 3 && e.life > 0 && e.kind < 4 && e.mark < 2) game.knockback(e, q.angle, 14)
       if (i === 3 && game.weaponBranch[3] === 1 && !isSataySub && !isBranchSub && q.power > 0 && q.power % 3 === 0) {
         const sub = game.shots.add(3, q.x, q.y, 1.2)
         sub.power = 65
@@ -486,7 +488,10 @@ export function stepWeapons(game: Game, dt: number) {
         if (up && q.power % 5 === 0) {
           game.sound('boom')
           game.grid.around(q, 132, (b) => game.hit(b, 3, 90, true))
-          game.loot.add(1, q.x, q.y).power = 6
+          if (game.meatballCoinCd <= 0 && !(game.boss && game.boss.life > 0)) {
+            game.meatballCoinCd = 2.5
+            game.loot.add(1, q.x, q.y).power = 2
+          }
           game.onEffect('boom', q.x, q.y, 3)
           game.popup(q, '五弹爆香！')
         }

@@ -118,6 +118,7 @@ export class Game {
   steamerHits = 0
   splitCd = 0
   satayCd = 0
+  meatballCoinCd = 0
   starterWeapon = 0
   difficulty = 0
   // Boss 二阶段
@@ -279,7 +280,7 @@ export class Game {
 
   splashBrush() {
     this.grid.around(this.player, 96, (e) => {
-      if (e.life > 0 && e.leave <= 0 && e.kind !== 8) this.knockback(e, aim(this.player, e), 36)
+      if (e.life > 0 && e.leave <= 0 && e.kind !== 8) this.knockback(e, aim(this.player, e), 36, true)
     })
   }
 
@@ -320,7 +321,7 @@ export class Game {
 
   inRunCoinBonus(): number {
     let bonus = this.vipCoinBonus
-    if (this.fever > 0) bonus += 0.5
+    if (this.fever > 0) bonus += 0.3
     if (this.hexes[7] && this.magnet > 0) bonus += 0.2
     if (this.characterId === 5) bonus += 0.25
     if (this.hasHex(84)) bonus += 0.4
@@ -499,9 +500,8 @@ export class Game {
     }
     this.grid.around(this.player, waveR, (e) => {
       if (e.life <= 0) return
-      const push = e.kind === 7 ? 20 : 80
       this.hit(e, this.starterWeapon, 60)
-      if (e.life > 0) this.knockback(e, aim(this.dashStart, e), push)
+      if (e.life > 0) this.knockback(e, aim(this.dashStart, e), 80, true)
     })
 
     // 3. 瞬间突进到落点
@@ -524,7 +524,7 @@ export class Game {
     } else if (this.characterId === 3) {
       const mid = { x: (this.dashStart.x + nx) / 2, y: (this.dashStart.y + ny) / 2 }
       this.grid.around(mid, 86, (e) => {
-        if (e.life > 0 && e.leave <= 0 && e.kind !== 8) this.knockback(e, a, 58)
+        if (e.life > 0 && e.leave <= 0 && e.kind !== 8) this.knockback(e, a, 58, true)
       })
       const nearWall = Math.abs(nx) > ARENA_HALF_W - 48 || ny > ARENA_MAX_Y - 48 || ny < ARENA_MIN_Y + 48
       if (nearWall) {
@@ -571,12 +571,40 @@ export class Game {
     e.hits.clear()
   }
 
-  knockback(e: Thing, angle: number, distPx: number) {
-    // 丝滑物理冲量击退（严格限速防多源叠加飞出屏幕）：v0 = min(460, distPx * 8.5)，约 0.22s 自然滑行刹停
-    const clampedDist = Math.min(85, Math.max(0, distPx))
+  /**
+   * 分级击退与递减抗性（参考主流幸存者/动作游戏防无限连推规则）：
+   * - Boss(7) 与辣油桶(8)：完全霸体免疫击退；
+   * - 冲锋中骑手(4, wait<=0)：冲锋期间霸体；
+   * - 精英大胃王(5) 与评审团(mark>=2)：免疫轻击退，仅受重击退 0.3x 微推并进入 1.1s 霸体，不打断行走；
+   * - 普通食客：受击退后进入短冷却，连续 3 次递减（100% -> 65% -> 35% -> 短暂霸体防无限风筝）。
+   */
+  knockback(e: Thing, angle: number, distPx: number, heavy = false) {
+    if (e.life <= 0 || e.leave > 0 || distPx <= 0) return
+    if (e.kind === 7 || e.kind === 8) return
+    if (e.kind === 4 && e.wait <= 0) return
+
+    const isHeavyTarget = e.kind === 5 || e.mark >= 2
+    if (isHeavyTarget) {
+      if (!heavy || e.kbCd > 0) return
+      const heavyDist = Math.min(28, distPx * 0.3)
+      const v0 = heavyDist * 8.5
+      e.kbx = Math.cos(angle) * v0
+      e.kby = Math.sin(angle) * v0
+      e.kbCd = 1.1
+      e.squish = Math.max(e.squish, 0.16)
+      return
+    }
+
+    if (e.kbCd > 0 && !heavy) return
+    if (e.kbResist >= 3) {
+      // 满 3 层递减后进入短暂霸体，防止高频多弹道永久推走；重击退仅允许微弱打断
+      if (!heavy || e.kbCd > 0) return
+    }
+    const drScale = e.kbResist === 0 ? 1 : e.kbResist === 1 ? 0.65 : e.kbResist === 2 ? 0.35 : 0.25
+    const clampedDist = Math.min(85, Math.max(0, distPx)) * drScale
     const v0 = clampedDist * 8.5
-    let nx = e.kbx + Math.cos(angle) * v0
-    let ny = e.kby + Math.sin(angle) * v0
+    let nx = (heavy ? e.kbx * 0.35 : e.kbx * 0.2) + Math.cos(angle) * v0
+    let ny = (heavy ? e.kby * 0.35 : e.kby * 0.2) + Math.sin(angle) * v0
     const spd = Math.hypot(nx, ny)
     const cap = e.kbCap > 460 ? e.kbCap : 460
     if (spd > cap) {
@@ -585,8 +613,11 @@ export class Game {
     }
     e.kbx = nx
     e.kby = ny
+    e.kbResist = Math.min(3, e.kbResist + 1)
+    e.kbResistTimer = e.kbResist >= 3 ? 1.6 : 2.4
+    e.kbCd = e.kbResist >= 3 ? 1.2 : heavy ? 0.24 : 0.48
     e.squish = Math.max(e.squish, 0.22)
-    if (this.passives[6] >= 3) e.kbCrash = true
+    if (this.passives[6] >= 3 && heavy) e.kbCrash = true
   }
 
   private addHeat(amount: number) {
@@ -830,10 +861,10 @@ export class Game {
     this.evoFlash = 0.4
     this.sound('fever')
     this.onEffect('evo', this.player.x, this.player.y)
-    // 强力震飞周围 260px 内所有食客，给足安全空间
+    // 强力震飞周围 260px 内普通食客，给足安全空间（Boss 霸体免疫，玩家已有 3 秒无敌护体）
     this.grid.around(this.player, 260, (e) => {
       if (e.life > 0 && e.kind !== 8) {
-        this.knockback(e, aim(this.player, e), e.kind === 7 ? 35 : 85)
+        this.knockback(e, aim(this.player, e), 85, true)
       }
     })
     this.say('耐心回满！3 秒无敌护体！')
@@ -960,7 +991,7 @@ export class Game {
       this.onEffect('evo', this.player.x, this.player.y)
       this.say((this.golden[idx] ? '黄金配方 · 招牌套餐：' : '招牌套餐：') + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
-    else if (i === WEAPON_COUNT * 3 + 1) this.coins += 30
+    else if (i === WEAPON_COUNT * 3 + 1) this.coins += 20
     else if (i === WEAPON_COUNT * 3 + 2) this.ignite()
     else {
       const h = HEX_AUGMENTS.findIndex((x) => x.id === i)
@@ -989,11 +1020,11 @@ export class Game {
     this.checkWeaponUnlocks()
     this.sound('fever')
     this.onEffect('fever', this.player.x, this.player.y)
-    if (this.hexes[11]) {
+    if (this.hexes[11] && !(this.boss && this.boss.life > 0)) {
       for (let i = 0; i < 6; i++) {
         const a = (TAU * i) / 6
         const c = this.loot.add(1, this.player.x + Math.cos(a) * 140, this.player.y + Math.sin(a) * 140)
-        c.power = 2
+        c.power = 1
       }
     }
     this.say('锅气爆发！')
@@ -1020,10 +1051,10 @@ export class Game {
     this.sound('finish')
   }
 
-  private placeOnViewportRing(e: Point, a: number, offset = 0) {
+  private placeOnViewportRing(e: Point, a: number, offset = 0, radialOffset = 0) {
     const p = this.player
-    const rx = 395
-    const ry = Math.min(450, this.height * 0.35 + 55)
+    const rx = 380 + radialOffset
+    const ry = Math.min(435, this.height * 0.34 + 52) + radialOffset
     let x = p.x + Math.cos(a) * rx + Math.cos(a + Math.PI / 2) * offset
     let y = p.y + Math.sin(a) * ry + Math.sin(a + Math.PI / 2) * offset
     // 若落在广场边界外导致离玩家过近，自动镜像到开阔一侧（北侧为西湖水面，绝不刷入水中）
@@ -1033,10 +1064,10 @@ export class Game {
     e.y = Math.max(ARENA_MIN_Y - 10, Math.min(ARENA_MAX_Y + 30, y))
   }
 
-  spawn(k: number, a = rand(TAU), offset = 0) {
+  spawn(k: number, a = rand(TAU), offset = 0, radialOffset = 0) {
     const p = this.player
     const e = this.guests.add(k, p.x, p.y)
-    this.placeOnViewportRing(e, a, offset)
+    this.placeOnViewportRing(e, a, offset, radialOffset)
     const diffHp = k === 6 || k === 8 ? 1 : this.diffCfg.hpMul
     e.hp = e.maxHp = Math.round(ENEMY_STATS[k][0] * layeredHpScale(this.time / 60, k) * diffHp)
     e.r = ENEMY_STATS[k][5]
@@ -1109,6 +1140,16 @@ export class Game {
     }
   }
 
+  private spawnPack(count: number, cap: number, t: number, baseA = rand(TAU), forcedKind?: number) {
+    for (let j = 0; j < count && this.guests.items.length < cap; j++) {
+      const k = forcedKind !== undefined ? forcedKind : this.pickMobKind(t)
+      const spreadA = baseA + (rand(0.5) - 0.25)
+      const side = (j - (count - 1) / 2) * 26 + (rand(18) - 9)
+      const depth = (j % 2 === 0 ? -1 : 1) * (12 + rand(24))
+      this.spawn(k, spreadA, side, depth)
+    }
+  }
+
   private countKind(k: number): number {
     let n = 0
     for (const e of this.guests.items) if (e.life > 0 && e.leave <= 0 && e.kind === k) n++
@@ -1120,8 +1161,9 @@ export class Game {
     let k = 0
     if (t < 35) k = n < 0.72 ? 0 : 1
     else if (t < 55) k = n < 0.48 ? 0 : n < 0.78 ? 1 : 2
-    else if (t < 110) k = n < 0.36 ? 0 : n < 0.62 ? 1 : n < 0.76 ? 2 : n < 0.9 ? 3 : 4
-    else k = n < 0.32 ? 0 : n < 0.56 ? 1 : n < 0.7 ? 2 : n < 0.86 ? 3 : 4
+    else if (t < 110) k = n < 0.38 ? 0 : n < 0.66 ? 1 : n < 0.78 ? 2 : n < 0.91 ? 3 : 4
+    else if (t < 180) k = n < 0.36 ? 0 : n < 0.65 ? 1 : n < 0.76 ? 2 : n < 0.89 ? 3 : 4
+    else k = n < 0.36 ? 0 : n < 0.68 ? 1 : n < 0.77 ? 2 : n < 0.9 ? 3 : 4
 
     // 安全阀 1（参考土豆兄弟/弹壳特攻队）：远程拍客与冲锋骑手独立同屏上限，超上限自动降级为近战杂兵保证割草爽感
     const maxSelfie = t < 90 ? 2 : t < 180 ? 3 : 4
@@ -1155,7 +1197,10 @@ export class Game {
     }
     if (at(90) || at(270)) {
       this.spawn(5)
-      if (t > 200) this.spawn(5)
+      if (t > 200) {
+        this.spawn(5)
+        this.spawnRingSwarm(1, 14, cap)
+      }
       this.say('深夜大胃王来了！')
     }
     if (at(165)) {
@@ -1169,7 +1214,7 @@ export class Game {
     }
     if (at(135)) this.spawnQueue()
     if (at(180)) {
-      this.spawnRingSwarm(1, 16, cap)
+      this.spawnRingSwarm(1, 18, cap)
       this.say('夜市黄金档 · 20 秒人海来袭')
       this.sound('firework')
       this.rivalSay(CURRENT_CITY.bossTauntWave)
@@ -1179,6 +1224,12 @@ export class Game {
       }
     }
     if (at(225)) this.spawnReviewers()
+    if (at(240)) {
+      const flank = rand(TAU)
+      this.spawnPack(11, cap + 16, t, flank, 0)
+      this.spawnPack(11, cap + 16, t, flank + Math.PI, 1)
+      this.say('夜宵钳形人潮涌来！')
+    }
     if (!this.boss && at(BOSS_SPAWN_TIME)) {
       this.spawn(7)
       this.say(CURRENT_CITY.bossIntroLine)
@@ -1209,7 +1260,7 @@ export class Game {
       return
     }
 
-    // 核心刷怪循环：最低同屏配额（Minimum Quota）强制补怪 + 常规波次涌入
+    // 核心刷怪循环：成团编队补怪（告别 360° 均匀散怪，维持后期割草爽感与走位拉扯）
     this.spawnIn -= dt
     if (this.spawnIn <= 0) {
       this.spawnIn += cfg.interval * (inRush ? 0.65 : 1)
@@ -1217,20 +1268,23 @@ export class Game {
       for (const e of this.guests.items) if (e.life > 0 && e.leave <= 0 && e.kind < 5) activeMobs++
 
       if (activeMobs < minQuota) {
-        // 低于最低同屏底线：按本波次 batch 上限平滑补齐，既绝不空场找怪，又不因清屏过快引发无限刷怪雪球
-        const deficit = Math.min(cfg.batch, minQuota - activeMobs)
+        // 低于最低同屏底线：聚成 1~2 支紧凑编队压进；若成熟构筑清屏极快导致场内不足底线 55%，温和补足 1.4x 编队（弱构筑不会触发）
+        const surgeBatch = activeMobs < minQuota * 0.55 ? Math.round(cfg.batch * 1.4) : cfg.batch
+        const deficit = Math.min(surgeBatch, minQuota - activeMobs)
         const baseA = rand(TAU)
-        for (let j = 0; j < deficit && this.guests.items.length < cap; j++) {
-          const k = this.pickMobKind(t)
-          this.spawn(k, baseA + (TAU * j) / deficit + (rand(0.25) - 0.125))
+        if (deficit >= 6) {
+          const left = Math.ceil(deficit / 2)
+          const right = deficit - left
+          this.spawnPack(left, cap, t, baseA)
+          this.spawnPack(right, cap, t, baseA + Math.PI * (0.65 + rand(0.7)))
+        } else {
+          this.spawnPack(deficit, cap, t, baseA)
         }
       } else if (this.guests.items.length < cap) {
         const k = this.pickMobKind(t)
         const a = rand(TAU)
-        const count = k === 1 ? 2 : 1
-        for (let j = 0; j < count && this.guests.items.length < cap; j++) {
-          this.spawn(k, a, (j - (count - 1) / 2) * 44)
-        }
+        const packCount = k <= 1 ? (t < 80 ? 2 : t < 180 ? 3 : 4) : k === 3 ? 2 : 1
+        this.spawnPack(packCount, cap, t, a, k)
       }
     }
   }
@@ -1246,8 +1300,9 @@ export class Game {
     this.grid.around(e, r, (b) => {
       if (b !== e && b.life > 0) this.hit(b, 2, dmg, true)
     })
+    const inBossFight = !!(this.boss && this.boss.life > 0)
     if (superBlast) {
-      this.loot.add(1, e.x, e.y).power = 36
+      if (!inBossFight) this.loot.add(1, e.x, e.y).power = 30
       this.effects.tryDrop(this, e.x, e.y, 1, RIDER_BARREL_BUFF_COUNT, 'rider_barrel')
       return
     }
@@ -1257,7 +1312,9 @@ export class Game {
         if (old) old.life = 0
         this.effects.spawn(this, e.x, e.y, 'buff_chili_oil', 'first_barrel')
       }
-    } else if (!this.effects.tryDrop(this, e.x, e.y, BARREL_BUFF_CHANCE, 1, 'barrel')) this.loot.add(1, e.x, e.y).power = 18
+    } else if (!this.effects.tryDrop(this, e.x, e.y, BARREL_BUFF_CHANCE, 1, 'barrel') && !inBossFight) {
+      this.loot.add(1, e.x, e.y).power = 8
+    }
   }
 
   private spawnSplitSkewers(origin: Point, skip: Thing) {
@@ -1334,7 +1391,7 @@ export class Game {
         if (b.life <= 0 || b.kind === 8) return
         b.slow = Math.max(b.slow, 2.5 + extra)
         const away = b === e ? aim(this.player, e) : aim(e, b)
-        this.knockback(b, away, b.kind === 7 ? 28 : 72)
+        this.knockback(b, away, 72, true)
         if (b !== e) this.hit(b, 5, 24 * amp * reactDmg, true)
       }
       steam(e)
@@ -1468,7 +1525,7 @@ export class Game {
 
     if (crit) {
       this.sound('crit')
-      if (this.hexes[4] && e.kind !== 7) this.knockback(e, aim(this.player, e), 24)
+      if (this.hexes[4] && e.kind < 4 && e.mark < 2) this.knockback(e, aim(this.player, e), 16)
       // 秘制沙茶酱满级：暴击时 30% 概率弹出小型沙茶弹丸
       if (!isSecondary && this.passives[3] >= 3 && this.satayCd <= 0 && rand(1) < 0.3) {
         this.satayCd = 0.25
@@ -1586,7 +1643,7 @@ export class Game {
       this.vipCoinBonus += 0.25
       this.ignite(12)
       this.say('探子盛赞！12 秒超级爆发 · 金币 +25%')
-      this.loot.add(1, e.x, e.y).power = 60
+      this.loot.add(1, e.x, e.y).power = 35
       this.effects.onEliteFed(this, e.x, e.y)
       return
     }
@@ -1633,8 +1690,9 @@ export class Game {
     if (!isSecondary && this.hexes[9]) this.spawnSplitSkewers(e, e)
 
     this.popup(e, PRAISES[this.fed % PRAISES.length], '#ffe28a', e.kind)
-    if (this.hexes[5] && this.fed % 25 === 0) {
-      this.loot.add(1, e.x, e.y - 16).power = 10
+    const inBossFight = !!(this.boss && this.boss.life > 0 && e.kind !== 7)
+    if (this.hexes[5] && !inBossFight && this.fed % 60 === 0) {
+      this.loot.add(1, e.x, e.y - 16).power = 3
     }
     if (!isSecondary && this.hexes[8] && e.kind !== 7) {
       this.sound('boom')
@@ -1644,6 +1702,11 @@ export class Game {
       })
     }
     if (e.kind === 7) {
+      // 喂服关底 Boss 发放通关营业额赏金（替代 Boss 战拖延刷小怪金币）
+      const clearBonus = this.scaleCoins(80)
+      this.coins += clearBonus
+      if (this.coins > (this.save.bestCoins || 0)) this.save.bestCoins = this.coins
+      if (this.coins >= 350) this.save.chefs[5] = true
       this.finish('夜市销冠')
       return
     }
@@ -1660,21 +1723,26 @@ export class Game {
         xd.vx = Math.cos(a) * sp
         xd.vy = Math.sin(a) * sp
       }
-      for (let k = 0; k < 3; k++) {
-        const a = (TAU * k) / 3 + 0.55 + rand(0.25)
-        const sp = 148 + rand(70)
-        const cd = this.loot.add(1, e.x, e.y)
-        cd.power = k === 0 ? Math.max(2, coinVal - Math.floor(coinVal / 3) * 2) : Math.max(2, Math.floor(coinVal / 3))
-        cd.vx = Math.cos(a) * sp
-        cd.vy = Math.sin(a) * sp
+      if (!inBossFight) {
+        for (let k = 0; k < 3; k++) {
+          const a = (TAU * k) / 3 + 0.55 + rand(0.25)
+          const sp = 148 + rand(70)
+          const cd = this.loot.add(1, e.x, e.y)
+          cd.power = k === 0 ? Math.max(2, coinVal - Math.floor(coinVal / 3) * 2) : Math.max(2, Math.floor(coinVal / 3))
+          cd.vx = Math.cos(a) * sp
+          cd.vy = Math.sin(a) * sp
+        }
       }
     } else {
       const a1 = rand(TAU)
       this.dropOrb(0, e.x - 6, e.y, xpVal, Math.cos(a1) * 82, Math.sin(a1) * 82)
-      // 普通食客 14% 掉高面额金币（与就近聚合配合，大幅减少满屏碎珠，同时保持单局金币收益稳定）
-      if (rand(1) < 0.14) {
-        const boostedCoin = Math.max(1, Math.round(coinVal * 1.75))
-        this.dropOrb(1, e.x + 6, e.y, boostedCoin, Math.cos(a1 + Math.PI) * 90, Math.sin(a1 + Math.PI) * 90)
+      // 普通食客动态防通胀掉币：高击杀阶段柔和收敛掉率，且 Boss 战停掉杂兵金币防卡 Boss 刷钱
+      if (!inBossFight) {
+        const excess = Math.max(0, this.fed - 500)
+        const coinChance = Math.max(0.015, 0.055 / (1 + excess / 900))
+        if (rand(1) < coinChance) {
+          this.dropOrb(1, e.x + 6, e.y, coinVal, Math.cos(a1 + Math.PI) * 90, Math.sin(a1 + Math.PI) * 90)
+        }
       }
     }
     if (e.kind === 5) {
@@ -1880,6 +1948,7 @@ export class Game {
     this.pickupSpeedBuff = Math.max(0, this.pickupSpeedBuff - dt)
     this.splitCd = Math.max(0, this.splitCd - dt)
     this.satayCd = Math.max(0, this.satayCd - dt)
+    this.meatballCoinCd = Math.max(0, this.meatballCoinCd - dt)
     this.spotlightDmgCd = Math.max(0, this.spotlightDmgCd - dt)
     this.flashGlobalCd = Math.max(0, this.flashGlobalCd - dt)
     this.bossInvuln = Math.max(0, this.bossInvuln - dt)
@@ -2049,6 +2118,11 @@ export class Game {
       e.flash -= dt
       e.wait -= dt
       if (e.squish > 0) e.squish = Math.max(0, e.squish - dt)
+      if (e.kbCd > 0) e.kbCd = Math.max(0, e.kbCd - dt)
+      if (e.kbResistTimer > 0) {
+        e.kbResistTimer -= dt
+        if (e.kbResistTimer <= 0) e.kbResist = 0
+      }
       if (e.cutTimer > 0) e.cutTimer = Math.max(0, e.cutTimer - dt)
       if (e.chemCd > 0) e.chemCd = Math.max(0, e.chemCd - dt)
       if (e.reactCd > 0) e.reactCd = Math.max(0, e.reactCd - dt)
@@ -2068,8 +2142,8 @@ export class Game {
         const hitWall = clampedX !== nextX || clampedY !== nextY
         e.x = clampedX
         e.y = clampedY
-        if (kbSpd > 85) {
-          kbSliding = true
+        if (kbSpd > 110) {
+          if (k < 5 && e.mark < 2) kbSliding = true
           // 老坛酸笋满级质变：击退滑行中撞墙或撞到其他食客触发 40 点碰撞伤害（不再互相叠加速度防链式飞出）
           if (e.kbCrash) {
             if (hitWall && e.life > 0) {
@@ -2245,7 +2319,7 @@ export class Game {
           if (e !== b && !e.hits.has(b) && b.kind !== 8) {
             e.hits.add(b)
             if (this.hasHex(78)) b.kbCap = Math.max(b.kbCap, 560)
-            this.knockback(b, aim(e, b), this.hasHex(78) ? 85 : 70)
+            this.knockback(b, aim(e, b), this.hasHex(78) ? 85 : 70, true)
             this.hit(b, 0, 14, true)
           }
         })

@@ -69,6 +69,8 @@ const {
   mechanismHexesOpen,
   gambleHexesOpen,
   ENEMY_STATS,
+  MOD_COSTS,
+  MILESTONES,
 } = mod;
 
 assert.equal(WEAPON_COUNT, 8);
@@ -85,23 +87,23 @@ assert.equal(badSave.book.length, 8);
 assert.deepEqual(badSave.mods, [0, 0, 0, 0, 0, 0]);
 assert.deepEqual(badSave.clears, [false, false, false]);
 
-const save = restore(JSON.stringify({ coins: 240, mods: [0, 0, 0, 0], book: [true] }));
-assert.equal(save.coins, 240);
+const save = restore(JSON.stringify({ coins: 320, mods: [0, 0, 0, 0], book: [true] }));
+assert.equal(save.coins, 320);
 assert.equal(save.mods.length, 6);
 assert.equal(save.book[0], true);
 assert.equal(save.book[7], false);
-assert.equal(buy(save, 0), true); // Lv.0 -> Lv.1 花 40
-assert.equal(save.coins, 200);
+assert.equal(buy(save, 0), true); // Lv.0 -> Lv.1 花 50
+assert.equal(save.coins, 270);
 assert.equal(save.mods[0], 1);
-assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 80
-assert.equal(save.coins, 120);
-assert.equal(buy(save, 0), false); // 剩余 120 不够升 Lv.3 (140)
-assert.equal(buy(save, 5), true); // 第 6 项旺火炉芯 Lv.0 -> Lv.1 花 40
+assert.equal(buy(save, 0), true); // Lv.1 -> Lv.2 花 110
+assert.equal(save.coins, 160);
+assert.equal(buy(save, 0), false); // 剩余 160 不够升 Lv.3 (210)
+assert.equal(buy(save, 5), true); // 第 6 项旺火炉芯 Lv.0 -> Lv.1 花 50
 assert.equal(save.mods[5], 1);
-assert.equal(spentModCoins(save), 160, '已花改造金币统计应为 40+80+40=160');
+assert.equal(spentModCoins(save), 210, '已花改造金币统计应为 50+110+50=210');
 const refunded = refundMods(save);
-assert.equal(refunded, 160, '无损退回改造应 100% 返还已花金币');
-assert.equal(save.coins, 240, '退回后金币应完全还原为初始 240');
+assert.equal(refunded, 210, '无损退回改造应 100% 返还已花金币');
+assert.equal(save.coins, 320, '退回后金币应完全还原为初始 320');
 assert.deepEqual(save.mods, [0, 0, 0, 0, 0, 0], '退回后全部改造等级应清零');
 assert.equal(refundMods(save), 0, '无改造时再次退回应返回 0');
 
@@ -1002,8 +1004,9 @@ assert.equal(chiliOilDuration(true, true), 16.5);
 assert.equal(chiliOilDuration(false, false), 10);
 assert.equal(rollBuffId(0), 'buff_chili_oil');
 assert.equal(layeredHpScale(0, 1), 1);
-assert.ok(layeredHpScale(5, 0) >= 3.5 && layeredHpScale(5, 0) <= 4.2);
-assert.ok(layeredHpScale(5, 1) >= 3.5 && layeredHpScale(5, 1) <= 4.2);
+assert.ok(layeredHpScale(5, 0) >= 2.4 && layeredHpScale(5, 0) <= 2.8, '人海打工人 5 分钟血量应保持脆度以维持割草爽感');
+assert.ok(layeredHpScale(5, 1) >= 2.3 && layeredHpScale(5, 1) <= 2.7, '人海大学生 5 分钟血量应保持脆度以维持割草爽感');
+assert.ok(layeredHpScale(5, 2) >= 3.0 && layeredHpScale(5, 2) <= 3.5, '中坚怪 5 分钟血量应高于脆皮人海但不堆成血牛');
 
 const gPipe = new Game(restore(null));
 gPipe.weapons = [0, 1, 0, 1, 0, 1, 0, 0];
@@ -1026,8 +1029,8 @@ const gHp = new Game(restore(null));
 gHp.time = 300;
 const student = gHp.spawn(1, 0, 0);
 const worker = gHp.spawn(0, 0, 0);
-assert.ok(student.maxHp / 38 >= 3.5 && student.maxHp / 38 <= 4.2, `5 分钟大学生血量倍率异常 ${student.maxHp}`);
-assert.ok(worker.maxHp / 48 >= 3.5 && worker.maxHp / 48 <= 4.2, `5 分钟打工人血量倍率异常 ${worker.maxHp}`);
+assert.ok(student.maxHp / 38 >= 2.3 && student.maxHp / 38 <= 2.7, `5 分钟大学生血量倍率异常 ${student.maxHp}`);
+assert.ok(worker.maxHp / 48 >= 2.4 && worker.maxHp / 48 <= 2.8, `5 分钟打工人血量倍率异常 ${worker.maxHp}`);
 const gFresh = new Game(restore(null));
 assert.equal(gFresh.spawn(1, 0, 0).maxHp, 38);
 
@@ -1667,5 +1670,84 @@ for (const needle of ["compileType: 'game'", "'game.js'", "'game.json'", "'proje
 }
 assert.ok(!wxSrc.includes('loadLocalRank(') && !wxSrc.includes('本机记录'), '微信版仅保留好友榜');
 assert.ok(wxSrc.length > 20000, '微信端应为完整 Canvas 客户端实现');
+
+// 29. 后期密度、分级击退防无限连推与经济曲线守卫
+// 29.1 Boss 完全免疫击退、精英抗轻推、冲锋骑手霸体、烤串分支 A/超武不可无限击退普通食客
+const gKbGuard = new Game(restore(null), () => {}, () => {}, () => {}, 0, 0, 0);
+gKbGuard.seeded = true;
+gKbGuard.spawnIn = 999;
+gKbGuard.weapons[0] = 6;
+gKbGuard.weaponBranch[0] = 1;
+gKbGuard.passives[0] = 3;
+const kbBoss = gKbGuard.spawn(7, 0, 0);
+kbBoss.x = 200;
+kbBoss.y = 0;
+kbBoss.hp = kbBoss.maxHp = 999999;
+gKbGuard.knockback(kbBoss, 0, 85, true);
+assert.equal(kbBoss.kbx, 0, 'Boss 必须完全免疫所有击退，严禁被推走或打断走位');
+const kbElite = gKbGuard.spawn(5, 0, 0);
+kbElite.x = 180;
+kbElite.y = 10;
+kbElite.hp = kbElite.maxHp = 999999;
+gKbGuard.knockback(kbElite, 0, 20, false);
+assert.equal(kbElite.kbx, 0, '精英大胃王必须免疫烤串等轻击退');
+const kbRider = gKbGuard.spawn(4, 0, 0);
+kbRider.x = 150;
+kbRider.y = 0;
+kbRider.wait = 0;
+gKbGuard.knockback(kbRider, 0, 85, true);
+assert.equal(kbRider.kbx, 0, '冲锋中的催单骑手必须保持霸体免疫击退');
+const kbMob = gKbGuard.spawn(0, 0, 0);
+kbMob.x = 170;
+kbMob.y = 0;
+kbMob.hp = kbMob.maxHp = 999999;
+for (let s = 0; s < 100; s++) {
+  gKbGuard.hp = gKbGuard.max;
+  gKbGuard.tick(0.05, 0, 0);
+}
+assert.ok(Math.hypot(kbBoss.x, kbBoss.y) < 80, 'Boss 在烤串超武连射下应正常贴近玩家，绝不可被无限击退');
+assert.ok(Math.hypot(kbElite.x, kbElite.y) < 120, '精英在烤串分支 A 连射下应正常推进，绝不可被无限击退');
+assert.ok(Math.hypot(kbMob.x, kbMob.y) < 140, '普通食客受烤串轻推递减后应能推进，绝不可被永久推离');
+
+// 29.2 后期 240s 钳形人潮与高密度验证（不靠堆血牛，靠成团密度维持爽感与压力）
+const gLateWave = new Game(restore(null));
+gLateWave.time = 239.95;
+gLateWave.weapons = [6, 0, 0, 0, 0, 0, 0, 0];
+gLateWave.tick(0.1, 0, 0);
+assert.ok(gLateWave.notice.includes('钳形人潮'), '240 秒应触发夜宵钳形人潮波次');
+for (let s = 0; s < 140; s++) {
+  gLateWave.hp = gLateWave.max;
+  gLateWave.choices = [];
+  gLateWave.tick(0.05, Math.cos(s * 0.04), Math.sin(s * 0.04));
+}
+const lateAlive = gLateWave.guests.items.filter((e) => e.life > 0 && e.leave <= 0 && e.kind < 5).length;
+assert.ok(lateAlive >= 35, `后期 4 分钟成型超武清怪下同屏活怪密度过低 (${lateAlive})，应保持饱满成团人潮`);
+
+// 29.3 经济曲线守卫：单项满级成本有清晰梯度、Boss 战停杂兵金币防刷钱、喂服 Boss 给通关赏金
+const singleMaxCost = MOD_COSTS.reduce((sum, c) => sum + c, 0);
+assert.ok(singleMaxCost >= 5000, `单项满级改造成本过低 (${singleMaxCost})，会导致首通即点满单项破坏局外循环`);
+for (let k = 1; k < MOD_COSTS.length; k++) {
+  assert.ok(MOD_COSTS[k] > MOD_COSTS[k - 1], 'MOD_COSTS 必须严格递增');
+}
+const gBossEcon = new Game(restore(null));
+gBossEcon.seeded = true;
+gBossEcon.spawnIn = 999;
+gBossEcon.time = 299.95;
+gBossEcon.tick(0.1, 0, 0);
+assert.ok(gBossEcon.boss);
+gBossEcon.bossInvuln = 0;
+for (let k = 0; k < 20; k++) {
+  const m = gBossEcon.guests.add(0, 120 + k * 5, 0);
+  m.hp = m.maxHp = 10;
+  m.r = 20;
+  gBossEcon.hit(m, 0, 999);
+}
+assert.equal(gBossEcon.loot.items.filter((l) => l.kind === 1).length, 0, 'Boss 战期间普通杂兵不得掉落金币防卡 Boss 刷钱');
+const coinsBeforeKillBoss = gBossEcon.coins;
+gBossEcon.hit(gBossEcon.boss, 0, 999999);
+assert.equal(gBossEcon.result, '夜市销冠');
+assert.ok(gBossEcon.coins >= coinsBeforeKillBoss + 80, '喂服关底 Boss 应发放通关营业额赏金');
+const maxMilestones = MILESTONES.reduce((sum, m) => sum + m.reward, 0);
+assert.ok(maxMilestones < singleMaxCost * 0.15, '里程碑一次性金币不得直接冲垮局外成长曲线');
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、角色/秘方/增益/味觉反应/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

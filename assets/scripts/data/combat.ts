@@ -31,19 +31,19 @@ export const ENEMY_STATS = [
   [96, 68, 9, 7, 2, 26],
   [70, 92, 7, 5, 2, 24],
   [84, 185, 13, 8, 3, 25],
-  [960, 78, 18, 45, 18, 39],
+  [960, 78, 18, 45, 12, 39],
   [55, 92, 0, 0, 0, 21],
   [BOSS_MAX_HP, 102, 24, 0, 0, 54],
   [58, 0, 0, 0, 0, 26],
   [620, 175, 0, 35, 35, 28],
 ]
 
-/** 分钟级波次配额表：带严格单批补怪上限(batch)，既保证绝不空场找怪，又彻底锁死清屏武器触发无限刷怪雪球 */
+/** 分钟级波次配额表：中后期拉升成团补怪配额与同屏上限，同时用严格单批上限锁死清屏雪球与性能红线 */
 export const WAVE_TABLE = [
-  { until: 35, min: 7, cap: 22, interval: 0.9, batch: 2 },
-  { until: 80, min: 14, cap: 42, interval: 0.78, batch: 3 },
-  { until: 140, min: 22, cap: 65, interval: 0.68, batch: 4 },
-  { until: 210, min: 32, cap: 90, interval: 0.58, batch: 4 },
-  { until: BOSS_SPAWN_TIME, min: 44, cap: 115, interval: 0.5, batch: 5 },
+  { until: 35, min: 8, cap: 24, interval: 0.88, batch: 3 },
+  { until: 80, min: 16, cap: 46, interval: 0.72, batch: 4 },
+  { until: 140, min: 28, cap: 76, interval: 0.56, batch: 6 },
+  { until: 210, min: 44, cap: 108, interval: 0.44, batch: 8 },
+  { until: BOSS_SPAWN_TIME, min: 62, cap: 138, interval: 0.36, batch: 11 },
   { until: Infinity, min: 14, cap: 38, interval: 0.85, batch: 2 },
 ]

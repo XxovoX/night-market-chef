@@ -196,7 +196,7 @@ export const CHOICE_META = (game: Game, id: number) => {
     return { icon: BUFF_ICONS.buff_plum_juice, badge: '补给', title: '冰镇酸梅汤', desc: '立刻恢复\n35\u00A0点耐心', tier: 'silver' as const };
   }
   if (id === WEAPON_COUNT * 3 + 1) {
-    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客打赏', desc: '立刻获得\n30\u00A0金币', tier: 'gold' as const };
+    return { icon: UI_ICONS.redpacket, badge: '红包', title: '回头客打赏', desc: '立刻获得\n20\u00A0金币', tier: 'gold' as const };
   }
   if (id === WEAPON_COUNT * 3 + 2) {
     return { icon: BUFF_ICONS.buff_wok_ember, badge: '爆发', title: '猛火颠勺', desc: '立刻触发\n8\u00A0秒锅气爆发', tier: 'prism' as const };
