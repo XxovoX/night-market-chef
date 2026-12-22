@@ -4,7 +4,6 @@ import {
   BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
   BRANCH_BASE,
-  BRANCH_NAME,
   BUFF_DROPS,
   CURRENT_CITY,
   DIFFICULTIES,
@@ -62,11 +61,12 @@ import {
   SoundEngine,
   UI_ICONS,
 } from './assets/scripts/polish';
-import { buffArrowTag, drawBuffGlyph } from './web/renderer';
+import { buffArrowTag, drawBuffGlyph, drawCameraShot } from './web/renderer';
 import { ico, gameShell } from './web/modals';
 import {
   CHEF_ACTIVE_SHORT,
   CHOICE_META,
+  recipeLabel,
   DIFF_SHORT,
   DISH_CARD_ROLES,
   DISH_ROLES,
@@ -984,12 +984,12 @@ export function mountWebGame() {
       const lv = game.weapons[i];
       if (!lv) continue;
       const isEvo = lv === 6;
-      const branch = game.weaponBranch[i];
-      const branchTag = branch ? ` · ${BRANCH_NAME[i][branch - 1]}` : '';
+      const branch = recipeLabel(game, i);
+      const branchTag = branch ? ` · ${branch}` : '';
       const mastery = game.weaponMastery[i] || 0;
       const rightLabel = isEvo
         ? `${game.golden[i] ? '黄金配方' : '招牌套餐'}${mastery > 0 ? ` +${mastery}` : ''}`
-        : `Lv.${lv}/${MAX_WEAPON_LV}`;
+        : `Lv.${lv}/${game.hasHex(100) ? Math.max(lv, 4) : MAX_WEAPON_LV}`;
       const row = document.createElement('div');
       row.className = 'build-row';
       row.innerHTML = `
@@ -2093,8 +2093,8 @@ export function mountWebGame() {
       if (interactive) (cell as HTMLButtonElement).type = 'button';
       cell.className = `equip-cell${kind === 'p' ? ' spice' : ''}${isEvo ? ' evo' : ''}`;
       const name = kind === 'w' ? (isEvo ? packageNames[id] : dishes[id]) : spiceLabel(id);
-      const branch = kind === 'w' ? g.weaponBranch[id] : 0;
-      const branchTxt = branch ? ` · 秘方：${BRANCH_NAME[id][branch - 1]}` : '';
+      const branch = kind === 'w' ? recipeLabel(g, id) : '';
+      const branchTxt = branch ? ` · 秘方：${branch}` : '';
       const goldenTxt = kind === 'w' && g.golden[id] ? ' · 黄金配方(+10%伤 -8%冷却)' : '';
       const detail =
         kind === 'w'
@@ -2195,7 +2195,7 @@ export function mountWebGame() {
     }
 
     // 仅渲染已装备槽位，且变化时才更新 DOM（支持轻触看详情、再点收回）
-    const slotKey = `${game.weapons.join(',')}|${game.passives.join(',')}`;
+    const slotKey = `${game.weapons.join(',')}|${game.passives.join(',')}|${game.hasHex(99)}`;
     if (slotKey !== lastSlotKey) {
       lastSlotKey = slotKey;
       renderLoadoutIcons(hudSlots, game, true, false);
@@ -3473,7 +3473,7 @@ export function mountWebGame() {
       } else if (q.kind === 5) {
         // 长嘴壶工夫茶高压茶瀑：三层流光水柱 + 末端水花（漫街茶雾分支加宽）
         const isEvo = game.weapons[5] === 6;
-        const wide = game.weaponBranch[5] === 1;
+        const wide = game.hasBranch(5, 1);
         const w = wide ? (isEvo ? 36 : 26) : isEvo ? 26 : 16;
         if (!shotGrad.tea) {
           const g = ctx.createLinearGradient(0, -16, 0, 16);
@@ -3543,6 +3543,7 @@ export function mountWebGame() {
     }
     ctx.globalAlpha = 1;
 
+    drawCameraShot(ctx, game.cameraShot);
     dashGesture.draw(ctx, game);
     ctx.restore();
 

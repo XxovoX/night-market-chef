@@ -78,6 +78,7 @@ export class Thing {
   source = ''
   taunt = ''
   color = ''
+  volleyMul = 1
   power = 0
   id = 0
   /** 0 普通，1 排队长龙，2 嗜辣评审，3 甜党评审，4 怕辣评审 */
@@ -134,6 +135,7 @@ export class Pool {
       p.pullDelay =
       p.power =
         0
+    p.volleyMul = 1
     p.mark = 0
     p.taste = ''
     p.tasteAt = 0

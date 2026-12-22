@@ -1,3 +1,4 @@
+import { pairReaction } from './reactions'
 import type { SynergyId, TasteId } from './weapons'
 
 export type HexTier = 'silver' | 'gold' | 'prism'
@@ -48,7 +49,7 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 31, tier: 'gold', category: 'action', axis: 'crit', name: '铁板重击', desc: '暴击率 +18% · 暴击轻推小怪' },
   { id: 32, tier: 'gold', category: 'form', axis: 'crit', name: '连喂上头', desc: '每25连喂 +6% · 最高 +30%' },
   { id: 75, tier: 'gold', category: 'form', axis: 'crit', name: '暴击火星链', desc: '暴击溅射 2 人 · 65% 火星伤' },
-  { id: 33, tier: 'gold', category: 'mech', axis: 'heat', name: '加辣不手软', desc: '辣味投喂 +30% · 红油罐延 4 秒', requireTag: 'spicy' },
+  { id: 33, tier: 'gold', category: 'mech', axis: 'heat', name: '加辣不手软', desc: '辣味投喂 +30% · 红油罐延 4 秒', requireTaste: 'spicy' },
   { id: 72, tier: 'gold', category: 'mech', axis: 'heat', name: '余温焦香', desc: '爆发投喂 +30% · 爆发范围 +20%' },
   { id: 73, tier: 'gold', category: 'form', axis: 'heat', name: '滚油烈焰', desc: '范围主菜 +25% · 投喂 +15%' },
   { id: 79, tier: 'gold', category: 'shield', axis: 'shield', name: '鲜甜护体', desc: '每12秒12护盾 · 有盾投喂 +24%' },
@@ -63,10 +64,10 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   // ===== 棱彩绝活（13 张）：彻底改写规则的奇观卡 =====
   { id: 35, tier: 'prism', category: 'form', axis: 'form', name: '吃饱二次爆香', desc: '吃饱原地炸香 · 连锁投喂周围' },
   { id: 36, tier: 'prism', category: 'form', axis: 'crit', name: '飞签一分二', desc: '暴击或喂饱 · 分裂 2 追踪签' },
-  { id: 37, tier: 'prism', category: 'mech', axis: 'heat', name: '全街辣味传染', desc: '吃辣高率喷火 · 沿途灼烧撞击', requireTag: 'spicy' },
+  { id: 37, tier: 'prism', category: 'mech', axis: 'heat', name: '全街辣味传染', desc: '吃辣高率喷火 · 沿途灼烧撞击', requireTaste: 'spicy' },
   { id: 38, tier: 'prism', category: 'mech', axis: 'heat', name: '锅气永动机', desc: '锅气获取翻倍 · 爆发放烈焰波' },
   { id: 40, tier: 'prism', category: 'curse', axis: 'gamble', name: '双灶并炒', desc: '全菜冷却 -25% · 耐心上限 -20%', gamble: true },
-  { id: 84, tier: 'prism', category: 'curse', axis: 'gamble', name: '夜市爆满狂潮', desc: '人潮经验 +35% · 每10连喂爆破', gamble: true },
+  { id: 84, tier: 'prism', category: 'curse', axis: 'gamble', name: '夜市爆满狂潮', desc: '食客加速 十连爆 · 经验增加20%', gamble: true },
   { id: 98, tier: 'prism', category: 'form', axis: 'form', name: '多加一口灶', desc: '主菜槽位 +1 · 立刻免费添菜' },
   { id: 99, tier: 'prism', category: 'form', axis: 'form', name: '秘方全开', desc: 'Lv.3+ 主菜 · 双秘方共存' },
   { id: 100, tier: 'prism', category: 'form', axis: 'form', name: '满汉全席', desc: 'Lv.4 即可进化 · 每超武 +10%' },
@@ -83,23 +84,23 @@ export const HEX_INDEX: Record<number, number> = {}
 for (let i = 0; i < HEX_AUGMENTS.length; i++) HEX_INDEX[HEX_AUGMENTS[i].id] = i
 
 /** 海克斯专场等级窗口：对应 5 分钟对局的开局定调 / 中期引擎 / 后期压轴三幕 */
-export const HEX_ROUND_LEVELS = [2, 6, 10] as const
+export const HEX_ROUND_LEVELS = [2, 8, 15] as const
 
 /**
  * 稀缺金铲铲式概率曲线（整局约 32% 概率见到至少一轮棱彩，保持棱彩的稀缺惊喜感）：
  * - Lv.2：76% 白银 / 20% 黄金 / 4% 棱彩
- * - Lv.6：38% 白银 / 52% 黄金 / 10% 棱彩
- * - Lv.10：0% 白银 / 78% 黄金 / 22% 棱彩（后期保底黄金不寒酸）
+ * - Lv.8：38% 白银 / 52% 黄金 / 10% 棱彩
+ * - Lv.15：0% 白银 / 78% 黄金 / 22% 棱彩（后期保底黄金不寒酸）
  */
 const HEX_TIER_CUTS: Record<number, [number, number]> = {
   2: [0.76, 0.2],
-  6: [0.38, 0.52],
-  10: [0, 0.78],
+  8: [0.38, 0.52],
+  15: [0, 0.78],
 }
 
 /** 整轮同阶。roll 取 [0,1)。 */
 export function rollHexTier(level: number, roll: number): HexTier {
-  const cuts = HEX_TIER_CUTS[level] || HEX_TIER_CUTS[10]
+  const cuts = HEX_TIER_CUTS[level] || HEX_TIER_CUTS[15]
   if (roll < cuts[0]) return 'silver'
   if (roll < cuts[0] + cuts[1]) return 'gold'
   return 'prism'
@@ -119,6 +120,9 @@ export interface HexOfferContext {
   weapons?: ReadonlyArray<number>
   passives?: ReadonlyArray<number>
   characterId?: number
+  canSlow?: boolean
+  canCrit?: boolean
+  alchemy?: boolean
   mechOpen: boolean
   gambleOpen: boolean
   /** 本局已经发过但未选的海克斯 id，用于降权减少复读 */
@@ -145,13 +149,30 @@ export function eligibleHexes(ctx: HexOfferContext, tier?: HexTier): IHexAugment
 }
 
 /** 评估一张海克斯与当前阵容的契合度，供结构化三槽出牌与卡面「契合」提示共用。 */
-export function hexAffinity(h: IHexAugment, ctx: Pick<HexOfferContext, 'tags' | 'tastes' | 'weapons' | 'passives' | 'characterId'>): number {
+export function hexAffinity(h: IHexAugment, ctx: Pick<HexOfferContext, 'tags' | 'tastes' | 'weapons' | 'passives' | 'characterId' | 'canSlow' | 'canCrit' | 'alchemy'>): number {
   let score = 0
   const w = ctx.weapons || []
   const p = ctx.passives || []
   const eqCount = w.filter((lv) => lv > 0).length
   const hasProj = (w[0] || 0) > 0 || (w[3] || 0) > 0 || (w[4] || 0) > 0
   const hasArea = (w[1] || 0) > 0 || (w[2] || 0) > 0 || (w[6] || 0) > 0 || (w[7] || 0) > 0
+  if ((h.id === 71 || h.id === 73) && !hasArea) return 0
+  if (h.id === 70 && !hasProj) return 0
+  if ((h.id === 33 || h.id === 37) && !ctx.tastes.has('spicy')) return 0
+  if (h.id === 75 && !ctx.canCrit) return 0
+  if (h.id === 103) return eqCount >= 2 ? 3 : 0
+  if (h.id === 74 || h.id === 77 || h.requireReaction) {
+    const tastes = [...ctx.tastes]
+    const random = ctx.alchemy && eqCount >= 2
+    const nuke = random || (ctx.tastes.has('spicy') && ctx.tastes.has('stinky'))
+    const steam = ctx.tastes.has('fresh') && ctx.tastes.has('spicy')
+    if (h.id === 80) return nuke ? 3 : 0
+    if (h.id === 74 || h.id === 77) return ctx.canSlow || w[6] || nuke || steam ? 3 : 0
+    if (!random && !tastes.some(a => tastes.some(b => {
+      const reaction = pairReaction(a, b)
+      return reaction && reaction !== 'relief'
+    }))) return 0
+  }
   if (h.axis === 'heat' && (ctx.tags.has('spicy') || ctx.characterId === 1 || (p[6] || 0) > 0)) score += 3
   if (h.axis === 'shield' && (ctx.tags.has('fresh') || ctx.characterId === 2 || (p[9] || 0) > 0 || (p[8] || 0) > 0)) score += 3
   if (h.axis === 'crit' && ((p[3] || 0) > 0 || (p[5] || 0) > 0 || ctx.tags.has('street'))) score += 3
@@ -163,7 +184,8 @@ export function hexAffinity(h: IHexAugment, ctx: Pick<HexOfferContext, 'tags' | 
   if (h.id === 98 && (ctx.characterId === 3 || eqCount >= 2)) score += 3
   if (h.id === 99 && w.some((lv) => lv >= 2)) score += 3
   if (h.id === 100 && w.some((lv) => lv >= 3)) score += 3
-  if (h.id === 103 && eqCount >= 2) score += 3
+  if (h.id === 101 && w.some(lv => lv >= 3)) score += 3
+  if (h.id === 35 && (hasArea || hasProj)) score += 2
   if (h.id === 104 && ((p[8] || 0) > 0 || ctx.characterId === 5)) score += 3
   return score
 }
@@ -197,6 +219,14 @@ function pickWeighted(
     if (roll < 0) return candidates[i]
   }
   return candidates[candidates.length - 1]
+}
+
+// 宝箱只展示一张，独立从同阶卡池抽取，避免未展示的候选被记为玩家放弃。
+export function chestHex(ctx: HexOfferContext, tier: HexTier, nextInt: (n: number) => number) {
+  for (const step of FALLBACK_ORDER[tier]) {
+    const picked = pickWeighted(eligibleHexes(ctx, step), ctx, nextInt, false)
+    if (picked) return picked.id
+  }
 }
 
 /**

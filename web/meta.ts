@@ -23,6 +23,12 @@ import { ADV_SPICE_ICONS, BUFF_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_I
 /** 对外正式名。存档键与离线包文件名仍用 night-market-chef，避免清掉已有进度。 */
 export const GAME_TITLE = '真香幸存者';
 
+export function recipeLabel(game: Game, id: number) {
+  if (game.hasBranch(id, 1) && game.hasBranch(id, 2)) return '双秘方';
+  const branch = game.weaponBranch[id];
+  return branch ? BRANCH_NAME[id][branch - 1] : '';
+}
+
 export const DISH_SHORT_NAMES = ['烤串', '蒸笼', '火锅', '牛肉丸', '烤冷面', '工夫茶', '臭豆腐', '糖画'];
 export const DISH_ROLES = [
   '扇形连射炭火烤串',

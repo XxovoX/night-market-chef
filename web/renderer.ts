@@ -59,3 +59,38 @@ export function drawBuffGlyph(
   ctx.arc(0, 0, 5, 0, Math.PI * 2)
   ctx.stroke()
 }
+
+// 在飘字上方绘制固定命中范围，内圈与外圈重合时结算，避免强闪或震屏。
+export function drawCameraShot(ctx: CanvasRenderingContext2D, shot: import('../assets/scripts/game').Game['cameraShot']) {
+  if (!shot) return
+  const { x, y, r, remaining, delay } = shot
+  const progress = 1 - Math.max(0, remaining / delay)
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, Math.PI * 2)
+  ctx.fillStyle = 'rgba(215,34,28,0.16)'
+  ctx.fill()
+  ctx.lineWidth = 10
+  ctx.strokeStyle = '#5c1719'
+  ctx.stroke()
+  ctx.lineWidth = 6
+  ctx.strokeStyle = '#ff5343'
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(0, 0, r * progress, 0, Math.PI * 2)
+  ctx.strokeStyle = '#fff0ab'
+  ctx.lineWidth = 4
+  ctx.stroke()
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath()
+    ctx.moveTo(-11, -r - 15)
+    ctx.lineTo(11, -r - 15)
+    ctx.lineTo(0, -r + 2)
+    ctx.closePath()
+    ctx.fillStyle = '#fff0ab'
+    ctx.fill()
+    ctx.rotate(Math.PI / 2)
+  }
+  ctx.restore()
+}

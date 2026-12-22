@@ -7,12 +7,12 @@ import {
   BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
   BRANCH_BASE,
-  BRANCH_NAME,
   BUFF_DROPS,
   CHARACTERS,
   CURRENT_CITY,
   DIFFICULTIES,
   HEX_AUGMENTS,
+  HEX_INDEX,
   MAX_SLOTS,
   MAX_WEAPON_LV,
   SYNERGY_INFO,
@@ -29,7 +29,7 @@ import {
 } from '../assets/scripts/game';
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { platform } from '../assets/scripts/platform';
-import { CHEF_ACTIVE_SHORT, CHOICE_META, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
+import { CHEF_ACTIVE_SHORT, CHOICE_META, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
 import { formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
 import { getMetrics, IS_TT, sprite } from './env';
@@ -224,8 +224,8 @@ export function renderHud(a: Api) {
     text(badgeTxt, eqX + size - bw / 2 + 4, cy + size - 12, { size: 18, weight: 700, color: C.gold, align: 'center' });
     // 点击显示详情
     const name = kind === 'w' ? (isEvo ? packageNames[i] : dishes[i]) : spiceLabel(i);
-    const branch = kind === 'w' ? g.weaponBranch[i] : 0;
-    const branchTxt = branch ? ` · 秘方：${BRANCH_NAME[i][branch - 1]}` : '';
+    const branch = kind === 'w' ? recipeLabel(g, i) : '';
+    const branchTxt = branch ? ` · 秘方：${branch}` : '';
     const goldenTxt = kind === 'w' && g.golden[i] ? ' · 黄金配方(+10%伤 -8%冷却)' : '';
     const detail =
       kind === 'w'
@@ -547,7 +547,7 @@ export function renderChoiceOverlay(a: Api) {
     const badgeFg = m.tier === 'gold' ? '#ffe9a8' : C.ink;
     fillRR(x + cardW / 2 - badgeW / 2, ty, badgeW, 38, 12, badgeBg);
     text(m.badge, x + cardW / 2, ty + 20, { size: badgeSize, weight: 600, color: badgeFg, align: 'center', maxWidth: badgeW - 12 });
-    ty += 56;
+    ty += 94;
     // 图标
     ctx.fillStyle = m.tier === 'gold' ? 'rgba(28,16,10,0.55)' : m.tier === 'prism' ? 'rgba(24,14,44,0.55)' : 'rgba(12,18,24,0.55)';
     ctx.beginPath();
@@ -565,7 +565,7 @@ export function renderChoiceOverlay(a: Api) {
     // 描述
     const descColor = m.tier === 'gold' ? 'rgba(250,235,204,0.92)' : m.tier === 'prism' ? 'rgba(240,230,255,0.94)' : 'rgba(220,238,248,0.9)';
     const maxDescY = y + cardH * 0.9;
-    const descLines = wrapLines(m.desc, innerW, 22, 500, 'sans');
+    const descLines = HEX_INDEX[cid] !== undefined ? m.desc.split('\n') : wrapLines(m.desc, innerW, 22, 500, 'sans');
     for (const ln of descLines) {
       if (ty + 16 > maxDescY) break;
       text(ln, x + cardW / 2, ty + 14, { size: 22, weight: 500, color: descColor, align: 'center', maxWidth: innerW });
@@ -708,10 +708,10 @@ export function renderPause(a: Api) {
     const lv = g.weapons[i];
     if (!lv) continue;
     const isEvo = lv === 6;
-    const branch = g.weaponBranch[i];
-    const branchTag = branch ? ` · ${BRANCH_NAME[i][branch - 1]}` : '';
+    const branch = recipeLabel(g, i);
+    const branchTag = branch ? ` · ${branch}` : '';
     const mastery = g.weaponMastery[i] || 0;
-    const rightLabel = isEvo ? `${g.golden[i] ? '黄金配方' : '招牌套餐'}${mastery > 0 ? ` +${mastery}` : ''}` : `Lv.${lv}/${MAX_WEAPON_LV}`;
+    const rightLabel = isEvo ? `${g.golden[i] ? '黄金配方' : '招牌套餐'}${mastery > 0 ? ` +${mastery}` : ''}` : `Lv.${lv}/${g.hasHex(100) ? Math.max(lv, 4) : MAX_WEAPON_LV}`;
     const rowH = 72;
     fillRR(x, cy, w, rowH, 18, 'rgba(255,255,255,0.04)');
     drawImg(sprite(DISH_ICONS[i]), x + 14, cy + 14, 44, 44);

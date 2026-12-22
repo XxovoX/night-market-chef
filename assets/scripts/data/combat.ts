@@ -47,3 +47,10 @@ export const WAVE_TABLE = [
   { until: BOSS_SPAWN_TIME, min: 62, cap: 138, interval: 0.36, batch: 11 },
   { until: Infinity, min: 14, cap: 38, interval: 0.85, batch: 2 },
 ]
+
+// 定点追拍先锁定当前位置。预警期间可走出圈，或用颠勺无敌躲过快门。
+export const CAMERA_ATTACKS = [
+  null,
+  { delay: 1.25, radius: 152, damage: 28, interval: 4.4, volley: 4, bullet: 16 },
+  { delay: 1.15, radius: 170, damage: 36, interval: 3.4, volley: 3.2, bullet: 20 },
+] as const

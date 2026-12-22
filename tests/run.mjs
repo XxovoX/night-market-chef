@@ -195,8 +195,10 @@ for (const starter of [0, 1, 4]) {
   for (let level = 2; level <= 6; level++) {
     g.xp = g.need;
     g.offer();
-    if (level === 2 || level === 6) assert.ok(g.hexRound);
-    else assert.ok(g.choices.includes(starter), '普通升级应优先提供可升级的起手主菜');
+    if (level === 2) {
+      assert.ok(g.hexRound);
+      g.choose(g.choices[0]);
+    } else assert.ok(g.choices.includes(starter), '普通升级应优先提供可升级的起手主菜');
     g.choices = [];
   }
 }
@@ -346,10 +348,11 @@ gSyn.hp = gSyn.max;
 gSyn.heal(25);
 assert.equal(gSyn.shield, 25, '鲜香 3 件套溢出回血应转化为五星好评护盾');
 
-// 无辣味主菜时，Lv.6 海克斯专场不应刷出 id=33(加辣不手软)
-gSyn.level = 5;
+// 无辣味主菜时，Lv.8 海克斯专场不应刷出 id=33(加辣不手软)
+gSyn.level = 7;
 gSyn.xp = gSyn.need;
 gSyn.offer();
+assert.ok(gSyn.hexRound);
 assert.ok(!gSyn.choices.includes(33), '未装备辣味主菜时不应刷出辣味专属海克斯');
 
 // 8. Boss 300 秒登场、暂停营业倒计时（取消 360 秒强制打烊）与二阶段狂暴
@@ -1334,11 +1337,11 @@ assert.equal(HEX_AUGMENTS.filter((h) => h.gamble).length, 4);
 assert.equal(rollHexTier(2, 0), 'silver');
 assert.equal(rollHexTier(2, 0.76), 'gold');
 assert.equal(rollHexTier(2, 0.96), 'prism');
-assert.equal(rollHexTier(6, 0.3), 'silver');
-assert.equal(rollHexTier(6, 0.5), 'gold');
-assert.equal(rollHexTier(6, 0.92), 'prism');
-assert.equal(rollHexTier(10, 0), 'gold', 'Lv.10 后期海克斯专场保底黄金不发白银');
-assert.equal(rollHexTier(10, 0.8), 'prism');
+assert.equal(rollHexTier(8, 0.3), 'silver');
+assert.equal(rollHexTier(8, 0.5), 'gold');
+assert.equal(rollHexTier(8, 0.92), 'prism');
+assert.equal(rollHexTier(15, 0), 'gold', 'Lv.15 后期海克斯专场保底黄金不发白银');
+assert.equal(rollHexTier(15, 0.8), 'prism');
 assert.equal(promoteHexTier('silver', 0.04, false), 'gold');
 assert.equal(promoteHexTier('gold', 0.04, false), 'prism');
 assert.equal(promoteHexTier('silver', 0.04, true), 'silver');
@@ -1446,6 +1449,103 @@ assert.ok(gAir.effects.remain[0] > durBefore, '空投补给专线拾取任意增
 gAir.finish('夜市销冠');
 assert.ok(gAir.save.lastPrisms.includes(104), '结算应记录本局棱彩供下局微降权');
 assert.deepEqual(restore(serializeSave(gAir.save)).lastPrisms, gAir.save.lastPrisms, 'lastPrisms 应正确随 v2 存档持久化');
+
+// 逐等级测实际命中，不用卡面或弹丸标记代替伤害结算。
+for (let w = 0; w < WEAPON_COUNT; w++) {
+  for (const lv of [1, 3, 6]) {
+    const volley = (mul) => {
+      const g = new Game(restore(null), undefined, undefined, undefined, w);
+      g.weapons[w] = lv;
+      g.cool.fill(100);
+      g.orbit = () => {};
+      const enemy = g.spawn(0);
+      enemy.x = 22; enemy.y = 0;
+      enemy.hp = enemy.maxHp = 100000;
+      g.grid.rebuild(g.guests.items);
+      const hits = [];
+      g.hit = (target, dish, base) => { if (target === enemy && dish === w) hits.push(base); };
+      mod.fireBonusWeaponVolley(g, g.player, mul);
+      g.attack(1 / 30);
+      return hits;
+    };
+    const full = volley(1);
+    assert.ok(full.length > 0, '齐射必须能命中近处目标');
+    assert.deepEqual(volley(0.5), full.map(n => n / 2), '食神分身各等级主菜都应只造成半威伤害');
+  }
+}
+{
+  const g = new Game(restore(null));
+  g.choices = [74]; g.choose(74);
+  const e = g.spawn(0);
+  e.hp = e.maxHp = 1000;
+  g.applyFragile(e, 2, 0.15);
+  g.hit(e, 0, 100);
+  assert.equal(e.hp, 875, '冰镇破防只叠加一次 10% 易伤');
+  g.applyFragile(e, 2, 0.6);
+  g.hit(e, 0, 100);
+  assert.equal(e.hp, 710, '易伤合计不得突破 65% 上限');
+}
+assert.deepEqual(mod.HEX_ROUND_LEVELS, [2, 8, 15]);
+for (const lv of [8, 15]) {
+  const g = new Game(restore(null));
+  g.weapons[0] = 5; g.passives[0] = 1;
+  g.level = lv - 1; g.xp = g.need; g.offer();
+  assert.ok(g.choices.includes(16));
+  assert.ok(!g.hexRound);
+  g.boxes = 1; g.choose(16);
+  assert.ok(g.chest && !g.hexRound);
+  const shown = g.choices.filter(id => mod.HEX_INDEX[id] !== undefined);
+  assert.equal(shown.length, 1);
+  assert.deepEqual([...g.seenHexes], shown, '只给实际展示过的宝箱卡降权');
+  g.choose(shown[0]);
+  if (g.freeDishRound) g.choose(g.choices[0]);
+  g.xp = g.need; g.offer();
+  assert.ok(g.hexRound && g.level === lv + 1, '进化和宝箱不能吞专场');
+  if (lv === 15) assert.notEqual(g.hexTier, 'silver');
+  assert.ok(g.reroll());
+  const next = g.choices.find(id => id !== 98);
+  g.choose(next); g.xp = g.need; g.offer();
+  assert.equal(g.hexRound, false, '换牌不能重复发专场');
+}
+{
+  const only = w => new Game(restore(null), undefined, undefined, undefined, w).hexContext();
+  const fit = (w, id) => mod.hexAffinity(HEX_AUGMENTS[mod.HEX_INDEX[id]], only(w));
+  assert.equal(fit(0, 73), 0);
+  assert.equal(fit(5, 71), 0);
+  assert.ok(fit(2, 73) >= 2);
+  assert.ok(!eligibleHexes(only(6)).some(h => h.id === 33 || h.id === 37));
+  const ctx = { ...only(0), gambleOpen: true };
+  const pool = eligibleHexes(ctx, 'prism');
+  const drawn = new Set(pool.map((_, i) => mod.chestHex(ctx, 'prism', () => 10 * i)));
+  assert.deepEqual(drawn, new Set(pool.map(h => h.id)), '所有符合条件的棱彩均能从宝箱出现');
+}
+for (const difficulty of [0, 1, 2]) {
+  const g = new Game(restore(null), undefined, undefined, undefined, 0, difficulty);
+  const boss = g.spawn(7);
+  g.stepCamera(2);
+  if (!difficulty) {
+    assert.equal(g.cameraShot, undefined, '普通难度不能出现定点追拍');
+    continue;
+  }
+  const shot = g.cameraShot;
+  assert.ok(shot.delay >= 1 && shot.r < 215 * 0.92 * shot.delay, '最低基础移速应能走出预警圈');
+  g.stepCamera(shot.delay - 0.1);
+  assert.equal(g.hp, g.max);
+  g.stepCamera(0.11);
+  assert.equal(g.hp, g.max - mod.CAMERA_ATTACKS[difficulty].damage);
+  assert.equal(g.cameraShot, undefined);
+  g.stepCamera(5);
+  boss.x = g.player.x; boss.y = g.player.y;
+  g.player.x += 200;
+  const hp = g.hp;
+  g.stepCamera(1.5);
+  assert.equal(g.hp, hp);
+  assert.ok(boss.fragile > 0 && boss.fragileMul === 0.35);
+  g.stepCamera(5);
+  g.dashInvuln = 0.2;
+  g.stepCamera(1.5);
+  assert.equal(g.hp, hp, '颠勺无敌可抵挡拍摄');
+}
 
 const tasted = restore(null);
 tasted.tasteReactions = 1;
