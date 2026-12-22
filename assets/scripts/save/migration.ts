@@ -23,6 +23,7 @@ function emptySave(): Save {
     tasteReactions: 0,
     bans: [],
     stamps: [],
+    lastPrisms: [],
   }
 }
 
@@ -88,6 +89,9 @@ export function restore(raw: string | null): Save {
   save.tasteReactions = num(data.tasteReactions)
   save.bans = readBans(data.bans)
   save.stamps = readStamps(data.stamps)
+  save.lastPrisms = Array.isArray(data.lastPrisms)
+    ? data.lastPrisms.filter((x): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0).slice(0, 6)
+    : []
   const chefRaw = data.chef
   if (typeof chefRaw === 'string') {
     const found = CHARACTER_IDS.indexOf(chefRaw as (typeof CHARACTER_IDS)[number])
@@ -133,6 +137,7 @@ export function serializeSave(s: Save): string {
     tasteReactions: s.tasteReactions || 0,
     bans: (s.bans || []).slice(0, 2),
     stamps: s.stamps || [],
+    lastPrisms: (s.lastPrisms || []).slice(0, 6),
   })
 }
 

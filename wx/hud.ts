@@ -462,7 +462,7 @@ export function renderChoiceOverlay(a: Api) {
 
   const hasBranch = g.choices.some((c) => c >= BRANCH_BASE && c < BRANCH_BASE + WEAPON_COUNT * 2);
   const hexTitle = g.hexTier === 'prism' ? '三棱彩绝活' : g.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
-  const title = g.hexRound ? hexTitle : g.chest ? '大胃王赏菜' : hasBranch ? '秘方二选一' : '添菜上新';
+  const title = g.hexRound ? hexTitle : g.freeDishRound ? '多加一口灶 · 免费添菜' : g.chest ? '大胃王赏菜' : hasBranch ? '秘方二选一' : '添菜上新';
 
   const safeTop = ui.safeTop;
   const titleY = safeTop + 44;
@@ -477,9 +477,9 @@ export function renderChoiceOverlay(a: Api) {
   const cells: { icon: string; lv: number; evo?: boolean; spice?: boolean }[] = [];
   for (const it of eqW) cells.push({ icon: DISH_ICONS[it.i], lv: it.lv, evo: it.lv === 6 });
   for (const it of eqP) cells.push({ icon: spiceIconPath(it.i), lv: it.lv, spice: true });
-  for (let k = eqW.length; k < Math.min(MAX_SLOTS, g.weaponSlotMax); k++) cells.push({ icon: '', lv: 0 });
+  for (let k = eqW.length; k < g.weaponSlotMax; k++) cells.push({ icon: '', lv: 0 });
   for (let k = eqP.length; k < MAX_SLOTS; k++) cells.push({ icon: '', lv: 0, spice: true });
-  const cellSz = 48;
+  const cellSz = cells.length > 8 ? 44 : 48;
   const rowW = lvW + 12 + cells.length * (cellSz + 6);
   let rx = (W - rowW) / 2;
   const rowY = titleY + 48;

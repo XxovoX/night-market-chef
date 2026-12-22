@@ -1,48 +1,172 @@
 import { TAU, WEAPON_COUNT } from '../data/constants'
-import { aim, dist, move, pointSegDistSq, rand, type Thing } from './types'
+import { aim, dist, move, pointSegDistSq, rand, type Point, type Thing } from './types'
 import { clampFireRate, weaponCdDiv } from './StatPipeline'
 import type { Game } from './Engine'
 
-/** 八把主菜的发射与弹道结算（含完整 Lv.3 秘方分支与超武继承）。 */
+/**
+ * 供「食神分身」(50% 威力) 与「猛火颠锅大师」(100% 威力) 复用的额外主力菜齐射。
+ * 自动选择当前最高级主菜，并对火锅池做安全数量限流，保证高密度下满帧运行。
+ */
+export function fireBonusWeaponVolley(game: Game, origin: Point, powerMul = 0.5) {
+  let best = game.starterWeapon
+  let bestLv = game.weapons[best] || 0
+  for (let i = 0; i < WEAPON_COUNT; i++) {
+    const lv = game.weapons[i] || 0
+    if (lv > bestLv) {
+      best = i
+      bestLv = lv
+    }
+  }
+  if (bestLv <= 0) return
+  const up = bestLv === 6
+  const tgt = game.nearest(origin)
+  if (!tgt && best !== 1 && best !== 6) return
+  const baseA = tgt ? aim(origin, tgt) : game.facing
+
+  if (best === 1) {
+    const r = (up ? 150 : 115) * game.range
+    const dmg = (up ? 34 : 14 + (bestLv - 1) * 3.2) * powerMul
+    game.onEffect('dash', origin.x, origin.y, 1)
+    game.grid.around(origin, r, (e) => {
+      if (e.life > 0 && e.kind !== 8) {
+        game.hit(e, 1, dmg, true)
+        if (game.hasHex(71)) game.applySlow(e, 1.0)
+      }
+    })
+    return
+  }
+
+  if (best === 6) {
+    const r = (up ? 240 : 150 + bestLv * 16) * game.range
+    const dmg = (up ? 58 : 18 + (bestLv - 1) * 7.5) * powerMul
+    game.onEffect('boom', origin.x, origin.y, 6)
+    game.grid.around(origin, r, (e) => {
+      if (e.life > 0 && e.kind !== 8) {
+        game.hit(e, 6, dmg, true)
+        game.applyFragile(e, up ? 3.2 : 2.2, up ? 0.3 : 0.15)
+      }
+    })
+    return
+  }
+
+  if (best === 2) {
+    const tPos = tgt ?? origin
+    const dmg = (up ? 42 : 14 + bestLv * 4) * powerMul
+    const r = (up ? 105 : 74 + bestLv * 6) * game.range * (game.hasHex(73) ? 1.25 : 1)
+    game.onEffect('boom', tPos.x, tPos.y, 2)
+    game.grid.around(tPos, r, (e) => {
+      if (e.life > 0 && e.kind !== 8) game.hit(e, 2, dmg, true)
+    })
+    return
+  }
+
+  if (best === 5) {
+    const beamLen = (up ? 440 : 340 + bestLv * 24) * game.range
+    const ex = origin.x + Math.cos(baseA) * beamLen
+    const ey = origin.y + Math.sin(baseA) * beamLen
+    const dmg = (up ? 46 : 16 + (bestLv - 1) * 5) * powerMul
+    game.onEffect('crit', ex, ey, 5)
+    for (const e of game.guests.items) {
+      if (e.life <= 0 || e.leave > 0) continue
+      if (pointSegDistSq(e.x, e.y, origin.x, origin.y, ex, ey) <= (26 + e.r) ** 2) {
+        game.hit(e, 5, dmg, true)
+      }
+    }
+    return
+  }
+
+  if (best === 4) {
+    const count = Math.min(3, up ? 3 : Math.max(1, Math.ceil(bestLv / 2)))
+    for (let j = 0; j < count; j++) {
+      const n = game.shots.add(4, origin.x, origin.y, 1.3)
+      n.angle = baseA + (j - (count - 1) / 2) * 0.24
+      n.r = (up ? 44 : 22 + bestLv * 3.5) * game.range
+      n.hp = 6
+      n.power = powerMul < 0.8 ? 0 : 0
+    }
+    return
+  }
+
+  if (best === 3) {
+    const b = game.shots.add(3, origin.x, origin.y, 1.8)
+    b.angle = baseA
+    b.r = 16 * game.range
+    b.hp = up ? 5 : 3
+    b.power = powerMul < 0.8 ? 65 : 0
+    return
+  }
+
+  if (best === 7) {
+    const tPos = tgt ?? origin
+    const dmg = (up ? 44 : 14 + bestLv * 3) * powerMul
+    game.onEffect('crit', tPos.x, tPos.y, 7)
+    game.grid.around(tPos, 110 * game.range, (e) => {
+      if (e.life > 0 && e.kind !== 8) {
+        game.hit(e, 7, dmg, true)
+        game.applySlow(e, 0.9)
+      }
+    })
+    return
+  }
+
+  // 默认 0 炭火烤串签（含半威分身标记）
+  const count = up ? 6 : Math.min(5, bestLv + 1)
+  for (let j = 0; j < count; j++) {
+    const q = game.shots.add(0, origin.x, origin.y, 1.15 * game.range)
+    q.angle = baseA + (j - (count - 1) / 2) * 0.18
+    q.r = 15 * game.range
+    q.hp = (up ? 4 : 2) + (game.hasHex(70) ? 1 : 0)
+    if (powerMul < 0.8) q.power = 100 + bestLv * 2
+  }
+}
+
+/** 八把主菜的发射与弹道结算（含完整 Lv.3 秘方分支、「秘方全开」双分支共存与超武继承）。 */
 export function stepWeapons(game: Game, dt: number) {
-  let cdDiv = weaponCdDiv(game.passives[0] || 0, !!game.hexes[13])
+  let cdDiv = weaponCdDiv(game.passives[0] || 0, game.hasHex(40))
   if (game.characterId === 3) cdDiv = Math.max(0.45, cdDiv * 0.82)
   const fireMul = game.characterId === 2 && game.stillTime > 0.7 ? 1.32 : 1
   const speed = clampFireRate(
     (((game.fever > 0 ? 1.6 : 1) *
       (game.effects.has('buff_chili_oil') ? 1.2 : 1) *
-      (game.hexes[3] ? 1.1 : 1) *
-      (game.perfectBuff > 0 ? 1.4 : 1)) /
+      (game.hasHex(30) ? 1.08 : 1) *
+      (game.perfectBuff > 0 ? 1.4 : 1) *
+      (game.dashFury > 0 ? 1.3 : 1) *
+      (game.vacuumFury > 0 ? 1.25 : 1)) /
       cdDiv) *
       fireMul
   )
   const p = game.player
-  const spinMul = (game.weaponBranch[1] === 2 ? 1.4 : 1) * (game.golden[1] ? 1.08 : 1)
+  const hasB1 = (w: number) => game.hasBranch(w, 1)
+  const hasB2 = (w: number) => game.hasBranch(w, 2)
+  const areaHexMul = game.hasHex(73) ? 1.25 : 1
+  const pierceHexAdd = game.hasHex(70) ? 1 : 0
+
+  const spinMul = (hasB2(1) ? 1.4 : 1) * (game.golden[1] ? 1.08 : 1)
   game.spin += dt * speed * (2.0 + game.weapons[1] * 0.55) * spinMul
 
   // 1. 小笼包蒸笼环绕（AOE护身：清脆皮+续航，蟹黄爆汁分支溅射减速，叠笼疾转分支高速暴击）
   game.orbit((o, outer) =>
-    game.grid.around(o, 31 + game.weapons[1] * 1.4, (e) => {
+    game.grid.around(o, (31 + game.weapons[1] * 1.4) * areaHexMul, (e) => {
       if (e.power > game.clock) return
       const up = game.weapons[1] === 6
       e.power = game.clock + (up ? 0.25 : 0.3) / speed
       const base = up ? 34 : (game.starterWeapon === 1 ? 14 : 12) + (game.weapons[1] - 1) * 3.2
       game.hit(e, 1, e.kind === 7 ? base * 1.55 : base)
       if (e.kind < 4 && e.life > 0 && !e.leave) game.knockback(e, aim(p, e), 18)
-      if (game.weaponBranch[1] === 1) {
-        const splashR = up ? 104 : 94
+      if (hasB1(1)) {
+        const splashR = (up ? 104 : 94) * areaHexMul
         const splashDmg = up ? 18 : base * 0.72
         game.grid.around(e, splashR, (b) => {
-          b.slow = Math.max(b.slow, up ? 2.5 : 1.8)
+          game.applySlow(b, up ? 2.5 : 1.8)
           if (b !== e) game.hit(b, 1, splashDmg, true)
         })
       }
       if (up) {
         game.steamerHits++
         if (game.steamerHits % 8 === 0) game.heal(1)
-        if ((outer || e.life > 0) && game.weaponBranch[1] !== 1) {
-          game.grid.around(e, 64, (b) => {
-            b.slow = Math.max(b.slow, 2.5)
+        if ((outer || e.life > 0) && !hasB1(1)) {
+          game.grid.around(e, 64 * areaHexMul, (b) => {
+            game.applySlow(b, 2.5)
             if (b !== e) game.hit(b, 1, 10, true)
           })
         }
@@ -55,7 +179,7 @@ export function stepWeapons(game: Game, dt: number) {
     const l = game.weapons[i]
     const up = l === 6
     if (!l || i === 1 || (game.cool[i] -= dt * speed) > 0) continue
-    const target = i === 7 && game.weaponBranch[7] === 2 ? game.priorityTarget(p) : game.nearest(p)
+    const target = i === 7 && hasB2(7) ? game.priorityTarget(p) : game.nearest(p)
     if (!target && i !== 6) continue
 
     const lvCdMul = up ? 1 : Math.max(0.7, 1 - 0.07 * (l - 1))
@@ -69,14 +193,13 @@ export function stepWeapons(game: Game, dt: number) {
       up ? 1.35 : 1.6, // 6 臭豆腐（AOE易伤+控场）
       up ? 1.55 : 1.65, // 7 糖画（自动巡猎）
     ]
-    const branchCdMul =
-      i === 4 && game.weaponBranch[4] === 2 ? 0.82 : i === 5 && up && game.weaponBranch[5] === 2 ? 0.85 : 1
+    const branchCdMul = i === 4 && hasB2(4) ? 0.82 : i === 5 && up && hasB2(5) ? 0.85 : 1
     const goldenCdMul = game.golden[i] ? 0.92 : 1
     game.cool[i] = cooldowns[i] * lvCdMul * branchCdMul * goldenCdMul
 
     if (i === 6) {
       // 臭豆腐螺蛳粉：真实向外扩散的冲击波（十里飘香加范围强推，浓汤回震向内二次投喂）
-      const r = (up ? 280 : 160 + l * 20) * game.range * (game.weaponBranch[6] === 1 ? 1.28 : 1)
+      const r = (up ? 280 : 160 + l * 20) * game.range * areaHexMul * (hasB1(6) ? 1.28 : 1)
       const wave = game.shots.add(6, p.x, p.y, 0.38)
       wave.r = r
       wave.power = up ? 1 : 0
@@ -99,7 +222,7 @@ export function stepWeapons(game: Game, dt: number) {
       for (let j = 0; j < canSpawn; j++) {
         const q = game.shots.add(7, p.x, p.y, (up ? 3.4 : 2.6 + l * 0.2) * keep)
         q.angle = baseAngle + (j - (canSpawn - 1) / 2) * 0.7
-        q.r = (up ? 28 : 20 + l * 1.5) * game.range
+        q.r = (up ? 28 : 20 + l * 1.5) * game.range * areaHexMul
         q.hp = 99
       }
       continue
@@ -140,11 +263,11 @@ export function stepWeapons(game: Game, dt: number) {
     // 翔叔被动「巧手成军」：严格只对召唤物（糖画已在上方处理）与弹射物（牛肉丸 i===3）数量 +1
     const shotCount =
       count +
-      (i === 0 && game.weaponBranch[0] === 1 ? 2 : 0) +
-      (i === 0 && up && game.weaponBranch[0] === 2 ? 2 : 0) +
+      (i === 0 && hasB1(0) ? 2 : 0) +
+      (i === 0 && up && hasB2(0) ? 2 : 0) +
       (game.characterId === 4 && i === 3 ? 1 : 0)
 
-    const bossOrMax = i === 5 && (up || game.weaponBranch[5] === 2) ? game.highestHpTarget() ?? target : target
+    const bossOrMax = i === 5 && (up || hasB2(5)) ? game.highestHpTarget() ?? target : target
 
     for (let j = 0; j < shotCount; j++) {
       const keep = 1 + 0.15 * (game.passives[11] || 0)
@@ -157,7 +280,7 @@ export function stepWeapons(game: Game, dt: number) {
           ? 1.65
           : i === 5
           ? up
-            ? game.weaponBranch[5] === 2
+            ? hasB2(5)
               ? 1.15
               : 0.95
             : 0.48 + l * 0.05
@@ -179,21 +302,21 @@ export function stepWeapons(game: Game, dt: number) {
       const baseAngle = focus ? aim(p, focus) : rand(TAU)
       if (i === 0) {
         if (up) {
-          const ringCount = game.weaponBranch[0] === 1 ? 12 : 10
+          const ringCount = hasB1(0) ? 12 : 10
           const focusCount = shotCount - ringCount
           if (j < ringCount) q.angle = baseAngle + (TAU * j) / ringCount
           else {
-            const focusStep = game.weaponBranch[0] === 2 ? 0.045 : 0.105
+            const focusStep = hasB2(0) ? 0.045 : 0.105
             q.angle = baseAngle + (j - ringCount - (focusCount - 1) / 2) * focusStep
           }
         } else {
-          const step = game.weaponBranch[0] === 1 ? 0.3 : game.weaponBranch[0] === 2 ? 0.08 : 0.22
+          const step = hasB1(0) && hasB2(0) ? 0.16 : hasB1(0) ? 0.3 : hasB2(0) ? 0.08 : 0.22
           q.angle = baseAngle + (j - (shotCount - 1) / 2) * step
         }
       } else if (i === 3) q.angle = baseAngle + (j - (shotCount - 1) / 2) * (up ? 0.12 : 0.22)
       else if (i === 4) q.angle = baseAngle + (j - (shotCount - 1) / 2) * 0.25
       else if (i === 5) {
-        if ((up || game.weaponBranch[5] === 2) && j === 0 && bossOrMax) {
+        if ((up || hasB2(5)) && j === 0 && bossOrMax) {
           q.lockTarget = bossOrMax
           q.angle = aim(p, bossOrMax)
         } else {
@@ -218,31 +341,32 @@ export function stepWeapons(game: Game, dt: number) {
         q.ty = b.y + (up ? (Math.floor(j / 3) - 1) * 155 : j === 0 ? 0 : rand(90) - 45)
         q.x = p.x
         q.y = p.y
-        // 鸳鸯双汤：红油灼烧池(0)与白汤减速池(1)交替落下
-        if (game.weaponBranch[2] === 1) {
+        // 鸳鸯双汤：红油灼烧池(0)与白汤减速池(1)交替落下；双分支共存时保 1.12x 面积且享 2.1x 爆溅
+        if (hasB1(2)) {
           q.mark = up ? j % 2 : game.potToggle++ % 2
-          q.r *= 1.25
-        } else if (game.weaponBranch[2] === 2) {
+          q.r *= hasB2(2) ? 1.12 : 1.25
+        } else if (hasB2(2)) {
           q.r *= 0.8
         }
+        q.r *= areaHexMul
       }
       q.hp =
         i === 3
-          ? (up ? 6 : Math.min(6, l + 2)) + game.passives[4]
+          ? (up ? 6 : Math.min(6, l + 2)) + game.passives[4] + pierceHexAdd
           : i === 0
-          ? (up ? 8 : 2 + Math.floor(l / 2)) + game.passives[4]
+          ? (up ? 8 : 2 + Math.floor(l / 2)) + game.passives[4] + pierceHexAdd
           : up
-          ? 8
-          : Math.ceil((l + 1) / 2) + game.passives[4]
-      if (i === 4 && game.weaponBranch[4] === 1) q.r *= 1.4
-      if (i === 2 && game.hasHex(73)) q.r *= 1.2
-      if (i === 0 && game.weaponBranch[0] === 2) q.hp += 2
+          ? 8 + pierceHexAdd
+          : Math.ceil((l + 1) / 2) + game.passives[4] + pierceHexAdd
+      if (i === 4 && hasB1(4)) q.r *= 1.4
+      if (i === 0 && hasB2(0)) q.hp += 2
     }
   }
 
   // 3. 更新所有投射物/召唤物
   let dragonOnBoss = false
-  const projSpeedMul = (1 + 0.1 * game.passives[3]) * (game.synergyLevel('street') >= 2 ? 1.2 : 1)
+  const projSpeedMul =
+    (1 + 0.1 * game.passives[3]) * (game.synergyLevel('street') >= 2 ? 1.2 : 1) * (game.hasHex(70) ? 1.15 : 1)
   for (const q of game.shots.items) {
     q.life -= dt
     if (q.life <= 0 && (game.passives[11] || 0) >= 3 && game.garlicCd <= 0 && q.kind !== 8) {
@@ -274,13 +398,13 @@ export function stepWeapons(game: Game, dt: number) {
         q.power = 1
         q.x = q.tx
         q.y = q.ty
-        game.sound(game.weaponBranch[2] === 2 ? 'boom' : 'hit_2')
-        game.onEffect(game.weaponBranch[2] === 2 ? 'boom' : 'crit', q.x, q.y, 2)
+        game.sound(hasB2(2) ? 'boom' : 'hit_2')
+        game.onEffect(hasB2(2) ? 'boom' : 'crit', q.x, q.y, 2)
         // 落地热油爆溅（滚油泼溅分支高额爆溅）
-        const splashDmg = (up ? 26 : 7 + l * 2.5) * (game.weaponBranch[2] === 2 ? 2.1 : 1)
-        const splashR = game.weaponBranch[2] === 2 ? q.r * 1.3 : q.r
+        const splashDmg = (up ? 26 : 7 + l * 2.5) * (hasB2(2) ? 2.1 : 1)
+        const splashR = hasB2(2) ? q.r * 1.3 : q.r
         game.grid.around(q, splashR, (e) => {
-          if (isWhiteBroth && e.life > 0) e.slow = Math.max(e.slow, 2.0)
+          if (isWhiteBroth && e.life > 0) game.applySlow(e, 2.0)
           game.hit(e, 2, splashDmg, false, isWhiteBroth ? 'fresh' : undefined)
         })
       }
@@ -294,7 +418,7 @@ export function stepWeapons(game: Game, dt: number) {
           }
           if (e.burnCount >= 2) return
           e.burnCount++
-          if (isWhiteBroth && e.life > 0) e.slow = Math.max(e.slow, 2.0)
+          if (isWhiteBroth && e.life > 0) game.applySlow(e, 2.0)
           game.hit(e, 2, up && e.kind === 7 ? burnDmg * 1.45 : burnDmg, false, isWhiteBroth ? 'fresh' : undefined)
         })
       }
@@ -305,7 +429,7 @@ export function stepWeapons(game: Game, dt: number) {
       q.y = p.y
       const prog = Math.min(1, q.age / 0.38)
       const curR = q.r * (0.25 + 0.75 * prog)
-      const pushBranchMul = game.weaponBranch[6] === 1 ? 1.35 : 1
+      const pushBranchMul = hasB1(6) ? 1.35 : 1
       const basePush =
         (up ? 76 : 36 + l * 6) *
         pushBranchMul *
@@ -321,12 +445,11 @@ export function stepWeapons(game: Game, dt: number) {
           game.knockback(e, aim(p, e), push, true)
           const tofuLv = game.passives[14] || 0
           let fragileDur = up ? 4.0 : 2.5
-          if (game.weaponBranch[6] === 1) fragileDur = Math.max(fragileDur, 4)
-          e.fragile = Math.max(e.fragile, fragileDur * (1 + 0.2 * tofuLv))
-          e.fragileMul = Math.max(e.fragileMul, Math.min(0.6, (up ? 0.35 : 0.15) + 0.06 * tofuLv))
+          if (hasB1(6)) fragileDur = Math.max(fragileDur, 4)
+          game.applyFragile(e, fragileDur * (1 + 0.2 * tofuLv), Math.min(0.6, (up ? 0.35 : 0.15) + 0.06 * tofuLv))
         }
       })
-      if (game.weaponBranch[6] === 2 && prog > 0.92 && q.chemCd <= 0) {
+      if (hasB2(6) && prog > 0.92 && q.chemCd <= 0) {
         q.chemCd = 1
         game.onEffect('dash', p.x, p.y, 6)
         const echo = (up ? 58 : 18 + (l - 1) * 7.5) * 0.55
@@ -337,7 +460,7 @@ export function stepWeapons(game: Game, dt: number) {
       continue
     }
     if (i === 4) {
-      const spd = (up ? 580 : 490) * projSpeedMul * (game.weaponBranch[4] === 2 ? 1.25 : 1)
+      const spd = (up ? 580 : 490) * projSpeedMul * (hasB2(4) ? 1.25 : 1)
       if (q.age < 0.65) {
         move(q, q.angle, dt * spd)
       } else {
@@ -349,7 +472,7 @@ export function stepWeapons(game: Game, dt: number) {
         q.angle = aim(q, p)
         move(q, q.angle, dt * spd * 1.15)
         // 加蛋加肠大面皮：返程沿途留 2 秒灼烧酱痕
-        if (game.weaponBranch[4] === 1) {
+        if (hasB1(4)) {
           q.wait -= dt
           if (q.wait <= 0 && game.hazards.length < 22) {
             q.wait = 0.18
@@ -362,9 +485,9 @@ export function stepWeapons(game: Game, dt: number) {
         if (q.hits.has(e)) return
         q.hits.add(e)
         let baseDmg = up ? 30 * (q.power ? 1.4 : 1) : 14 + (l - 1) * 2.0
-        if (game.weaponBranch[4] === 2 && q.power) baseDmg *= 1.45
+        if (hasB2(4) && q.power) baseDmg *= 1.45
         game.hit(e, 4, baseDmg)
-        if (up && q.power && e.life > 0) e.slow = Math.max(e.slow, 1.5)
+        if (up && q.power && e.life > 0) game.applySlow(e, 1.5)
       })
       continue
     }
@@ -379,48 +502,48 @@ export function stepWeapons(game: Game, dt: number) {
           q.power = 0
           if (q.lockTarget) q.angle = aim(p, q.lockTarget)
         }
-      } else if (up || game.weaponBranch[5] === 1) {
+      } else if (up || hasB1(5)) {
         q.angle += dt * (up ? 2.4 : 1.15)
       }
       if ((q.wait -= dt) <= 0) {
         q.wait = 0.16
         const ex = p.x + Math.cos(q.angle) * q.r
         const ey = p.y + Math.sin(q.angle) * q.r
-        const halfW = game.weaponBranch[5] === 1 ? (up ? 38 : 28) : up ? 28 : 19
+        const halfW = hasB1(5) ? (up ? 38 : 28) : up ? 28 : 19
         let hitLocked = false
         for (const e of game.guests.items) {
           if (e.life <= 0 || e.leave > 0) continue
           if (pointSegDistSq(e.x, e.y, p.x, p.y, ex, ey) <= (halfW + e.r) ** 2) {
-            if (game.weaponBranch[5] === 2 && e === q.lockTarget) {
+            if (hasB2(5) && e === q.lockTarget) {
               hitLocked = true
               q.power = Math.min(up ? 6 : 4, q.power + 1)
             }
             const rampStep = up ? 0.18 : 0.08
-            const rampMul = game.weaponBranch[5] === 2 && e === q.lockTarget ? 1 + rampStep * q.power : 1
+            const rampMul = hasB2(5) && e === q.lockTarget ? 1 + rampStep * q.power : 1
             game.hit(e, 5, (up ? 36 : 12 + (l - 1) * 4.2) * rampMul)
-            if (game.weaponBranch[5] === 1) e.slow = Math.max(e.slow, 2)
+            if (hasB1(5)) game.applySlow(e, 2)
           }
         }
-        if (game.weaponBranch[5] === 2 && !hitLocked) q.power = 0
+        if (hasB2(5) && !hitLocked) q.power = 0
       }
       continue
     }
     if (i === 7) {
       // 一条金龙追首领，其余优先保护摊车，避免冲锋时整队远离玩家。
       const chaseBoss = up && !dragonOnBoss && game.boss && game.boss.life > 0
-      const tgt = chaseBoss ? game.boss : game.weaponBranch[7] === 2 ? game.priorityTarget(p) : game.nearest(p)
+      const tgt = chaseBoss ? game.boss : hasB2(7) ? game.priorityTarget(p) : game.nearest(p)
       if (chaseBoss) dragonOnBoss = true
       if (tgt) q.angle = aim(q, tgt)
-      const sugarSpd = (up ? 560 : 420 + l * 18) * projSpeedMul * (game.weaponBranch[7] === 2 ? 1.35 : 1)
+      const sugarSpd = (up ? 560 : 420 + l * 18) * projSpeedMul * (hasB2(7) ? 1.35 : 1)
       move(q, q.angle, dt * sugarSpd)
-      if ((up || game.weaponBranch[7] === 1) && Math.floor(q.age * 2.5) > Math.floor((q.age - dt) * 2.5) && game.hazards.length < 20) {
-        game.hazards.push({ kind: 'sugar', x: q.x, y: q.y, r: 46, life: 2.0, tick: 0 })
+      if ((up || hasB1(7)) && Math.floor(q.age * 2.5) > Math.floor((q.age - dt) * 2.5) && game.hazards.length < 20) {
+        game.hazards.push({ kind: 'sugar', x: q.x, y: q.y, r: 46 * areaHexMul, life: 2.0, tick: 0 })
       }
       if ((q.wait -= dt) <= 0) {
         let touched = false
-        game.grid.around(q, q.r + (up ? 116 : 62 + l * 9), (e) => {
+        game.grid.around(q, q.r + (up ? 116 : 62 + l * 9) * areaHexMul, (e) => {
           game.hit(e, 7, up ? (e.kind === 7 ? 76 : 40) : 10 + (l - 1) * 1.8)
-          if (e.kind < 4) e.slow = Math.max(e.slow, 0.45)
+          if (e.kind < 4) game.applySlow(e, 0.45)
           touched = true
         })
         if (touched) q.wait = up ? 0.22 : 0.38
@@ -441,7 +564,7 @@ export function stepWeapons(game: Game, dt: number) {
       continue
     }
 
-    const skewerSpd = i === 0 && game.weaponBranch[0] === 2 ? 760 : 580
+    const skewerSpd = i === 0 && hasB2(0) ? 760 : 580
     move(q, q.angle, dt * (i === 3 ? 430 + 55 * l : skewerSpd) * projSpeedMul)
     game.grid.around(q, q.r, (e) => {
       if (q.life <= 0 || q.hits.has(e) || q.wait > game.clock) return
@@ -461,21 +584,21 @@ export function stepWeapons(game: Game, dt: number) {
           ? 19
           : 9 + (l - 1) * 4.25
         : mainBallBase
-      if (i === 3 && game.weaponBranch[3] === 2 && !isSataySub && !isBranchSub) {
+      if (i === 3 && hasB2(3) && !isSataySub && !isBranchSub) {
         baseHit *= 1 + 0.15 * Math.min(4, q.power)
       }
       game.hit(e, i, baseHit, isSplit || isSataySub || isBranchSub)
       // 未进化的牛肉丸弹射时兼顾相邻食客，单个目标不会重复吃到溅射。
       if (i === 3 && !up && !isSataySub && !isBranchSub) {
-        game.grid.around(q, 78, other => {
+        game.grid.around(q, 78, (other) => {
           if (other !== e && other.kind < 5) game.hit(other, 3, baseHit * 0.65, true)
         })
       }
-      if (i === 0 && !isSplit && e.kind < 4 && e.mark < 2 && (up || game.weaponBranch[0] === 1) && e.life > 0) {
+      if (i === 0 && !isSplit && e.kind < 4 && e.mark < 2 && (up || hasB1(0)) && e.life > 0) {
         game.knockback(e, q.angle, up ? 16 : 11)
       }
       if (i === 3 && e.life > 0 && e.kind < 4 && e.mark < 2) game.knockback(e, q.angle, 14)
-      if (i === 3 && game.weaponBranch[3] === 1 && !isSataySub && !isBranchSub && q.power > 0 && q.power % 3 === 0) {
+      if (i === 3 && hasB1(3) && !isSataySub && !isBranchSub && q.power > 0 && q.power % 3 === 0) {
         const sub = game.shots.add(3, q.x, q.y, 1.2)
         sub.power = 65
         sub.r = q.r * 0.75
@@ -503,7 +626,7 @@ export function stepWeapons(game: Game, dt: number) {
         } else {
           // 铁丸重弹分支：单挑往返不扣耐久；常规分支回弹扣 1 点耐久
           q.returning = true
-          if (game.weaponBranch[3] !== 2) q.hp--
+          if (!hasB2(3)) q.hp--
           q.angle = aim(q, p)
         }
         q.wait = game.clock + 0.04

@@ -84,6 +84,7 @@ export class Thing {
   mark = 0
   taste = ''
   tasteAt = 0
+  lastWeapon = -1
   reactCd = 0
   /** 吃饱离场剩余秒数：>0 表示已喂饱、正开心地走向场外，不再受击/碰撞/伤害玩家 */
   leave = 0
@@ -136,6 +137,7 @@ export class Pool {
     p.mark = 0
     p.taste = ''
     p.tasteAt = 0
+    p.lastWeapon = -1
     p.reactCd = 0
     p.returning = false
     p.kbCrash = false
@@ -245,6 +247,8 @@ export interface Save {
   bans: number[]
   /** 角色×城市印章，形如 chef_zhang@hangzhou。 */
   stamps: string[]
+  /** 上一局选过的棱彩海克斯 id，跨局微降权鼓励尝试不同奇观。 */
+  lastPrisms?: number[]
 }
 
 export type EffectKind = 'hit' | 'crit' | 'fed' | 'fever' | 'boom' | 'hurt' | 'evo' | 'dash' | 'pickup_xp' | 'pickup_coin'

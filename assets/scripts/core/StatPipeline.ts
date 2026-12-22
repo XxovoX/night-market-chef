@@ -2,6 +2,7 @@
 
 export const CD_DIV_MIN = 0.45
 export const DASH_CD_MIN = 1.8
+export const DASH_MASTER_CD_MIN = 1.2
 export const DASH_PERFECT_CD_MIN = 0.9
 export const MAX_SHIELD = 50
 export const FRESH_SWEET_HEAL_CD = 4
@@ -54,11 +55,11 @@ export function guardedOpeningHit(base: number, stoveLv: number, bookLit: number
 }
 
 export function weaponCdDiv(passiveLv: number, doubleStove: boolean): number {
-  return Math.max(CD_DIV_MIN, (1 - 0.08 * passiveLv) * (doubleStove ? 0.8 : 1))
+  return Math.max(CD_DIV_MIN, (1 - 0.08 * passiveLv) * (doubleStove ? 0.75 : 1))
 }
 
-export function clampDashCd(raw: number): number {
-  return Math.max(DASH_CD_MIN, raw)
+export function clampDashCd(raw: number, master = false): number {
+  return Math.max(master ? DASH_MASTER_CD_MIN : DASH_CD_MIN, raw)
 }
 
 export function clampPerfectDashCd(raw: number): number {

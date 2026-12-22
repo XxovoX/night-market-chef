@@ -2386,11 +2386,13 @@ export function mountWebGame() {
           game.hexTier === 'prism' ? '三棱彩绝活' : game.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
         $('level-title').textContent = game.hexRound
           ? hexTitle
-          : game.chest
-            ? '大胃王赏菜'
-            : hasBranchChoice
-              ? '秘方二选一'
-              : '添菜上新';
+          : game.freeDishRound
+            ? '多加一口灶 · 免费添菜'
+            : game.chest
+              ? '大胃王赏菜'
+              : hasBranchChoice
+                ? '秘方二选一'
+                : '添菜上新';
         $('level-badge').textContent = `Lv.${game.level}`;
         renderLoadoutIcons($('level-loadout'), game, false, true);
 
@@ -3333,11 +3335,27 @@ export function mountWebGame() {
       ctx.stroke();
       ctx.restore();
     }
+    const activeCartPack = cartPacks[game.characterId] || cartPacks[0];
+    const activeCartSprite = activeCartPack.base;
+    if (game.hasHex(101)) {
+      // 棱彩「食神分身」：在世界坐标系绘制半透明金色学徒帮厨虚影跟随主摊车
+      const cdx = game.clonePos.x - game.player.x;
+      const cdy = game.clonePos.y - game.player.y;
+      ctx.save();
+      ctx.translate(cdx, cdy);
+      ctx.globalAlpha = 0.62 + Math.sin(now * 0.01) * 0.1;
+      ctx.fillStyle = 'rgba(255, 214, 102, 0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 6, 36, 0, TAU);
+      ctx.fill();
+      if (activeCartSprite.complete && activeCartSprite.naturalWidth > 0) {
+        ctx.drawImage(activeCartSprite, -36, -36, 72, 72);
+      }
+      ctx.restore();
+    }
     const wob = Math.sin(now * 0.012) * 0.03 + game.moveVx * 0.14;
     ctx.translate(0, roadBump);
     ctx.rotate(wob);
-    const activeCartPack = cartPacks[game.characterId] || cartPacks[0];
-    const activeCartSprite = activeCartPack.base;
     if (activeCartSprite.complete && activeCartSprite.naturalWidth > 0) {
       const cartImg: CanvasImageSource = game.hurt > 0.12 ? (activeCartPack.flash ?? activeCartSprite) : activeCartSprite;
       ctx.drawImage(cartImg, -58, -58, 116, 116);

@@ -14,10 +14,11 @@ import {
   advancedSpices,
   dishes,
   effects,
+  hexAffinity,
   packageNames,
   spices,
 } from '../assets/scripts/game';
-import { ADV_SPICE_ICONS, BUFF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
+import { ADV_SPICE_ICONS, BUFF_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 
 /** 对外正式名。存档键与离线包文件名仍用 night-market-chef，避免清掉已有进度。 */
 export const GAME_TITLE = '真香幸存者';
@@ -148,9 +149,10 @@ export const CHOICE_META = (game: Game, id: number) => {
       desc = nextN > curN ? '糖兽\u00A0+1\u00A0只\n巡猎与投喂提升' : '糖兽体型加大\n续航与投喂提升';
     }
 
+    const evoTarget = game.hasHex(100) ? 4 : MAX_WEAPON_LV;
     return {
       icon: DISH_ICONS[id],
-      badge: lv === 0 ? '新主菜' : next === MAX_WEAPON_LV ? 'Lv.4→满' : `Lv.${lv}→${next}`,
+      badge: lv === 0 ? '新主菜' : next === evoTarget ? `Lv.${lv}→满` : `Lv.${lv}→${next}`,
       title: dishes[id],
       desc,
       tier: 'gold' as const,
@@ -201,48 +203,71 @@ export const CHOICE_META = (game: Game, id: number) => {
   if (id === WEAPON_COUNT * 3 + 2) {
     return { icon: BUFF_ICONS.buff_wok_ember, badge: '爆发', title: '猛火颠勺', desc: '立刻触发\n8\u00A0秒锅气爆发', tier: 'prism' as const };
   }
-  const hexIdx = HEX_AUGMENTS.findIndex((h) => h.id === id);
-  const hex = hexIdx >= 0 ? HEX_AUGMENTS[hexIdx] : undefined;
-  const hexIcons = [
-    MOD_ICONS[1], // 0 轻便小推车
-    MOD_ICONS[5], // 1 加量不加价
-    BUFF_ICONS.buff_plum_juice, // 2 备用酸梅汤
-    BUFF_ICONS.buff_wok_ember, // 3 旺火煤气罐
-    DISH_ICONS[4], // 4 铁板重击
-    UI_ICONS.redpacket, // 5 老顾客回头
-    BUFF_ICONS.buff_chili_oil, // 6 加辣不手软
-    MOD_ICONS[2], // 7 招财猫巡街
-    DISH_ICONS[2], // 8 吃饱二次爆香
-    DISH_ICONS[0], // 9 飞签一分二
-    SPICE_ICONS[0], // 10 全街辣味传染
-    UI_ICONS.coin, // 11 锅气永动机
-    BUFF_ICONS.buff_iron_lid, // 12 铁锅热得快
-    MOD_ICONS[4], // 13 双灶并炒
-    DISH_ICONS[0], // 14 串签回旋
-    DISH_ICONS[1], // 15 笼盖回温
-    DISH_ICONS[4], // 16 冷面回油
-    DISH_ICONS[2], // 17 火锅沸腾
-    DISH_ICONS[5], // 18 茶烟锁喉
-    DISH_ICONS[7], // 19 糖路封街
-    ADV_SPICE_ICONS[2], // 20 反应扩音
-    ADV_SPICE_ICONS[6], // 21 余味留存
-    ADV_SPICE_ICONS[0], // 22 焦糖助燃
-    ADV_SPICE_ICONS[7], // 23 解腻添金
-    BUFF_ICONS.buff_spice_pack, // 24 重口加深
-    ADV_SPICE_ICONS[4], // 25 见缝插针
-    BUFF_ICONS.buff_chili_oil, // 26 滑步带火
-    ADV_SPICE_ICONS[3], // 27 空锅赌徒
-    UI_ICONS.redpacket, // 28 一掷千金
-    ADV_SPICE_ICONS[1], // 29 背水一战
-  ];
-  const tierBadge = hex?.tier === 'prism' ? '棱彩绝活' : hex?.tier === 'gold' ? '黄金拿手' : '白银巧手';
+  const hex = HEX_AUGMENTS.find((h) => h.id === id);
+  const hexIconById: Record<number, string> = {
+    27: MOD_ICONS[1], // 轻便小推车
+    28: MOD_ICONS[5], // 加量不加价
+    29: BUFF_ICONS.buff_plum_juice, // 备用酸梅汤
+    30: BUFF_ICONS.buff_wok_ember, // 旺火煤气罐
+    31: DISH_ICONS[4], // 铁板重击
+    32: UI_ICONS.fire, // 连喂上头
+    33: BUFF_ICONS.buff_chili_oil, // 加辣不手软
+    34: MOD_ICONS[2], // 旋风吸摊
+    35: DISH_ICONS[2], // 吃饱二次爆香
+    36: DISH_ICONS[0], // 飞签一分二
+    37: SPICE_ICONS[0], // 全街辣味传染
+    38: BUFF_ICONS.buff_wok_ember, // 锅气永动机
+    39: BUFF_ICONS.buff_iron_lid, // 铁锅热得快
+    40: MOD_ICONS[4], // 双灶并炒
+    70: DISH_ICONS[0], // 利落透穿
+    71: DISH_ICONS[1], // 寒气锁鲜
+    72: BUFF_ICONS.buff_chili_oil, // 余温焦香
+    73: DISH_ICONS[2], // 滚油烈焰
+    74: DISH_ICONS[5], // 冰镇破防
+    75: SPICE_ICONS[3], // 暴击火星链
+    76: ADV_SPICE_ICONS[2], // 反应扩音
+    77: ADV_SPICE_ICONS[6], // 余味留存
+    78: ADV_SPICE_ICONS[0], // 焦糖助燃
+    79: ADV_SPICE_ICONS[1], // 鲜甜护体
+    80: BUFF_ICONS.buff_spice_pack, // 重口加深
+    81: ADV_SPICE_ICONS[4], // 见缝插针
+    82: BUFF_ICONS.buff_chili_oil, // 滑步带火
+    83: ADV_SPICE_ICONS[3], // 空锅赌徒
+    84: UI_ICONS.fire, // 夜市爆满狂潮
+    85: ADV_SPICE_ICONS[1], // 背水一战
+    94: MOD_ICONS[0], // 宽口大炒勺
+    95: MOD_ICONS[4], // 快手切配
+    96: SPICE_ICONS[3], // 现磨胡椒粉
+    97: BUFF_ICONS.buff_iron_lid, // 保鲜冰袋
+    98: MOD_ICONS[0], // 多加一口灶
+    99: UI_ICONS.book, // 秘方全开
+    100: DISH_ICONS[7], // 满汉全席
+    101: CHEF_ICONS[game.characterId] || CHEF_ICONS[0], // 食神分身
+    102: ADV_SPICE_ICONS[4], // 猛火颠锅大师
+    103: ADV_SPICE_ICONS[2], // 百味炼丹炉
+    104: BUFF_ICONS.buff_spice_pack, // 空投补给专线
+  };
+  const fit = hex ? hexAffinity(hex, game.hexContext()) : 0;
+  const tierBadge = hex?.gamble
+    ? '高危博弈'
+    : fit >= 2
+      ? hex?.tier === 'prism'
+        ? '契合·棱彩'
+        : hex?.tier === 'gold'
+          ? '契合·黄金'
+          : '契合·白银'
+      : hex?.tier === 'prism'
+        ? '棱彩绝活'
+        : hex?.tier === 'gold'
+          ? '黄金拿手'
+          : '白银巧手';
   const rawDesc = hex?.desc || '';
   const fmtDesc = rawDesc
     .replace(' · ', '\n')
     .replace(/ ([+-]?\d)/g, '\u00A0$1')
     .replace(/(\d) ([人根秒点金耐])/g, '$1\u00A0$2');
   return {
-    icon: hexIcons[hexIdx] || UI_ICONS.fire,
+    icon: hexIconById[id] || UI_ICONS.fire,
     badge: tierBadge,
     title: hex?.name || '神秘绝活',
     desc: fmtDesc,

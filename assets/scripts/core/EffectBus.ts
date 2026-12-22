@@ -25,6 +25,7 @@ export interface BuffHost {
   blindTimer: number
   heatThreshold: number
   loot: Pool
+  hasHex?(id: number): boolean
   synergyLevel(tag: SynergyId): 0 | 2 | 3
   heal(amount: number): void
   ignite(duration?: number): void
@@ -32,6 +33,7 @@ export interface BuffHost {
   sound: (id: number | SoundEvent) => void
   shatterBullets(x: number, y: number, radius: number): void
   splashBrush?(): void
+  onAirdropPickup?(): void
   goldenHour: boolean
 }
 
@@ -63,11 +65,17 @@ export class EffectBus {
   }
 
   durationOf(id: string, host: BuffHost): number {
-    let d = id === 'buff_chili_oil' ? chiliOilDuration(host.starterWeapon === 2, !!host.hexes[6]) : BUFF_BY_ID[id]?.duration ?? 0
+    const hasChiliHex = host.hasHex ? host.hasHex(33) : !!host.hexes[6]
+    let d = id === 'buff_chili_oil' ? chiliOilDuration(host.starterWeapon === 2, hasChiliHex) : BUFF_BY_ID[id]?.duration ?? 0
     const brush = host.passives[8] || 0
     if (d > 0 && brush > 0) d *= 1 + 0.16 * brush
+    if (d > 0 && host.hasHex?.(97)) d *= 1.25
     if (d > 0 && host.characterId === 1 && host.fever > 0) d += 3
     return d
+  }
+
+  groundCap(host: BuffHost): number {
+    return host.hasHex?.(104) ? GROUND_BUFF_CAP + 1 : GROUND_BUFF_CAP
   }
 
   dropMul(host: BuffHost): number {
@@ -84,8 +92,8 @@ export class EffectBus {
   spawn(host: BuffHost, x: number, y: number, id: string, source = 'unknown'): Thing | null {
     const cfg = BUFF_BY_ID[id]
     if (!cfg) return null
-    if (this.groundCount(host) >= GROUND_BUFF_CAP) {
-      if (source !== 'elite' && source !== 'reviewer' && source !== 'rider_barrel' && source !== 'first_barrel') return null
+    if (this.groundCount(host) >= this.groundCap(host)) {
+      if (source !== 'elite' && source !== 'reviewer' && source !== 'rider_barrel' && source !== 'first_barrel' && source !== 'airdrop') return null
       const ordinary = host.loot.items.find(q => q.life > 0 && q.kind === LOOT_BUFF && q.source === 'trash')
       if (!ordinary) return null
       ordinary.life = 0
@@ -132,7 +140,7 @@ export class EffectBus {
 
   onTrashFed(host: BuffHost, x: number, y: number, kind: number) {
     if (kind < 0 || kind > 4) return
-    if (this.groundCount(host) >= GROUND_BUFF_CAP) {
+    if (this.groundCount(host) >= this.groundCap(host)) {
       this.pity = Math.min(1, this.pity + PRD_STEP)
       return
     }
@@ -152,7 +160,21 @@ export class EffectBus {
   pickup(host: BuffHost, id: string) {
     const cfg = BUFF_BY_ID[id]
     if (!cfg) return
-    if (cfg.duration > 0) this.remain[cfg.index] = this.durationOf(id, host)
+    if (cfg.duration > 0) this.remain[cfg.index] = Math.max(this.remain[cfg.index], this.durationOf(id, host))
+    if (host.hasHex?.(97)) {
+      host.shield = Math.min(MAX_SHIELD, host.shield + 8)
+    }
+    if (host.hasHex?.(104)) {
+      // 空投补给专线：拾取任意增益时，所有已激活持续增益延长 3s（单次封顶 1.8x 基础时长防无限无敌）
+      for (const def of Object.values(BUFF_BY_ID)) {
+        if (def.duration <= 0) continue
+        if (this.remain[def.index] > 0) {
+          const capDur = this.durationOf(def.id, host) * 1.8
+          this.remain[def.index] = Math.min(capDur, this.remain[def.index] + 3)
+        }
+      }
+      if (host.onAirdropPickup) host.onAirdropPickup()
+    }
     if ((host.passives[8] || 0) >= 3 && host.splashBrush) host.splashBrush()
     if (id === 'buff_plum_juice') {
       host.heal(25)

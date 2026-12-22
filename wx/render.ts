@@ -711,11 +711,26 @@ export function drawWorld(o: SceneOpts) {
     ctx.stroke();
     ctx.restore();
   }
+  const activeCartPack = G.cartPacks[game.characterId] || G.cartPacks[0];
+  const activeCartSprite = activeCartPack && activeCartPack.base;
+  if (game.hasHex(101)) {
+    const cdx = game.clonePos.x - game.player.x;
+    const cdy = game.clonePos.y - game.player.y;
+    ctx.save();
+    ctx.translate(cdx, cdy);
+    ctx.globalAlpha = 0.62 + Math.sin(now * 0.01) * 0.1;
+    ctx.fillStyle = 'rgba(255, 214, 102, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, 6, 36, 0, TAU);
+    ctx.fill();
+    if (activeCartSprite && (activeCartSprite.naturalWidth || activeCartSprite.width) > 0) {
+      ctx.drawImage(activeCartSprite, -36, -36, 72, 72);
+    }
+    ctx.restore();
+  }
   const wob = Math.sin(now * 0.012) * 0.03 + game.moveVx * 0.14;
   ctx.translate(0, roadBump);
   ctx.rotate(wob);
-  const activeCartPack = G.cartPacks[game.characterId] || G.cartPacks[0];
-  const activeCartSprite = activeCartPack && activeCartPack.base;
   if (activeCartSprite && (activeCartSprite.naturalWidth || activeCartSprite.width) > 0) {
     const cartImg = game.hurt > 0.12 ? (activeCartPack.flash as any) || activeCartSprite : activeCartSprite;
     ctx.drawImage(cartImg, -58, -58, 116, 116);

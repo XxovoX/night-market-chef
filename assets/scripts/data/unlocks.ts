@@ -15,7 +15,7 @@ export function prepBansOpen(save: Save): boolean {
 }
 
 export function gambleHexesOpen(save: Save): boolean {
-  return prepBansOpen(save)
+  return (save.totalFed || 0) >= 30 || prepBansOpen(save)
 }
 
 /** 8 张机制海克斯：第一次味觉反应后进池。老存档用通关或喂饱人数补发。 */

@@ -194,7 +194,7 @@ for (const starter of [0, 1, 4]) {
   for (let level = 2; level <= 6; level++) {
     g.xp = g.need;
     g.offer();
-    if (level === 2 || level === 5) assert.ok(g.hexRound);
+    if (level === 2 || level === 6) assert.ok(g.hexRound);
     else assert.ok(g.choices.includes(starter), '普通升级应优先提供可升级的起手主菜');
     g.choices = [];
   }
@@ -345,8 +345,8 @@ gSyn.hp = gSyn.max;
 gSyn.heal(25);
 assert.equal(gSyn.shield, 25, '鲜香 3 件套溢出回血应转化为五星好评护盾');
 
-// 无辣味主菜时，Lv.5 黄金专场不应刷出 id=33(加辣不手软)
-gSyn.level = 4;
+// 无辣味主菜时，Lv.6 海克斯专场不应刷出 id=33(加辣不手软)
+gSyn.level = 5;
 gSyn.xp = gSyn.need;
 gSyn.offer();
 assert.ok(!gSyn.choices.includes(33), '未装备辣味主菜时不应刷出辣味专属海克斯');
@@ -1019,8 +1019,7 @@ gPipe.effects.freshSweetCd = 0;
 assert.equal(gPipe.tryFreshSweetHeal(1), true);
 gPipe.vipCoinBonus = 0.25;
 gPipe.fever = 5;
-gPipe.hexes[7] = true;
-gPipe.magnet = 2;
+gPipe.passives[15] = 3;
 assert.equal(gPipe.inRunCoinBonus(), 0.75);
 gPipe.difficulty = 2;
 assert.equal(gPipe.scaleCoins(10), 32, '难度金币倍率在局内 +75% 上限之外单独相乘');
@@ -1277,8 +1276,7 @@ const catSave = restore(JSON.stringify({ version: 2, bestCoins: 350 }));
 const gCat = new Game(catSave, () => {}, () => {}, () => {}, 0, 2, 5);
 gCat.vipCoinBonus = 0.25;
 gCat.fever = 1;
-gCat.hexes[7] = true;
-gCat.magnet = 1;
+gCat.passives[15] = 2;
 assert.equal(gCat.inRunCoinBonus(), 0.75, '橘猫金币加成必须吃进 +75% 上限');
 assert.equal(gCat.scaleCoins(10), 32);
 function openingHit(characterId, weapon) {
@@ -1318,18 +1316,28 @@ assert.ok(gAfu.time >= 15, `郭帅开局 15 秒内不应暴毙 (${gAfu.time.toFi
 assert.ok(gAfu.result === '忙不过来' && gAfu.time <= 180, `郭帅站桩不得靠护盾活过 180 秒 (${gAfu.time.toFixed(1)}s)`);
 assert.ok(webSrc.includes('id="btn-chef-pick"') && webSrc.includes('id="chef-picker-grid"'), '首页应有摊主选择入口');
 
-// 26. Phase 3：30 张海克斯全概率同阶、味觉反应、三件新事件、渐进解锁、禁选槽与印章
-assert.equal(HEX_AUGMENTS.length, 30);
-const catCount = { form: 0, mech: 0, action: 0, econ: 0, curse: 0 };
-for (const hex of HEX_AUGMENTS) catCount[hex.category]++;
-assert.deepEqual(catCount, { form: 9, mech: 8, action: 5, econ: 4, curse: 4 });
+// 26. Phase 3：41 张海克斯（14 银 / 14 金 / 13 彩）、稀缺金铲铲概率、结构化三槽发牌、零金币/单武器锁
+assert.equal(HEX_AUGMENTS.length, 41);
+const tierCount = { silver: 0, gold: 0, prism: 0 };
+for (const hex of HEX_AUGMENTS) {
+  tierCount[hex.tier]++;
+  assert.ok(!hex.desc.includes('金币'), `海克斯「${hex.name}」不得干涉局外经济/金币成长`);
+  assert.ok(!('requireWeapon' in hex), `海克斯「${hex.name}」不得绑定单一主菜`);
+  for (const part of hex.desc.split(' · ')) {
+    const units = [...part].reduce((w, ch) => w + (/[\u4e00-\u9fff]/.test(ch) ? 1 : 0.52), 0);
+    assert.ok(units <= 7.8, `海克斯「${hex.name}」单行文案「${part}」过长 (${units.toFixed(1)} 宽字)，手机竖屏三列卡面会折出孤字，请精简至 7.5 宽字以内`);
+  }
+}
+assert.deepEqual(tierCount, { silver: 14, gold: 14, prism: 13 }, '海克斯卡池必须严格保持 14 银 / 14 金 / 13 彩');
 assert.equal(HEX_AUGMENTS.filter((h) => h.gamble).length, 4);
 assert.equal(rollHexTier(2, 0), 'silver');
-assert.equal(rollHexTier(2, 0.82), 'gold');
-assert.equal(rollHexTier(2, 0.97), 'prism');
-assert.equal(rollHexTier(5, 0.5), 'silver');
-assert.equal(rollHexTier(5, 0.6), 'gold');
-assert.equal(rollHexTier(8, 0.9), 'prism');
+assert.equal(rollHexTier(2, 0.76), 'gold');
+assert.equal(rollHexTier(2, 0.96), 'prism');
+assert.equal(rollHexTier(6, 0.3), 'silver');
+assert.equal(rollHexTier(6, 0.5), 'gold');
+assert.equal(rollHexTier(6, 0.92), 'prism');
+assert.equal(rollHexTier(10, 0), 'gold', 'Lv.10 后期海克斯专场保底黄金不发白银');
+assert.equal(rollHexTier(10, 0.8), 'prism');
 assert.equal(promoteHexTier('silver', 0.04, false), 'gold');
 assert.equal(promoteHexTier('gold', 0.04, false), 'prism');
 assert.equal(promoteHexTier('silver', 0.04, true), 'silver');
@@ -1345,6 +1353,8 @@ const skewerCtx = {
   tags: new Set(['spicy', 'street']),
   tastes: new Set(['spicy']),
   weapons: [1, 0, 0, 0, 0, 0, 0, 0],
+  passives: Array(16).fill(0),
+  characterId: 0,
   mechOpen: mechanismHexesOpen(freshHex, 0),
   gambleOpen: gambleHexesOpen(freshHex),
 };
@@ -1355,9 +1365,12 @@ assert.equal(silverOffer.length, 3);
 for (const id of silverOffer) {
   const hex = HEX_AUGMENTS.find((h) => h.id === id);
   assert.equal(hex.tier, 'silver');
-  assert.ok(!hex.requireReaction, '未触发味觉反应前不应出现反应类绝活');
+  assert.ok(!hex.requireReaction, '未触发味觉反应且单口味时不应出现反应类绝活');
   assert.equal(hex.gamble, undefined);
 }
+// 结构化三槽应尽量跨轴出牌，避免三张卡同轴纯比白值
+const goldAxes = new Set(assembleHexOffer(skewerCtx, 'gold', () => 0).map((id) => HEX_AUGMENTS.find((h) => h.id === id)?.axis));
+assert.ok(goldAxes.size >= 2, '黄金专场三槽结构化发牌应覆盖不同构筑轴');
 // 新号仅装备蒸笼摇出三棱彩也必须凑满 3 张纯棱彩，不混黄金卡
 const steamerOnlyCtx = {
   exclude: [],
@@ -1365,14 +1378,15 @@ const steamerOnlyCtx = {
   tags: new Set(['fresh']),
   tastes: new Set(['fresh']),
   weapons: [0, 1, 0, 0, 0, 0, 0, 0],
+  passives: Array(16).fill(0),
+  characterId: 0,
   mechOpen: false,
   gambleOpen: false,
 };
 const prismOffer = assembleHexOffer(steamerOnlyCtx, 'prism', () => 0);
 assert.equal(prismOffer.length, 3);
 assert.ok(prismOffer.every((id) => HEX_AUGMENTS.find((h) => h.id === id)?.tier === 'prism'), '新号蒸笼开局摇棱彩应保底三棱彩');
-// 未装备火锅时绝不应抽到火锅专属绝活(id 73)
-assert.ok(!eligibleHexes(skewerCtx, 'gold').some((h) => h.id === 73), '未装备火锅时不应刷出火锅专属绝活');
+assert.ok(eligibleHexes(skewerCtx, 'gold').length >= 8, '新号开局黄金有效池应足够饱满（>=8张），避免重随复读');
 const gHex = new Game(restore(null));
 gHex.level = 1;
 gHex.xp = gHex.need;
@@ -1386,6 +1400,51 @@ for (const id of gHex.choices) {
   assert.ok(!hex.requireReaction);
   assert.ok(!hex.gamble);
 }
+
+// 验证新核心棱彩机制：多加一口灶(98)、秘方全开(99)、满汉全席(100)、食神分身(101)、猛火颠锅大师(102)、百味炼丹炉(103)、空投补给专线(104)
+const gRule = new Game(restore(null));
+gRule.choices = [98];
+gRule.choose(98);
+assert.equal(gRule.weaponSlotMax, 5, '多加一口灶应将常规主菜槽上限提升至 5');
+assert.equal(gRule.freeDishRound, true, '多加一口灶选完应立即触发免费添菜轮');
+gRule.choices = [];
+gRule.freeDishRound = false;
+gRule.weapons[0] = 3;
+gRule.weaponBranch[0] = 1;
+gRule.choices = [99];
+gRule.choose(99);
+assert.equal(gRule.hasBranch(0, 1) && gRule.hasBranch(0, 2), true, '秘方全开应让 Lv.3+ 主菜同时激活双秘方分支');
+gRule.weapons[0] = 4;
+gRule.passives[0] = 1;
+gRule.choices = [100];
+gRule.choose(100);
+gRule.xp = gRule.need;
+gRule.offer();
+assert.ok(gRule.choices.includes(16), '满汉全席应让 Lv.4 主菜提前满足超武进化条件');
+gRule.choices = [102];
+gRule.choose(102);
+assert.ok(gRule.dashMaxCd <= 2.41 && gRule.dashMaxCd >= 1.2, `猛火颠锅大师应显著缩减主动冷却且保底 1.2s (${gRule.dashMaxCd})`);
+const gAlch = new Game(restore(null));
+gAlch.choices = [103];
+gAlch.choose(103);
+const alchMob = gAlch.spawn(0, 0, 0);
+alchMob.x = 100;
+alchMob.y = 0;
+alchMob.hp = alchMob.maxHp = 9999;
+gAlch.hit(alchMob, 0, 10); // 同为辣味的烤串(0)与烤冷面(4)
+gAlch.hit(alchMob, 4, 10);
+assert.equal(gAlch.reactions, 1, '百味炼丹炉应允许任意两把不同主菜触发随机味觉反应');
+const gAir = new Game(restore(null));
+gAir.choices = [104];
+gAir.choose(104);
+gAir.effects.pickup(gAir, 'buff_chili_oil');
+const durBefore = gAir.effects.remain[0];
+gAir.effects.pickup(gAir, 'buff_iron_lid');
+assert.ok(gAir.effects.remain[0] > durBefore, '空投补给专线拾取任意增益应延长已激活增益时长');
+// 跨局棱彩反连抽存档往返校验
+gAir.finish('夜市销冠');
+assert.ok(gAir.save.lastPrisms.includes(104), '结算应记录本局棱彩供下局微降权');
+assert.deepEqual(restore(serializeSave(gAir.save)).lastPrisms, gAir.save.lastPrisms, 'lastPrisms 应正确随 v2 存档持久化');
 
 const tasted = restore(null);
 tasted.tasteReactions = 1;
