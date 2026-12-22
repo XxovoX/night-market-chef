@@ -1519,9 +1519,57 @@ for (const lv of [8, 15]) {
   const drawn = new Set(pool.map((_, i) => mod.chestHex(ctx, 'prism', () => 10 * i)));
   assert.deepEqual(drawn, new Set(pool.map(h => h.id)), '所有符合条件的棱彩均能从宝箱出现');
 }
+{
+  const shield = new Game(restore(null));
+  shield.hexes[mod.HEX_INDEX[79]] = true;
+  assert.equal(shield.sweetShieldCd, 12);
+  for (const [before, after] of [[0, 8], [4, 8], [8, 8], [25, 25]]) {
+    shield.shield = before;
+    shield.sweetShieldCd = 0.05;
+    shield.tick(0.05);
+    assert.equal(shield.shield, after, '鲜甜护体只补缺口，不能堆盾或截断其他来源的护盾');
+    assert.equal(shield.sweetShieldCd, 12);
+  }
+
+  const pot = new Game(restore(null));
+  pot.hexes[mod.HEX_INDEX[83]] = true;
+  assert.equal(pot.glassCd, 10);
+  for (const [hp, guard, left, remaining] of [[100, 0, 98, 0], [10, 5, 10, 3], [2, 1, 1, 0], [1, 1, 1, 0], [1, 0, 1, 0]]) {
+    pot.hp = hp; pot.shield = guard; pot.glassCd = 0.05;
+    pot.tick(0.05);
+    assert.deepEqual([pot.hp, pot.shield], [left, remaining], '空锅赌徒优先扣盾，不能扣掉最后一点耐心');
+    assert.equal(pot.glassCd, 10);
+    assert.ok(!pot.result && !pot.pendingRevive);
+  }
+  pot.damagePlayer(1);
+  assert.ok(pot.result || pot.pendingRevive, '保留最后一点耐心仅限赌注，敌人照常造成伤害');
+
+  for (const [id, guard, expected] of [[79, 0, 100], [79, 1, 118], [83, 0, 155]]) {
+    const g = new Game(restore(null));
+    g.hexes[mod.HEX_INDEX[id]] = true;
+    g.shield = guard;
+    const mob = g.spawn(0);
+    mob.hp = 500;
+    g.hit(mob, 0, 100);
+    assert.equal(500 - mob.hp, expected, '有盾增伤与赌徒的全菜投喂必须符合卡面');
+  }
+}
 for (const difficulty of [0, 1, 2]) {
   const g = new Game(restore(null), undefined, undefined, undefined, 0, difficulty);
   const boss = g.spawn(7);
+  const pressure = mod.BOSS_PRESSURE[difficulty];
+  assert.ok(pressure.lightSpeed < (difficulty ? 215 : 232) * 0.92, '基础移速最慢的摊主也要能走出聚光灯');
+  g.bossBulletCd = 0;
+  g.tick(0.01);
+  assert.equal(g.enemyBullets.length, difficulty ? 5 : 3, '普通第一阶段保留三发差评');
+  assert.equal(g.bossBulletCd, pressure.volley);
+  g.enemyBullets.length = 0;
+  boss.hp = boss.maxHp * 0.49;
+  g.bossBulletCd = 0;
+  g.tick(0.01);
+  assert.equal(g.enemyBullets.length, 5, '半血后展开五发差评');
+  assert.ok(g.enemyBullets.every(b => b.dmg === pressure.bullet));
+  assert.equal(g.bossBulletCd, pressure.volley - 1);
   g.stepCamera(2);
   if (!difficulty) {
     assert.equal(g.cameraShot, undefined, '普通难度不能出现定点追拍');
@@ -1726,6 +1774,14 @@ const again = new Game(gStamp.save, () => {}, () => {}, () => {}, 0, 0, 1);
 again.finish('夜市销冠');
 assert.ok(again.hookLine.includes('西湖已真香'));
 assert.equal(again.save.stamps.length, 2);
+assert.equal(gStamp.firstClearTag, '首通普通 · 已解锁进阶');
+assert.equal(again.firstClearTag, '', '重复通关不应提示新解锁');
+for (const [difficulty, label] of [[1, '首通进阶 · 已解锁地狱'], [2, '首通地狱档']]) {
+  const g = new Game(gStamp.save, undefined, undefined, undefined, 0, difficulty);
+  assert.ok(mod.isDifficultyUnlocked(g.save, difficulty));
+  g.finish('夜市销冠');
+  assert.equal(g.firstClearTag, label);
+}
 
 const gCount = new Game(restore(null));
 gCount.buffPicked = 3;

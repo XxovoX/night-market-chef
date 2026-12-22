@@ -207,7 +207,6 @@ export function mountWebGame() {
   let starterIdx = prefs.starterIdx;
   let difficultyIdx = prefs.difficultyIdx;
   let runStartBookCount = 0;
-  let runStartCleared = false;
   let movedInRun = false;
   let dashedInRun = false;
   let hintDismissed = false;
@@ -1390,7 +1389,6 @@ export function mountWebGame() {
     shopFromReceipt = false;
     save = loadSave();
     runStartBookCount = save.book.filter(Boolean).length;
-    runStartCleared = !!save.clears[difficultyIdx];
     game = new Game(
       save,
       (ev) => sound.play(ev),
@@ -2577,9 +2575,8 @@ export function mountWebGame() {
 
       // 新点亮图鉴 / 首通喜报徽章
       const newBooks = save.book.filter(Boolean).length - runStartBookCount;
-      const firstClear = game.result === '夜市销冠' && !runStartCleared;
       const bonusTags: string[] = [];
-      if (firstClear) bonusTags.push(`首通${game.diffCfg.badge}档`);
+      if (game.firstClearTag) bonusTags.push(game.firstClearTag);
       if (newBooks > 0) bonusTags.push(`新点亮 ${newBooks} 道图鉴`);
       for (const nw of game.newlyUnlocked) bonusTags.push(`解锁新主菜：${DISH_SHORT_NAMES[nw]}`);
       const bonusEl = $('rc-bonuses');

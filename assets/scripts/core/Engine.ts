@@ -1,5 +1,7 @@
 import {
   HEX_AUGMENTS,
+  EMPTY_POT,
+  SWEET_SHIELD,
   HEX_INDEX,
   HEX_ROUND_LEVELS,
   assembleHexOffer,
@@ -11,7 +13,7 @@ import {
 } from '../data/augments'
 import { pairReaction, type ReactionId } from '../data/reactions'
 import { gambleHexesOpen, isAdvancedSpiceUnlocked, mechanismHexesOpen, nextRunHook, stampId, unlockKeys } from '../data/unlocks'
-import { CAMERA_ATTACKS, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
+import { BOSS_PRESSURE, CAMERA_ATTACKS, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
 import { ARENA_HALF_W, ARENA_MAX_Y, ARENA_MIN_Y, BOSS_MAX_HP, BOSS_SPAWN_TIME, MAX_SLOTS, MAX_WEAPON_LV, TAU, WEAPON_COUNT } from '../data/constants'
 import { CURRENT_CITY } from '../data/chapters'
 import { BARREL_BUFF_CHANCE, BUFF_PICKUP_RATIO, LOOT_BUFF, RIDER_BARREL_BUFF_COUNT } from '../data/buffDrops'
@@ -132,7 +134,7 @@ export class Game {
   sparkCd = 0
   dashFury = 0
   vacuumFury = 0
-  sweetShieldCd = 12
+  sweetShieldCd = SWEET_SHIELD.interval
   airdropCd = 16
   clonePos = { x: -48, y: 12 }
   cloneCd = 1.2
@@ -179,9 +181,10 @@ export class Game {
   buffPicked = 0
   reliefCount = 0
   reliefCoinCd = 0
-  glassCd = 8
+  glassCd = EMPTY_POT.interval
   reviewLeft = 0
   goldenHour = false
+  firstClearTag = ''
   hookLine = ''
   private countersCommitted = false
   private unlockSnap = new Set<string>()
@@ -1161,7 +1164,11 @@ export class Game {
     this.save.lastPrisms = pickedPrisms.slice(0, 6)
     if (reason === '夜市销冠') {
       this.save.wins++
-      this.save.clears[this.difficulty] = true
+      if (!this.save.clears[this.difficulty]) {
+        const next = DIFFICULTIES[this.difficulty + 1]
+        this.firstClearTag = `首通${this.diffCfg.badge}` + (next ? ` · 已解锁${next.badge}` : '档')
+        this.save.clears[this.difficulty] = true
+      }
       const stamp = stampId(this.characterId)
       if (!(this.save.stamps || []).includes(stamp)) this.save.stamps = [...(this.save.stamps || []), stamp]
     }
@@ -1624,7 +1631,7 @@ export class Game {
     const matchMul = match ? 1.35 : 1
 
     const hpRatio = this.max > 0 ? this.hp / this.max : 1
-    const gamblePanel = this.hasHex(83) ? 0.42 : 0
+    const gamblePanel = this.hasHex(83) ? EMPTY_POT.bonus / 100 : 0
     const lastStand = this.hasHex(85) ? (hpRatio < 0.5 ? 0.4 : hpRatio > 0.85 ? -0.1 : 0) : 0
     let evoBonus = 0
     if (this.hasHex(100)) {
@@ -1658,7 +1665,7 @@ export class Game {
       (this.hasHex(32) ? Math.min(0.3, Math.floor(this.combo / 25) * 0.06) : 0) +
       (this.fever > 0 && this.hasHex(72) ? 0.3 : 0) +
       (isAreaDish && this.hasHex(73) ? 0.15 : 0) +
-      (this.shield > 0 && this.hasHex(79) ? 0.24 : 0) +
+      (this.shield > 0 && this.hasHex(79) ? SWEET_SHIELD.bonus / 100 : 0) +
       chenBonus +
       (this.characterId === 5 ? Math.min(0.5, Math.floor(this.coins / 80) * 0.05) : 0)
     let dmg = composeDamage(value, general, conditional, critMul, matchMul * eliteBonus * fragileBonus)
@@ -2089,9 +2096,9 @@ export class Game {
     if (this.hasHex(83)) {
       this.glassCd -= dt
       if (this.glassCd <= 0) {
-        this.glassCd = 8
-        this.damagePlayer(6)
-        if (this.result) return
+        this.glassCd = EMPTY_POT.interval
+        // 赌注先扣盾，至少保留 1 点耐心。
+        this.damagePlayer(Math.min(EMPTY_POT.cost, this.shield + Math.max(0, this.hp - 1)))
       }
     }
 
@@ -2131,8 +2138,8 @@ export class Game {
     if (this.hasHex(79)) {
       this.sweetShieldCd -= dt
       if (this.sweetShieldCd <= 0) {
-        this.sweetShieldCd = 12
-        this.shield = Math.min(MAX_SHIELD, this.shield + 12)
+        this.sweetShieldCd = SWEET_SHIELD.interval
+        this.shield = Math.max(this.shield, SWEET_SHIELD.floor)
       }
     }
     if (this.hasHex(104)) {
@@ -2427,13 +2434,13 @@ export class Game {
             this.spawn(mobK, (j * TAU) / 4)
           }
         }
-        // 差评三连弹幕
+        // 普通难度半血后才展开五连弹幕
         this.bossBulletCd -= dt
         if (this.bossBulletCd <= 0) {
-          const camera = CAMERA_ATTACKS[this.difficulty]
-          this.bossBulletCd = (camera?.volley ?? 4.8) - (this.bossPhase === 2 ? 1 : 0)
+          const pressure = BOSS_PRESSURE[this.difficulty]
+          this.bossBulletCd = pressure.volley - (this.bossPhase === 2 ? 1 : 0)
           const ba = aim(e, p)
-          for (const da of camera ? [-0.52, -0.26, 0, 0.26, 0.52] : [-0.26, 0, 0.26]) {
+          for (const da of this.difficulty || this.bossPhase === 2 ? [-0.52, -0.26, 0, 0.26, 0.52] : [-0.26, 0, 0.26]) {
             this.enemyBullets.push({
               x: e.x,
               y: e.y,
@@ -2441,7 +2448,7 @@ export class Game {
               vy: Math.sin(ba + da) * 230,
               r: 14,
               life: 3.2,
-              dmg: camera?.bullet ?? 14,
+              dmg: pressure.bullet,
               kind: 'boss',
             })
           }
@@ -2602,10 +2609,11 @@ export class Game {
     // 更新 Boss 二阶段追踪聚光灯
     for (const sp of this.spotlights) {
       const a = aim(sp, p)
-      move(sp, a, dt * 118)
+      const pressure = BOSS_PRESSURE[this.difficulty]
+      move(sp, a, dt * pressure.lightSpeed)
       if (dist(sp, p) <= sp.r ** 2 && this.spotlightDmgCd <= 0) {
         this.spotlightDmgCd = this.difficulty === 0 ? 0.65 : 0.4
-        this.damagePlayer(6)
+        this.damagePlayer(pressure.lightDamage)
         if (this.result) return
       }
     }

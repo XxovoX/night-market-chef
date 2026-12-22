@@ -51,6 +51,12 @@ export const WAVE_TABLE = [
 // 定点追拍先锁定当前位置。预警期间可走出圈，或用颠勺无敌躲过快门。
 export const CAMERA_ATTACKS = [
   null,
-  { delay: 1.25, radius: 152, damage: 28, interval: 4.4, volley: 4, bullet: 16 },
-  { delay: 1.15, radius: 170, damage: 36, interval: 3.4, volley: 3.2, bullet: 20 },
+  { delay: 1.25, radius: 160, damage: 36, interval: 4.1 },
+  { delay: 1.15, radius: 174, damage: 40, interval: 3.4 },
+] as const
+
+export const BOSS_PRESSURE = [
+  { volley: 4.2, bullet: 16, lightSpeed: 148, lightDamage: 7 },
+  { volley: 3.8, bullet: 18, lightSpeed: 150, lightDamage: 7 },
+  { volley: 3.2, bullet: 20, lightSpeed: 152, lightDamage: 7 },
 ] as const

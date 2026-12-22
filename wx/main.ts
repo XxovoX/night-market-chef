@@ -84,7 +84,6 @@ let victoryFxAccum = 0;
 let victoryPopIdx = 0;
 let lastChoicesKey = '';
 let runStartBookCount = 0;
-let runStartCleared = false;
 let choiceTimer: ReturnType<typeof setTimeout> | null = null;
 const freshUnlocked = new Set<number>();
 const joy: JoyState = { active: false, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0 };
@@ -176,7 +175,6 @@ function startRun() {
   clearChoiceTimer();
   save = loadSave();
   runStartBookCount = save.book.filter(Boolean).length;
-  runStartCleared = !!save.clears[prefs.difficultyIdx];
   game = new Game(
     save,
     (ev) => sound.play(ev),
@@ -712,7 +710,7 @@ function updateGameState(now: number) {
       difficulty: g.difficulty,
       title: g.title,
     });
-    hudState.bonusTags = buildBonusTags(g, save, runStartBookCount, runStartCleared);
+    hudState.bonusTags = buildBonusTags(g, save, runStartBookCount);
     hudState.damageOpen = false;
     hudState.equipTipKey = '';
     modal = 'receipt';

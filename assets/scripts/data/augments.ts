@@ -22,6 +22,9 @@ export interface IHexAugment {
   gamble?: boolean
 }
 
+export const SWEET_SHIELD = { interval: 12, floor: 8, bonus: 18 }
+export const EMPTY_POT = { interval: 10, cost: 2, bonus: 55 }
+
 /**
  * 41 张纯局内构筑海克斯（14 白银 / 14 黄金 / 13 棱彩）：
  * - 零单武器死锁（全部按通用手感或武器大类/流派轴生效）
@@ -52,13 +55,13 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 33, tier: 'gold', category: 'mech', axis: 'heat', name: '加辣不手软', desc: '辣味投喂 +30% · 红油罐延 4 秒', requireTaste: 'spicy' },
   { id: 72, tier: 'gold', category: 'mech', axis: 'heat', name: '余温焦香', desc: '爆发投喂 +30% · 爆发范围 +20%' },
   { id: 73, tier: 'gold', category: 'form', axis: 'heat', name: '滚油烈焰', desc: '范围主菜 +25% · 投喂 +15%' },
-  { id: 79, tier: 'gold', category: 'shield', axis: 'shield', name: '鲜甜护体', desc: '每12秒12护盾 · 有盾投喂 +24%' },
+  { id: 79, tier: 'gold', category: 'shield', axis: 'shield', name: '鲜甜护体', desc: `每${SWEET_SHIELD.interval}秒补至${SWEET_SHIELD.floor}盾 · 有盾投喂 +${SWEET_SHIELD.bonus}%` },
   { id: 74, tier: 'gold', category: 'shield', axis: 'shield', name: '冰镇破防', desc: '减速目标 +28% · 易伤再 +10%' },
   { id: 78, tier: 'gold', category: 'mech', axis: 'reaction', name: '焦糖助燃', desc: '反应伤害 +45% · 喷火撞飞更远', requireReaction: true },
   { id: 80, tier: 'gold', category: 'mech', axis: 'reaction', name: '重口加深', desc: '核爆范围加大 · 易伤升至 35%', requireReaction: true },
   { id: 82, tier: 'gold', category: 'action', axis: 'dash', name: '滑步带火', desc: '主动留红油带 · 落地攻速 +30%' },
   { id: 34, tier: 'gold', category: 'action', axis: 'dash', name: '旋风吸摊', desc: '每15秒全屏吸 · 吸后攻速 +25%' },
-  { id: 83, tier: 'gold', category: 'curse', axis: 'gamble', name: '空锅赌徒', desc: '全菜投喂 +42% · 每8秒扣6耐心', gamble: true },
+  { id: 83, tier: 'gold', category: 'curse', axis: 'gamble', name: '空锅赌徒', desc: `全菜投喂 +${EMPTY_POT.bonus}% · 每${EMPTY_POT.interval}秒扣${EMPTY_POT.cost}耐心`, gamble: true },
   { id: 85, tier: 'gold', category: 'curse', axis: 'gamble', name: '背水一战', desc: '低耐投喂 +40% · 满状态 -10%', gamble: true },
 
   // ===== 棱彩绝活（13 张）：彻底改写规则的奇观卡 =====
