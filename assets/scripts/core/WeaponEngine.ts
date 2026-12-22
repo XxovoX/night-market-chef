@@ -124,7 +124,7 @@ export function fireBonusWeaponVolley(game: Game, origin: Point, powerMul = 0.5)
 export function stepWeapons(game: Game, dt: number) {
   let cdDiv = weaponCdDiv(game.passives[0] || 0, game.hasHex(40))
   if (game.characterId === 3) cdDiv = Math.max(0.45, cdDiv * 0.82)
-  const fireMul = game.characterId === 2 && game.stillTime > 0.7 ? 1.32 : 1
+  const fireMul = game.teaActive ? 1.32 : 1
   const speed = clampFireRate(
     (((game.fever > 0 ? 1.6 : 1) *
       (game.effects.has('buff_chili_oil') ? 1.2 : 1) *

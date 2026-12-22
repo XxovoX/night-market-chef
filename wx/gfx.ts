@@ -2,6 +2,7 @@
  * 微信端美术资源与离屏贴图：复用 assets/resources 下的手绘贴图、预烘焙光幕/彗尾/晶石贴图与飘字缓存。
  * 所有离屏 canvas 在 initGfx() 中创建（必须在 initEnv 之后，保证首个小游戏 canvas 是上屏 canvas）。
  */
+import { makeBattleLight } from '../web/renderer';
 import { BUFF_ICONS, CHEF_CARTS, DISH_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { createCanvas, createImage, createOffscreenCanvas, imageReady } from './env';
 
@@ -240,6 +241,7 @@ function makeOrbTex(tier: 'xp_s' | 'xp_m' | 'xp_l' | 'coin_s' | 'coin_l'): any {
 
 export const G = {
   ready: false,
+  light: null! as ReturnType<typeof makeBattleLight>,
   plazaMap: null as any,
   cartPacks: [] as SpritePack[],
   guestPacks: [] as (SpritePack | null)[],
@@ -464,6 +466,7 @@ export function initGfx() {
 
   G.bladeSpinTex = makeBladeSpinTex();
   G.chargeLaneTex = makeChargeLaneTex();
+  G.light = makeBattleLight(createOffscreenCanvas);
   G.xpOrbTex = makeOrbTex('xp_s');
   G.xpOrbMidTex = makeOrbTex('xp_m');
   G.xpOrbBigTex = makeOrbTex('xp_l');

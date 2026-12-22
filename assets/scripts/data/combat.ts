@@ -48,6 +48,8 @@ export const WAVE_TABLE = [
   { until: Infinity, min: 14, cap: 38, interval: 0.85, batch: 2 },
 ]
 
+export const SELFIE = { range: 155, halfAngle: 0.62, hold: 1.4, windup: 0.65 } as const
+
 // 定点追拍先锁定当前位置。预警期间可走出圈，或用颠勺无敌躲过快门。
 export const CAMERA_ATTACKS = [
   null,
@@ -60,3 +62,23 @@ export const BOSS_PRESSURE = [
   { volley: 3.8, bullet: 18, lightSpeed: 150, lightDamage: 7 },
   { volley: 3.2, bullet: 20, lightSpeed: 152, lightDamage: 7 },
 ] as const
+
+// 跟拍逐次重新锁定。扫拍只在亮线扫过时判定，扇形底色只作预警。
+export const SWEEP_HALF_WIDTH = 0.07
+export const CAMERA_MOVES = [
+  null,
+  { burstDelay: 0.96, burstRadii: [90, 106, 122], windup: 1.1, sweepTime: 1.55, arc: 1.65 },
+  { burstDelay: 0.86, burstRadii: [94, 113, 132], windup: 0.95, sweepTime: 1.3, arc: 1.95 },
+] as const
+
+export type CameraShot = {
+  x: number; y: number; r: number; delay: number; remaining: number
+} & (
+  | { mode: 'spot' }
+  | { mode: 'burst'; index: number }
+  | { mode: 'sweep'; start: number; arc: number; duration: number; crossed: boolean }
+)
+
+export function sweepAngle(shot: Extract<CameraShot, { mode: 'sweep' }>, remaining = shot.remaining) {
+  return shot.start + shot.arc * Math.max(0, Math.min(1, -remaining / shot.duration))
+}

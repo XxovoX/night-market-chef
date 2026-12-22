@@ -13,7 +13,7 @@ import {
 } from '../data/augments'
 import { pairReaction, type ReactionId } from '../data/reactions'
 import { gambleHexesOpen, isAdvancedSpiceUnlocked, mechanismHexesOpen, nextRunHook, stampId, unlockKeys } from '../data/unlocks'
-import { BOSS_PRESSURE, CAMERA_ATTACKS, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
+import { BOSS_PRESSURE, CAMERA_ATTACKS, CAMERA_MOVES, type CameraShot, SELFIE, SWEEP_HALF_WIDTH, sweepAngle, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
 import { ARENA_HALF_W, ARENA_MAX_Y, ARENA_MIN_Y, BOSS_MAX_HP, BOSS_SPAWN_TIME, MAX_SLOTS, MAX_WEAPON_LV, TAU, WEAPON_COUNT } from '../data/constants'
 import { CURRENT_CITY } from '../data/chapters'
 import { BARREL_BUFF_CHANCE, BUFF_PICKUP_RATIO, LOOT_BUFF, RIDER_BARREL_BUFF_COUNT } from '../data/buffDrops'
@@ -144,7 +144,11 @@ export class Game {
   starterWeapon = 0
   difficulty = 0
   // Boss 二阶段
-  cameraShot?: { x: number; y: number; r: number; remaining: number; delay: number }
+  cameraShot?: CameraShot
+  readonly waveShape: 'flank' | 'arc'
+  readonly firstCombo: 'burst' | 'sweep'
+  private cameraTurn = 0
+  private sweepSign = 1
   private cameraCd = 2
   bossPhase = 1
   bossInvuln = 0
@@ -218,6 +222,9 @@ export class Game {
     const sw = Math.max(0, Math.min(WEAPON_COUNT - 1, starterWeapon | 0))
     this.starterWeapon = sw
     this.difficulty = Math.max(0, Math.min(DIFFICULTIES.length - 1, difficulty | 0))
+    // 普通不额外消耗随机数，保留同种子下的发牌、掉落与战斗节奏。
+    this.waveShape = this.difficulty && rand(1) < 0.5 ? 'arc' : 'flank'
+    this.firstCombo = this.difficulty && rand(1) < 0.5 ? 'sweep' : 'burst'
     const requested = characterId < 0 ? save.chef || 0 : characterId | 0
     const cid = save.chefs && save.chefs[requested] ? requested : 0
     this.characterId = Math.max(0, Math.min(CHARACTERS.length - 1, cid))
@@ -268,6 +275,10 @@ export class Game {
         if (e.life > 0) this.knockback(e, aim(this.player, e), 68, true)
       }
     })
+  }
+
+  get teaActive() {
+    return this.characterId === 2 && this.stillTime > 0.7
   }
 
   get diffCfg(): IDifficulty {
@@ -1300,26 +1311,97 @@ export class Game {
     return k
   }
 
+  // 沿用原来三波人潮的时间、人数与种类。两翼对冲时穿侧面，扇形包围时走缺口。
+  private lateWave(count: number, cap: number, mixed = false) {
+    const axis = rand(TAU)
+    const flank = (this.waveShape === 'flank') !== mixed
+    if (flank) {
+      this.spawnPack(count / 2, cap + 16, this.time, axis, mixed ? 0 : 1)
+      this.spawnPack(count / 2, cap + 16, this.time, axis + Math.PI, 1)
+    } else {
+      const arc = Math.PI * (this.difficulty === 2 ? 1.55 : 1.35)
+      for (let i = 0; i < count && this.guests.items.length < cap + 16; i++) {
+        this.spawn(mixed && i % 2 === 0 ? 0 : 1, axis + arc * i / (count - 1))
+      }
+    }
+  }
+
+  private takeCameraHit(damage: number) {
+    if (this.dashInvuln > 0) return
+    this.damagePlayer(damage)
+    // 快门命中后给一次转向时间，避免同帧弹幕或贴身冲锋连续扣耐心。
+    this.bulletHurtCd = Math.max(this.bulletHurtCd, 0.32)
+    this.hurt = Math.max(this.hurt, 0.32)
+    this.spotlightDmgCd = Math.max(this.spotlightDmgCd, 0.32)
+  }
+
   private stepCamera(dt: number) {
     const cfg = CAMERA_ATTACKS[this.difficulty]
-    if (!cfg || !this.boss || this.boss.life <= 0) return
+    const moves = CAMERA_MOVES[this.difficulty]
+    const boss = this.boss
+    if (!cfg || !moves || !boss || boss.life <= 0) return
     const shot = this.cameraShot
     if (shot) {
       shot.remaining -= dt
       if (shot.remaining > 0) return
-      this.cameraShot = undefined
+      if (shot.mode === 'sweep') {
+        // 覆盖本帧扫过的整段角度，低帧率下也不会漏判。穿过亮线后本次不再受击。
+        const prev = sweepAngle(shot, shot.remaining + dt)
+        const next = sweepAngle(shot)
+        if (!shot.crossed && dist(shot, this.player) <= shot.r ** 2 &&
+            angleDiff(aim(shot, this.player), (prev + next) / 2) <= Math.abs(next - prev) / 2 + SWEEP_HALF_WIDTH) {
+          shot.crossed = true
+          this.takeCameraHit(cfg.damage)
+        }
+        if (shot.remaining > -shot.duration) return
+        this.cameraShot = undefined
+        if (!this.result && !this.pendingRevive && angleDiff(aim(shot, this.player), shot.start + shot.arc / 2) > Math.PI / 2) {
+          this.applyFragile(boss, 3, 0.35)
+          this.popup(boss, '绕后成功 · 易伤')
+        }
+        return
+      }
       if (dist(shot, this.player) <= shot.r ** 2 && this.dashInvuln <= 0) {
-        this.damagePlayer(cfg.damage)
-      } else if (dist(shot, this.boss) <= (shot.r + this.boss.r) ** 2) {
-        this.applyFragile(this.boss, 3, 0.35)
-        this.popup(this.boss, '博主入镜 · 易伤')
+        this.takeCameraHit(cfg.damage)
+      } else if (dist(shot, boss) <= (shot.r + boss.r) ** 2) {
+        this.applyFragile(boss, 3, 0.35)
+        this.popup(boss, '博主入镜 · 易伤')
+      }
+      if (shot.mode === 'burst' && shot.index < 3 && !this.result && !this.pendingRevive) {
+        shot.r = moves.burstRadii[shot.index++]
+        shot.x = this.player.x
+        shot.y = this.player.y
+        shot.remaining = shot.delay
+      } else {
+        this.cameraShot = undefined
+        if (shot.mode === 'burst' && boss.dash <= 0) boss.wait = 0.65
       }
       return
     }
     this.cameraCd -= dt
     if (this.cameraCd > 0) return
-    this.cameraCd = cfg.interval - cfg.delay
-    this.cameraShot = { x: this.player.x, y: this.player.y, r: cfg.radius, remaining: cfg.delay, delay: cfg.delay }
+    const other = this.firstCombo === 'burst' ? 'sweep' : 'burst'
+    const turn = this.cameraTurn % (this.difficulty === 1 ? 2 : 3)
+    const mode = turn === 0 ? 'spot' : turn === 1 ? this.firstCombo : other
+    if (mode === 'sweep' && (boss.dash > 0 || boss.wait > 0)) return
+    this.cameraTurn++
+    if (mode === 'spot') {
+      this.cameraCd = cfg.interval - cfg.delay
+      this.cameraShot = { mode, ...this.player, r: cfg.radius, remaining: cfg.delay, delay: cfg.delay }
+    } else if (mode === 'burst') {
+      this.cameraCd = cfg.interval - 3 * moves.burstDelay
+      this.cameraShot = { mode, ...this.player, r: moves.burstRadii[0], remaining: moves.burstDelay, delay: moves.burstDelay, index: 1 }
+      this.say('三连拍！别停步')
+    } else {
+      const arc = moves.arc * this.sweepSign
+      this.sweepSign *= -1
+      const start = aim(boss, this.player) - arc / 2
+      const r = Math.min(590, Math.sqrt(dist(boss, this.player)) + 210)
+      this.cameraCd = cfg.interval - moves.windup - moves.sweepTime
+      this.cameraShot = { mode, x: boss.x, y: boss.y, r, start, arc, delay: moves.windup, remaining: moves.windup, duration: moves.sweepTime, crossed: false }
+      boss.wait = moves.windup + moves.sweepTime
+      this.say('全景扫拍！穿过亮线或绕后')
+    }
   }
 
   schedule(dt: number) {
@@ -1348,7 +1430,8 @@ export class Game {
       this.spawn(5)
       if (t > 200) {
         this.spawn(5)
-        this.spawnRingSwarm(1, 14, cap)
+        if (this.difficulty) this.lateWave(14, cap)
+        else this.spawnRingSwarm(1, 14, cap)
       }
       this.say('深夜大胃王来了！')
     }
@@ -1363,7 +1446,8 @@ export class Game {
     }
     if (at(135)) this.spawnQueue()
     if (at(180)) {
-      this.spawnRingSwarm(1, 18, cap)
+      if (this.difficulty) this.lateWave(18, cap)
+      else this.spawnRingSwarm(1, 18, cap)
       this.say('夜市黄金档 · 20 秒人海来袭')
       this.sound('firework')
       this.rivalSay(CURRENT_CITY.bossTauntWave)
@@ -1374,10 +1458,13 @@ export class Game {
     }
     if (at(225)) this.spawnReviewers()
     if (at(240)) {
-      const flank = rand(TAU)
-      this.spawnPack(11, cap + 16, t, flank, 0)
-      this.spawnPack(11, cap + 16, t, flank + Math.PI, 1)
-      this.say('夜宵钳形人潮涌来！')
+      if (this.difficulty) this.lateWave(22, cap, true)
+      else {
+        const flank = rand(TAU)
+        this.spawnPack(11, cap + 16, t, flank, 0)
+        this.spawnPack(11, cap + 16, t, flank + Math.PI, 1)
+      }
+      this.say(this.difficulty && this.waveShape === 'flank' ? '扇形人潮！找缺口' : '夜宵钳形人潮涌来！')
     }
     if (!this.boss && at(BOSS_SPAWN_TIME)) {
       this.spawn(7)
@@ -2212,7 +2299,7 @@ export class Game {
       this.stillShieldCd = 1.5
     } else if (this.characterId === 2) {
       this.stillTime += dt
-      if (this.stillTime > 0.7) {
+      if (this.teaActive) {
         this.stillShieldCd -= dt
         if (this.stillShieldCd <= 0) {
           this.stillShieldCd = 1.5
@@ -2424,7 +2511,7 @@ export class Game {
           this.bossBarrelCd = 2.0
         }
         // 冲锋 + 召唤随从（限制远程拍客总量不超过 3 只，避免 Boss 战弹幕塞满屏幕）
-        if (e.age >= e.next) {
+        if (e.age >= e.next && (!this.difficulty || (this.cameraShot?.mode !== 'sweep' && e.wait <= 0))) {
           e.next += this.bossPhase === 2 ? 6.0 : 7.0
           e.wait = 0.85
           e.dash = 0.8
@@ -2440,7 +2527,10 @@ export class Game {
           const pressure = BOSS_PRESSURE[this.difficulty]
           this.bossBulletCd = pressure.volley - (this.bossPhase === 2 ? 1 : 0)
           const ba = aim(e, p)
-          for (const da of this.difficulty || this.bossPhase === 2 ? [-0.52, -0.26, 0, 0.26, 0.52] : [-0.26, 0, 0.26]) {
+          const wide = this.difficulty === 2 && this.bossPhase === 2
+          const count = this.difficulty === 0 && this.bossPhase === 1 ? 1 : 2
+          for (let lane = -count; lane <= count; lane++) {
+            const da = lane * (wide ? 0.46 : 0.26)
             this.enemyBullets.push({
               x: e.x,
               y: e.y,
@@ -2514,14 +2604,14 @@ export class Game {
           const flashCount = this.enemyBullets.filter((b) => b.kind === 'flash').length
           if (flashCount < 4) {
             e.next = e.age + 4.5
-            e.wait = 1.4
-            e.dash = 0.65 // 先举杆蓄力 0.65 秒再发射，给玩家清晰走位反应时间
+            e.wait = SELFIE.hold
+            e.dash = SELFIE.windup
             e.angle = aim(e, p)
             this.flashGlobalCd = 1.6 // 全局开火节拍：同屏绝不齐射封路
           }
         }
       }
-      if (k === 2 && e.wait > 0 && d <= 155 ** 2 && angleDiff(aim(e, p), e.angle) <= 0.62) {
+      if (k === 2 && e.wait > 0 && d <= SELFIE.range ** 2 && angleDiff(aim(e, p), e.angle) <= SELFIE.halfAngle) {
         this.applyBlind(0.35)
       }
 
