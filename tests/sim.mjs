@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 
 const built = await build({ entryPoints: ['assets/scripts/game.ts'], bundle: true, write: false, format: 'esm', target: ['es2020'] })
 const code = built.outputFiles[0].text
-const { Game, restore, WEAPON_COUNT, CHARACTERS } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+const { Game, restore, WEAPON_COUNT, CHARACTERS, HEX_AUGMENTS, HEX_INDEX, ARENA_HALF_W, ARENA_MIN_Y, ARENA_MAX_Y } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
 
 function seedRandom(seed) {
   let state = seed >>> 0
@@ -40,18 +40,19 @@ function chooseCard(game, desiredWeapons) {
       return wanted.has(slot) ? 780 + (3 - Math.min(lv, 3)) * 25 : -300
     }
     if (id >= 60 && id < 68) return wanted.has(id - 60) ? 740 : -300
-    if (id >= 27 && id <= 93) return id === 83 || id === 84 || id === 85 ? 40 : 320
+    if (HEX_INDEX[id] !== undefined) return 320
     if (id >= 24 && id <= 26) return 260
     return 100
   }
   return game.choices.reduce((best, id) => (score(id) > score(best) ? id : best), game.choices[0])
 }
 
-function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive = true) {
+function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive = true, audit = null) {
   seedRandom(seed)
   const save = restore(null)
   // 默认满成长，部分成长开放全部组合但不点图鉴，零成长使用初始存档。
   if (growth > 0) {
+    if (audit) Object.assign(save, { totalFed: 1200, tasteReactions: 20, buffPicked: 10, wins: 1 })
     save.unlocked.fill(true)
     save.chefs.fill(true)
     save.mods.fill(growth)
@@ -67,6 +68,7 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     if (item) buffDrops[item.source] = (buffDrops[item.source] || 0) + 1
     return item
   }
+  const offers = []
   let bossLevel = 0
   let bossAt = 0
   let bossKill = 0
@@ -75,7 +77,19 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
       game.revive()
       continue
     }
-    if (game.choices.length) game.choose(chooseCard(game, desiredWeapons))
+    if (game.choices.length) {
+      const force = game.hexRound && game.level === 2 && audit?.force != null
+      let pick = force ? audit.force : chooseCard(game, desiredWeapons)
+      if (audit?.second && pick >= 41 && pick < 57 && pick % 2 && game.choices.includes(pick + 1)) pick++
+      if (force) game.choices = pick === -1 ? [] : [pick]
+      if (audit) offers.push([game.level, Math.round(game.clock), +game.chest, +game.hexRound, pick, ...game.choices])
+      if (pick === -1) {
+        // 空过对照保留选卡后的短暂无敌，不赋予任何一张卡的效果。
+        game.hexRound = false
+        game.pendingHexLevel = 0
+        game.grantBriefGrace()
+      } else game.choose(pick)
+    }
     let danger, dangerDistance = Infinity
     for (const e of game.guests.items) {
       if (e.life <= 0 || e.leave > 0 || e.kind >= 9) continue
@@ -88,10 +102,28 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     const outY = away ? game.player.y - danger.y : 0
     const tangentX = away ? -outY : 0
     const tangentY = away ? outX : 0
-    const dx = away ? outX * 0.75 + tangentX * 0.66 : (target ? target.x : 0) - game.player.x
-    const dy = away ? outY * 0.75 + tangentY * 0.66 : (target ? target.y : 0) - game.player.y
+    let dx = away ? outX * 0.75 + tangentX * 0.66 : (target ? target.x : 0) - game.player.x
+    let dy = away ? outY * 0.75 + tangentY * 0.66 : (target ? target.y : 0) - game.player.y
+    // 对照组沿用原走位；躲圈组在看到预警 0.3 秒后向空地走，来不及时再颠勺。
+    const shot = audit?.dodge && game.cameraShot
+    let evade = false
+    if (shot && shot.delay - shot.remaining >= 0.3) {
+      const x = game.player.x, y = game.player.y
+      const moved = Math.hypot(x - shot.x, y - shot.y)
+      if (moved < shot.r + 25) {
+        let best = -Infinity
+        for (let step = 0; step < 12; step++) {
+          const a = step * Math.PI / 6
+          const tx = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, x + 180 * Math.cos(a)))
+          const ty = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, y + 180 * Math.sin(a)))
+          const score = Math.hypot(tx - shot.x, ty - shot.y) + (danger ? 0.25 * Math.hypot(tx - danger.x, ty - danger.y) : 0)
+          if (score > best) { best = score; dx = tx - x; dy = ty - y }
+        }
+        evade = shot.remaining < 0.22 && moved < shot.r
+      }
+    }
     const length = Math.max(1, Math.hypot(dx, dy))
-    if (game.dashCd <= 0 && dangerDistance < 220) {
+    if (game.dashCd <= 0 && (shot ? evade : dangerDistance < 220)) {
       game.dash(dx / length, dy / length)
     }
     game.tick(1 / 30, dx / length, dy / length)
@@ -101,7 +133,7 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     }
     if (bossAt && game.result === '夜市销冠') bossKill = game.overtime
   }
-  return { unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
+  return { ...(audit && {log: offers, lv: game.level, fed: game.fed, hp: game.hp, w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
 }
 
 function percentile(values, p) {
@@ -130,8 +162,28 @@ function summarize(rows) {
 
 const batch = (difficulty, characterId, starterWeapon, count, seedBase) => Array.from({ length: count }, (_, i) => runOne(difficulty, characterId, starterWeapon, (seedBase + i) >>> 0))
 
-// 每个起手使用同组种子，按角色分开运行，便于并行复核。零成长只测初始开放组合。
-if (process.argv[2] === 'matrix') {
+// 同一批角色、主菜与随机种子对照。audit hex 为隔离实验，强制首轮指定卡，不估计自然选取率。
+if (process.argv[2] === 'audit') {
+  const [, , , mode, runs = '240', part = '0', workers = '1'] = process.argv
+  const count = Number(runs), start = Number(part), step = Number(workers)
+  if (!['fresh', 'mid', 'adv', 'hard', 'dodge', 'branch', 'hex'].includes(mode) ||
+    ![count, start, step].every(Number.isInteger) || start < 0 || start >= step || count <= 0) {
+    throw Error('用法：node tests/sim.mjs audit fresh|mid|adv|hard|dodge|branch|hex 每组局数 分片序号 分片总数')
+  }
+  const g = mode === 'fresh' ? 0 : mode === 'mid' ? 4 : 8
+  const diff = mode === 'adv' ? 1 : g === 8 ? 2 : 0
+  const forced = mode === 'hex' ? [-1, ...HEX_AUGMENTS.map(h => h.id)] : [null]
+  for (const force of forced) {
+    for (let i = start; i < count; i += step) {
+      const w0 = g ? i % 8 : [0, 1, 4][i % 3]
+      const c = g ? (Math.floor(i / 8) + (mode === 'hex' ? w0 : 0)) % 6 : Math.floor(i / 3) % 2
+      const seed = 900000 + (i % 48 + Math.floor(i / 48) * 144 + (g === 8 ? 48 : g === 0 ? 96 : 0)) * 17117
+      const row = runOne(diff, c, w0, seed, g, false, { force, dodge: mode === 'dodge', second: mode === 'branch' })
+      console.log(JSON.stringify({ i, c, w0, g, diff, seed, force, ...row }))
+    }
+  }
+} else if (process.argv[2] === 'matrix') {
+  // 每个起手使用同组种子，按角色分开运行。零成长只测初始开放组合。
   const [character = 0, difficulty = 0, growth = 8, count = 30, revive = 0] = process.argv.slice(3).map(Number)
   if (!growth && (character > 1 || difficulty)) throw Error('新存档仅开放前两位摊主与普通难度')
   for (const starter of growth ? Array.from({ length: WEAPON_COUNT }, (_, i) => i) : [0, 1, 4]) {

@@ -82,7 +82,7 @@ export function fireBonusWeaponVolley(game: Game, origin: Point, powerMul = 0.5)
       n.angle = baseA + (j - (count - 1) / 2) * 0.24
       n.r = (up ? 44 : 22 + bestLv * 3.5) * game.range
       n.hp = 6
-      n.power = powerMul < 0.8 ? 0 : 0
+      n.volleyMul = powerMul
     }
     return
   }
@@ -92,7 +92,7 @@ export function fireBonusWeaponVolley(game: Game, origin: Point, powerMul = 0.5)
     b.angle = baseA
     b.r = 16 * game.range
     b.hp = up ? 5 : 3
-    b.power = powerMul < 0.8 ? 65 : 0
+    b.volleyMul = powerMul
     return
   }
 
@@ -116,7 +116,7 @@ export function fireBonusWeaponVolley(game: Game, origin: Point, powerMul = 0.5)
     q.angle = baseA + (j - (count - 1) / 2) * 0.18
     q.r = 15 * game.range
     q.hp = (up ? 4 : 2) + (game.hasHex(70) ? 1 : 0)
-    if (powerMul < 0.8) q.power = 100 + bestLv * 2
+    q.volleyMul = powerMul
   }
 }
 
@@ -151,7 +151,7 @@ export function stepWeapons(game: Game, dt: number) {
       const up = game.weapons[1] === 6
       e.power = game.clock + (up ? 0.25 : 0.3) / speed
       const base = up ? 34 : (game.starterWeapon === 1 ? 14 : 12) + (game.weapons[1] - 1) * 3.2
-      game.hit(e, 1, e.kind === 7 ? base * 1.55 : base)
+      game.hit(e, 1, e.kind === 7 ? base * 2 : base)
       if (e.kind < 4 && e.life > 0 && !e.leave) game.knockback(e, aim(p, e), 18)
       if (hasB1(1)) {
         const splashR = (up ? 104 : 94) * areaHexMul
@@ -372,7 +372,7 @@ export function stepWeapons(game: Game, dt: number) {
     if (q.life <= 0 && (game.passives[11] || 0) >= 3 && game.garlicCd <= 0 && q.kind !== 8) {
       game.garlicCd = 0.5
       game.grid.around(q, 70, (e) => {
-        if (e.life > 0 && e.kind !== 8) game.hit(e, q.kind, 18, true)
+        if (e.life > 0 && e.kind !== 8) game.hit(e, q.kind, 18 * q.volleyMul, true)
       })
     }
     q.age += dt
@@ -476,7 +476,7 @@ export function stepWeapons(game: Game, dt: number) {
           q.wait -= dt
           if (q.wait <= 0 && game.hazards.length < 22) {
             q.wait = 0.18
-            game.hazards.push({ kind: 'sauce', x: q.x, y: q.y, r: Math.max(36, q.r * 0.72), life: 2.0, tick: 0.2 })
+            game.hazards.push({ kind: 'sauce', x: q.x, y: q.y, r: Math.max(36, q.r * 0.72), life: 2.0, tick: 0.2, power: q.volleyMul })
           }
         }
         if (dist(q, p) < 38 ** 2) q.life = 0
@@ -486,7 +486,7 @@ export function stepWeapons(game: Game, dt: number) {
         q.hits.add(e)
         let baseDmg = up ? 30 * (q.power ? 1.4 : 1) : 14 + (l - 1) * 2.0
         if (hasB2(4) && q.power) baseDmg *= 1.45
-        game.hit(e, 4, baseDmg)
+        game.hit(e, 4, baseDmg * q.volleyMul, q.volleyMul < 1)
         if (up && q.power && e.life > 0) game.applySlow(e, 1.5)
       })
       continue
@@ -587,7 +587,8 @@ export function stepWeapons(game: Game, dt: number) {
       if (i === 3 && hasB2(3) && !isSataySub && !isBranchSub) {
         baseHit *= 1 + 0.15 * Math.min(4, q.power)
       }
-      game.hit(e, i, baseHit, isSplit || isSataySub || isBranchSub)
+      baseHit *= q.volleyMul
+      game.hit(e, i, baseHit, isSplit || isSataySub || isBranchSub || q.volleyMul < 1)
       // 未进化的牛肉丸弹射时兼顾相邻食客，单个目标不会重复吃到溅射。
       if (i === 3 && !up && !isSataySub && !isBranchSub) {
         game.grid.around(q, 78, (other) => {
@@ -600,6 +601,7 @@ export function stepWeapons(game: Game, dt: number) {
       if (i === 3 && e.life > 0 && e.kind < 4 && e.mark < 2) game.knockback(e, q.angle, 14)
       if (i === 3 && hasB1(3) && !isSataySub && !isBranchSub && q.power > 0 && q.power % 3 === 0) {
         const sub = game.shots.add(3, q.x, q.y, 1.2)
+        sub.volleyMul = q.volleyMul
         sub.power = 65
         sub.r = q.r * 0.75
         sub.hp = 1
@@ -610,8 +612,8 @@ export function stepWeapons(game: Game, dt: number) {
         q.power++
         if (up && q.power % 5 === 0) {
           game.sound('boom')
-          game.grid.around(q, 132, (b) => game.hit(b, 3, 90, true))
-          if (game.meatballCoinCd <= 0 && !(game.boss && game.boss.life > 0)) {
+          game.grid.around(q, 132, (b) => game.hit(b, 3, 90 * q.volleyMul, true))
+          if (q.volleyMul === 1 && game.meatballCoinCd <= 0 && !(game.boss && game.boss.life > 0)) {
             game.meatballCoinCd = 2.5
             game.loot.add(1, q.x, q.y).power = 2
           }

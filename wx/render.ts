@@ -6,7 +6,7 @@ import { dashGesture } from '../web/dash';
 import { Game, TAU } from '../assets/scripts/game';
 import type { FxPool } from '../assets/scripts/polish';
 import { G, getBubbleWidth, getTextSprite } from './gfx';
-import { buffArrowTag, drawBuffGlyph } from '../web/renderer';
+import { buffArrowTag, drawBuffGlyph, drawCameraShot } from '../web/renderer';
 
 const VIEW_W = 750;
 
@@ -846,7 +846,7 @@ export function drawWorld(o: SceneOpts) {
       }
     } else if (q.kind === 5) {
       const isEvo = game.weapons[5] === 6;
-      const wide = game.weaponBranch[5] === 1;
+      const wide = game.hasBranch(5, 1);
       const w = wide ? (isEvo ? 36 : 26) : isEvo ? 26 : 16;
       if (!teaGrad) {
         const g = ctx.createLinearGradient(0, -16, 0, 16);
@@ -916,6 +916,7 @@ export function drawWorld(o: SceneOpts) {
   }
   ctx.globalAlpha = 1;
 
+  drawCameraShot(ctx, game.cameraShot);
   dashGesture.draw(ctx, game);
   ctx.restore();
 

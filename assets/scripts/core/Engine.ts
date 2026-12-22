@@ -3,6 +3,7 @@ import {
   HEX_INDEX,
   HEX_ROUND_LEVELS,
   assembleHexOffer,
+  chestHex,
   promoteHexTier,
   rollHexTier,
   type HexOfferContext,
@@ -10,7 +11,7 @@ import {
 } from '../data/augments'
 import { pairReaction, type ReactionId } from '../data/reactions'
 import { gambleHexesOpen, isAdvancedSpiceUnlocked, mechanismHexesOpen, nextRunHook, stampId, unlockKeys } from '../data/unlocks'
-import { ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
+import { CAMERA_ATTACKS, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
 import { ARENA_HALF_W, ARENA_MAX_Y, ARENA_MIN_Y, BOSS_MAX_HP, BOSS_SPAWN_TIME, MAX_SLOTS, MAX_WEAPON_LV, TAU, WEAPON_COUNT } from '../data/constants'
 import { CURRENT_CITY } from '../data/chapters'
 import { BARREL_BUFF_CHANCE, BUFF_PICKUP_RATIO, LOOT_BUFF, RIDER_BARREL_BUFF_COUNT } from '../data/buffDrops'
@@ -141,6 +142,8 @@ export class Game {
   starterWeapon = 0
   difficulty = 0
   // Boss 二阶段
+  cameraShot?: { x: number; y: number; r: number; remaining: number; delay: number }
+  private cameraCd = 2
   bossPhase = 1
   bossInvuln = 0
   bossSecDmg = 0
@@ -153,7 +156,7 @@ export class Game {
   bulletHurtCd = 0
   flashGlobalCd = 0 // 远程拍客全局开火节拍令牌（参考土豆兄弟/哈迪斯：防多只远程同帧齐射封路）
   // 2.0 地面残留（臭豆腐毒雾 / 糖丝减速带 / 红油火带 / 茶阵 / 冷面灼烧酱痕）
-  hazards: { kind: 'tofu' | 'sugar' | 'chili' | 'tea' | 'sauce'; x: number; y: number; r: number; life: number; tick: number }[] = []
+  hazards: { kind: 'tofu' | 'sugar' | 'chili' | 'tea' | 'sauce'; x: number; y: number; r: number; life: number; tick: number; power?: number }[] = []
   canPerfectDash = false
   evoFlash = 0
   moveVx = 0
@@ -168,6 +171,7 @@ export class Game {
   newlyUnlocked: number[] = []
 
   hexes = Array.from({ length: HEX_AUGMENTS.length }, () => false)
+  private pendingHexLevel = 0
   hexRound = false
   hexTier: HexTier = 'silver'
   hexPromoted = false
@@ -247,9 +251,9 @@ export class Game {
   applyFragile(e: Thing, sec: number, mul: number) {
     if (e.life <= 0 || e.leave > 0 || e.kind === 8) return
     const dur = sec * (this.hasHex(77) ? 1.4 : 1)
-    const extra = this.hasHex(74) ? 0.1 : 0
+    if (e.fragile <= 0) e.fragileMul = 0
     e.fragile = Math.max(e.fragile, dur)
-    e.fragileMul = Math.min(0.65, Math.max(e.fragileMul, mul + extra))
+    e.fragileMul = Math.min(0.65, Math.max(e.fragileMul, mul))
   }
 
   onAirdropPickup() {
@@ -732,6 +736,12 @@ export class Game {
       weapons: this.weapons,
       passives: this.passives,
       characterId: this.characterId,
+      alchemy: this.hasHex(103),
+      canSlow: this.synergyLevel('fresh') >= 2 || this.hasBranch(1, 1) || this.weapons[1] === 6 ||
+        this.hasBranch(2, 1) || this.hasBranch(5, 1) || this.weapons[4] === 6 || this.weapons[7] > 0 ||
+        this.characterId === 2 || (this.hasHex(71) && [1, 2, 6, 7].some(i => this.weapons[i] > 0)),
+      canCrit: this.passives[3] > 0 || this.hasHex(31) || this.hasHex(96) || this.starterWeapon === 3 ||
+        this.hasBranch(1, 2) || this.hasBranch(7, 2) || this.comboTier >= 2 || this.effects.has('buff_spice_pack'),
       mechOpen: mechanismHexesOpen(this.save, this.reactions),
       gambleOpen: gambleHexesOpen(this.save),
       seenInRun: this.seenHexes,
@@ -773,9 +783,9 @@ export class Game {
       if (this.evoReady(i) && !out.includes(i + WEAPON_COUNT * 2)) out.push(i + WEAPON_COUNT * 2)
     }
 
-    // 2. Lv.2 / Lv.6 / Lv.10 海克斯专场：整轮同阶，三槽结构化出牌。
-    if (!this.chest && out.length === 0 && (HEX_ROUND_LEVELS as readonly number[]).includes(this.level)) {
-      const targetTier = rollHexTier(this.level, rand(1))
+    // 进化优先；顺延的专场保留原等级概率，下一次升级必出，宝箱和换牌不占用。
+    if (!this.chest && this.pendingHexLevel && (!out.length || this.pendingHexLevel < this.level)) {
+      const targetTier = rollHexTier(this.pendingHexLevel, rand(1))
       const hexOut = this.buildHexOffer(targetTier, exclude)
       if (hexOut.length === 3) {
         this.hexRound = true
@@ -827,8 +837,11 @@ export class Game {
     // 精英宝箱附带 1 张海克斯（85% 黄金 / 15% 棱彩，保持棱彩的稀缺惊喜感）
     if (this.chest && !this.freeDishRound && out.length < 3) {
       const chestTier: HexTier = rand(1) < 0.15 ? 'prism' : 'gold'
-      const hPool = this.buildHexOffer(chestTier, exclude)
-      if (hPool.length) out.push(hPool[0])
+      const id = chestHex(this.hexContext(exclude), chestTier, n => Math.floor(rand(n)))
+      if (id !== undefined) {
+        this.seenHexes.add(id)
+        out.push(id)
+      }
     }
 
     // 前三次普通升级优先给起手主菜，保留绝活、秘方、进化与换牌排除规则。
@@ -903,6 +916,7 @@ export class Game {
     else {
       this.xp -= this.need
       this.level++
+      if (HEX_ROUND_LEVELS.some(lv => lv === this.level)) this.pendingHexLevel = this.level
       if (this.passives[7] > 0) this.heal(8 * this.passives[7])
       if (this.hasHex(95)) this.heal(8)
       this.sound('level_up')
@@ -943,6 +957,7 @@ export class Game {
     this.hp = this.max
     this.dashInvuln = 3.0
     this.hurt = 0.5
+    this.cameraShot = undefined
     this.enemyBullets.length = 0
     this.evoFlash = 0.4
     this.sound('fever')
@@ -1040,6 +1055,7 @@ export class Game {
 
   choose(i: number) {
     if (!this.choices.includes(i)) return
+    if (this.hexRound) this.pendingHexLevel = 0
     const tier = this.tierOf(i)
     this.sound(tier === 'prism' ? 'hex_select_prism' : tier === 'gold' ? 'hex_select_gold' : 'hex_select_silver')
     if (i >= MASTERY_BASE && i < MASTERY_BASE + WEAPON_COUNT) {
@@ -1142,7 +1158,7 @@ export class Game {
     for (let i = 0; i < HEX_AUGMENTS.length; i++) {
       if (this.hexes[i] && HEX_AUGMENTS[i].tier === 'prism') pickedPrisms.push(HEX_AUGMENTS[i].id)
     }
-    if (pickedPrisms.length) this.save.lastPrisms = pickedPrisms.slice(0, 6)
+    this.save.lastPrisms = pickedPrisms.slice(0, 6)
     if (reason === '夜市销冠') {
       this.save.wins++
       this.save.clears[this.difficulty] = true
@@ -1277,6 +1293,28 @@ export class Game {
     return k
   }
 
+  private stepCamera(dt: number) {
+    const cfg = CAMERA_ATTACKS[this.difficulty]
+    if (!cfg || !this.boss || this.boss.life <= 0) return
+    const shot = this.cameraShot
+    if (shot) {
+      shot.remaining -= dt
+      if (shot.remaining > 0) return
+      this.cameraShot = undefined
+      if (dist(shot, this.player) <= shot.r ** 2 && this.dashInvuln <= 0) {
+        this.damagePlayer(cfg.damage)
+      } else if (dist(shot, this.boss) <= (shot.r + this.boss.r) ** 2) {
+        this.applyFragile(this.boss, 3, 0.35)
+        this.popup(this.boss, '博主入镜 · 易伤')
+      }
+      return
+    }
+    this.cameraCd -= dt
+    if (this.cameraCd > 0) return
+    this.cameraCd = cfg.interval - cfg.delay
+    this.cameraShot = { x: this.player.x, y: this.player.y, r: cfg.radius, remaining: cfg.delay, delay: cfg.delay }
+  }
+
   schedule(dt: number) {
     const t = this.time
     const at = (s: number) => t >= s && t - dt < s
@@ -1337,7 +1375,7 @@ export class Game {
     if (!this.boss && at(BOSS_SPAWN_TIME)) {
       this.spawn(7)
       this.say(CURRENT_CITY.bossIntroLine)
-      this.rivalSay(CURRENT_CITY.bossTauntSpawn)
+      this.rivalSay(this.difficulty ? '快躲红圈！我进圈就会易伤！' : CURRENT_CITY.bossTauntSpawn)
     }
     if (at(this.nextBarrel)) {
       const isFirstBarrel = this.nextBarrel <= 15
@@ -1459,12 +1497,12 @@ export class Game {
     if (!taste || e.kind === 8) return
     const prev = e.taste
     const prevWeapon = e.lastWeapon
-    const age = this.time - e.tasteAt
+    const age = this.clock - e.tasteAt
     const alchemy = this.hasHex(103)
     const normalReady = !!prev && prev !== taste && age >= 0 && age < 1.5 && e.reactCd <= 0
     const alchemyReady = alchemy && prevWeapon >= 0 && weaponIdx >= 0 && prevWeapon !== weaponIdx && age >= 0 && age < 1.8 && e.reactCd <= 0
     e.taste = taste
-    e.tasteAt = this.time
+    e.tasteAt = this.clock
     if (weaponIdx >= 0) e.lastWeapon = weaponIdx
     if (!normalReady && !alchemyReady) return
     let kind: ReactionId | '' = normalReady ? pairReaction(prev, taste) : ''
@@ -1574,7 +1612,7 @@ export class Game {
         (i === 5 && this.weapons[5] === 6 ? 0.4 : 0) +
         (this.starterWeapon === 5 ? 0.08 : 0)
       : 1
-    const fragileBonus = e.fragile > 0 ? 1 + (e.fragileMul || 0.15) + (this.hasHex(74) ? 0.1 : 0) : 1
+    const fragileBonus = e.fragile > 0 ? 1 + Math.min(0.65, (e.fragileMul || 0.15) + (this.hasHex(74) ? 0.1 : 0)) : 1
     // 暴击 1.65x（可由紫砂茶宠成长）；口味对味为独立 1.35x（不再开局白送 2.0x 免费秒怪！）
     const critMul = crit
       ? 1.65 +
@@ -2238,7 +2276,7 @@ export class Game {
           const lv = this.weapons[4] || 1
           const burn = lv >= 6 ? 38 : 9 + Math.max(0, lv - 1) * 3
           this.grid.around(hz, hz.r, (e) => {
-            if (e.life > 0 && e.leave <= 0 && e.kind !== 8) this.hit(e, 4, burn, true)
+            if (e.life > 0 && e.leave <= 0 && e.kind !== 8) this.hit(e, 4, burn * (hz.power ?? 1), true)
           })
         }
       } else if (hz.kind === 'tea') {
@@ -2392,9 +2430,10 @@ export class Game {
         // 差评三连弹幕
         this.bossBulletCd -= dt
         if (this.bossBulletCd <= 0) {
-          this.bossBulletCd = this.bossPhase === 2 ? 3.8 : 4.8
+          const camera = CAMERA_ATTACKS[this.difficulty]
+          this.bossBulletCd = (camera?.volley ?? 4.8) - (this.bossPhase === 2 ? 1 : 0)
           const ba = aim(e, p)
-          for (const da of [-0.26, 0, 0.26]) {
+          for (const da of camera ? [-0.52, -0.26, 0, 0.26, 0.52] : [-0.26, 0, 0.26]) {
             this.enemyBullets.push({
               x: e.x,
               y: e.y,
@@ -2402,7 +2441,7 @@ export class Game {
               vy: Math.sin(ba + da) * 230,
               r: 14,
               life: 3.2,
-              dmg: 14,
+              dmg: camera?.bullet ?? 14,
               kind: 'boss',
             })
           }
@@ -2535,6 +2574,9 @@ export class Game {
       }
     }
 
+    this.stepCamera(dt)
+    if (this.result || this.pendingRevive) return
+
     // 更新 Boss 差评弹幕
     for (let idx = this.enemyBullets.length - 1; idx >= 0; idx--) {
       const b = this.enemyBullets[idx]
@@ -2608,7 +2650,7 @@ export class Game {
       (this.hasHex(95) ? 1.18 : 1) *
       (1 + 0.07 * (this.passives[15] || 0)) *
       (this.goldenHour ? 1.35 : 1) *
-      (this.hasHex(84) ? 1.35 : 1)
+      (this.hasHex(84) ? 1.2 : 1)
 
     for (const q of this.loot.items) {
       // 掉落物初始弹跳滑行衰减
