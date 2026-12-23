@@ -46,7 +46,7 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 94, tier: 'silver', category: 'form', axis: 'form', name: '宽口大炒勺', desc: '全菜范围 +15%' },
   { id: 95, tier: 'silver', category: 'mech', axis: 'form', name: '快手切配', desc: '经验获取 +18% · 升级回 8 耐心' },
   { id: 96, tier: 'silver', category: 'form', axis: 'crit', name: '现磨胡椒粉', desc: '暴击率 +10% · 暴击伤害 +15%' },
-  { id: 97, tier: 'silver', category: 'shield', axis: 'shield', name: '保鲜冰袋', desc: '增益时长 +25% · 拾取回 8 护盾' },
+  { id: 97, tier: 'silver', category: 'shield', axis: 'shield', name: '保鲜冰袋', desc: '增益时长 +20% · 拾取回 5 护盾' },
 
   // ===== 黄金拿手（14 张）：5 大流派引擎 + 高风险博弈 =====
   { id: 31, tier: 'gold', category: 'action', axis: 'crit', name: '铁板重击', desc: '暴击率 +18% · 暴击轻推小怪' },
@@ -62,16 +62,16 @@ export const HEX_AUGMENTS: IHexAugment[] = [
   { id: 82, tier: 'gold', category: 'action', axis: 'dash', name: '滑步带火', desc: '主动留红油带 · 落地攻速 +30%' },
   { id: 34, tier: 'gold', category: 'action', axis: 'dash', name: '旋风吸摊', desc: '每15秒全屏吸 · 吸后攻速 +25%' },
   { id: 83, tier: 'gold', category: 'curse', axis: 'gamble', name: '空锅赌徒', desc: `全菜投喂 +${EMPTY_POT.bonus}% · 每${EMPTY_POT.interval}秒扣${EMPTY_POT.cost}耐心`, gamble: true },
-  { id: 85, tier: 'gold', category: 'curse', axis: 'gamble', name: '背水一战', desc: '低耐投喂 +40% · 满状态 -10%', gamble: true },
+  { id: 85, tier: 'gold', category: 'curse', axis: 'gamble', name: '背水一战', desc: '低耐投喂 +35% · 满状态 -10%', gamble: true },
 
   // ===== 棱彩绝活（13 张）：彻底改写规则的奇观卡 =====
-  { id: 35, tier: 'prism', category: 'form', axis: 'form', name: '吃饱二次爆香', desc: '吃饱原地炸香 · 连锁投喂周围' },
+  { id: 35, tier: 'prism', category: 'form', axis: 'form', name: '吃饱二次爆香', desc: '吃饱原地炸香 · 首领积伤也爆' },
   { id: 36, tier: 'prism', category: 'form', axis: 'crit', name: '飞签一分二', desc: '暴击或喂饱 · 分裂 2 追踪签' },
-  { id: 37, tier: 'prism', category: 'mech', axis: 'heat', name: '全街辣味传染', desc: '吃辣高率喷火 · 沿途灼烧撞击', requireTaste: 'spicy' },
+  { id: 37, tier: 'prism', category: 'mech', axis: 'heat', name: '全街辣味传染', desc: '小怪喷火乱撞 · 首领叠辣爆燃', requireTaste: 'spicy' },
   { id: 38, tier: 'prism', category: 'mech', axis: 'heat', name: '锅气永动机', desc: '锅气获取翻倍 · 爆发放烈焰波' },
   { id: 40, tier: 'prism', category: 'curse', axis: 'gamble', name: '双灶并炒', desc: '全菜冷却 -25% · 耐心上限 -20%', gamble: true },
-  { id: 84, tier: 'prism', category: 'curse', axis: 'gamble', name: '夜市爆满狂潮', desc: '食客加速 十连爆 · 经验增加20%', gamble: true },
-  { id: 98, tier: 'prism', category: 'form', axis: 'form', name: '多加一口灶', desc: '主菜槽位 +1 · 立刻免费添菜' },
+  { id: 84, tier: 'prism', category: 'curse', axis: 'gamble', name: '夜市爆满狂潮', desc: '人潮加速涌来 · 每10连喂爆破', gamble: true },
+  { id: 98, tier: 'prism', category: 'form', axis: 'form', name: '多加一口灶', desc: '主菜槽位 +1 · 送Lv.2新主菜' },
   { id: 99, tier: 'prism', category: 'form', axis: 'form', name: '秘方全开', desc: 'Lv.3+ 主菜 · 双秘方共存' },
   { id: 100, tier: 'prism', category: 'form', axis: 'form', name: '满汉全席', desc: 'Lv.4 即可进化 · 每超武 +10%' },
   { id: 101, tier: 'prism', category: 'form', axis: 'form', name: '食神分身', desc: '常驻学徒分身 · 半威放主力菜' },
@@ -86,24 +86,24 @@ export const HEX_DESCS = HEX_AUGMENTS.map((h) => h.desc)
 export const HEX_INDEX: Record<number, number> = {}
 for (let i = 0; i < HEX_AUGMENTS.length; i++) HEX_INDEX[HEX_AUGMENTS[i].id] = i
 
-/** 海克斯专场等级窗口：对应 5 分钟对局的开局定调 / 中期引擎 / 后期压轴三幕 */
-export const HEX_ROUND_LEVELS = [2, 8, 15] as const
+/** 海克斯专场等级窗口：对应 5 分钟对局的开局定调（0:30）/ 中期引擎（2:00）/ 后期压轴（3:15）三幕 */
+export const HEX_ROUND_LEVELS = [2, 7, 12] as const
 
 /**
  * 稀缺金铲铲式概率曲线（整局约 32% 概率见到至少一轮棱彩，保持棱彩的稀缺惊喜感）：
  * - Lv.2：76% 白银 / 20% 黄金 / 4% 棱彩
- * - Lv.8：38% 白银 / 52% 黄金 / 10% 棱彩
- * - Lv.15：0% 白银 / 78% 黄金 / 22% 棱彩（后期保底黄金不寒酸）
+ * - Lv.7：38% 白银 / 52% 黄金 / 10% 棱彩
+ * - Lv.12：0% 白银 / 78% 黄金 / 22% 棱彩（后期保底黄金，且留足时间围绕棱彩成型）
  */
 const HEX_TIER_CUTS: Record<number, [number, number]> = {
   2: [0.76, 0.2],
-  8: [0.38, 0.52],
-  15: [0, 0.78],
+  7: [0.38, 0.52],
+  12: [0, 0.78],
 }
 
 /** 整轮同阶。roll 取 [0,1)。 */
 export function rollHexTier(level: number, roll: number): HexTier {
-  const cuts = HEX_TIER_CUTS[level] || HEX_TIER_CUTS[15]
+  const cuts = HEX_TIER_CUTS[level] || HEX_TIER_CUTS[12]
   if (roll < cuts[0]) return 'silver'
   if (roll < cuts[0] + cuts[1]) return 'gold'
   return 'prism'

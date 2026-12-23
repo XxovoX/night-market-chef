@@ -9,6 +9,7 @@ export function buffArrowTag(id: string): string {
   if (id === 'buff_wok_ember') return '火'
   if (id === 'buff_spice_pack') return '香'
   if (id === 'buff_iron_lid') return '盖'
+  if (id === 'cat_bell') return '铃'
   return '益'
 }
 
@@ -19,6 +20,26 @@ export function drawBuffGlyph(
 ) {
   if (sprite) {
     ctx.drawImage(sprite, -16, -16, 32, 32)
+    return
+  }
+  if (id === 'cat_bell') {
+    ctx.fillStyle = '#fbbf24'
+    ctx.beginPath()
+    ctx.arc(0, 0, 12, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#92400e'
+    ctx.lineWidth = 2.2
+    ctx.stroke()
+    ctx.strokeStyle = '#fef3c7'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(-8, 2)
+    ctx.lineTo(8, 2)
+    ctx.stroke()
+    ctx.fillStyle = '#78350f'
+    ctx.beginPath()
+    ctx.arc(0, 4, 2.6, 0, Math.PI * 2)
+    ctx.fill()
     return
   }
   if (id === 'buff_chili_oil') {

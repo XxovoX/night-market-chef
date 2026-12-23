@@ -131,11 +131,13 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
   let bossLevel = 0
   let bossAt = 0
   let bossKill = 0
+  let minPreBossHp = game.max
   for (let frame = 0; frame < 24000 && !game.result; frame++) {
     if (game.pendingRevive) {
       game.revive()
       continue
     }
+    if (!bossAt && game.hp < minPreBossHp) minPreBossHp = game.hp
     if (game.choices.length) {
       const slotReady = audit?.spice ? !game.chest && !game.hexRound && game.level >= 3 : game.hexRound && game.level === 2
       const force = !injected && slotReady && audit?.force != null
@@ -157,6 +159,8 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
         game.pendingHexLevel = 0
         game.grantBriefGrace()
       } else game.choose(pick)
+      // 单卡隔离对照：选卡后重新按固定派生种子重置随机流，避免单卡提早 1 帧杀怪引发整局随机漂移假噪音
+      if (force) seedRandom((seed ^ 0x9e3779b9) >>> 0)
     }
     let danger, dangerDistance = Infinity
     for (const e of game.guests.items) {
@@ -247,7 +251,7 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     if (bossAt && game.result === '夜市销冠') bossKill = game.overtime
   }
   if (audit?.force != null && !injected) throw Error('没到指定对照轮次')
-  return { ...(audit && {p: game.passives, branches: game.weaponBranch, stationary, bellPicks, shape: game.waveShape, combo: game.firstCombo, log: offers, lv: game.level, fed: game.fed, hp: game.hp, w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
+  return { ...(audit && {p: game.passives, branches: game.weaponBranch, stationary, bellPicks, shape: game.waveShape, combo: game.firstCombo, log: offers, lv: game.level, fed: game.fed, hp: game.hp, minPreBossHp: Math.round(minPreBossHp), w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
 }
 
 function percentile(values, p) {

@@ -123,7 +123,7 @@ export function fireBonusWeaponVolley(game: Game, origin: Point, powerMul = 0.5)
 /** 八把主菜的发射与弹道结算（含完整 Lv.3 秘方分支、「秘方全开」双分支共存与超武继承）。 */
 export function stepWeapons(game: Game, dt: number) {
   let cdDiv = weaponCdDiv(game.passives[0] || 0, game.hasHex(40))
-  if (game.characterId === 3) cdDiv = Math.max(0.45, cdDiv * 0.82 * (game.equippedWeapons === 1 ? 0.9 : 1))
+  if (game.characterId === 3) cdDiv = Math.max(0.45, cdDiv * 0.82)
   const fireMul = game.teaSpeed
   const speed = clampFireRate(
     (((game.fever > 0 ? 1.6 : 1) *
@@ -407,7 +407,8 @@ export function stepWeapons(game: Game, dt: number) {
         const splashR = hasB2(2) ? q.r * 1.3 : q.r
         game.grid.around(q, splashR, (e) => {
           if (isWhiteBroth && e.life > 0) game.applySlow(e, 2.0)
-          game.hit(e, 2, splashDmg, false, isWhiteBroth ? 'fresh' : undefined)
+          const bossSplash = e.kind === 5 || e.kind === 7 ? 1.25 : 1
+          game.hit(e, 2, splashDmg * bossSplash, false, isWhiteBroth ? 'fresh' : undefined)
         })
       }
       if ((q.wait -= dt) <= 0) {
@@ -418,7 +419,8 @@ export function stepWeapons(game: Game, dt: number) {
             e.burnTick = game.clock
             e.burnCount = 0
           }
-          if (e.burnCount >= 2) return
+          const burnCap = up && e.kind === 7 ? 3 : 2
+          if (e.burnCount >= burnCap) return
           e.burnCount++
           if (isWhiteBroth && e.life > 0) game.applySlow(e, 2.0)
           game.hit(e, 2, up && e.kind === 7 ? burnDmg * 1.45 : burnDmg, false, isWhiteBroth ? 'fresh' : undefined)
@@ -519,9 +521,9 @@ export function stepWeapons(game: Game, dt: number) {
           if (pointSegDistSq(e.x, e.y, p.x, p.y, ex, ey) <= (halfW + e.r) ** 2) {
             if (hasB2(5) && e === q.lockTarget) {
               hitLocked = true
-              q.power = Math.min(up ? 6 : 4, q.power + 1)
+              q.power = Math.min(up ? 5 : 4, q.power + 1)
             }
-            const rampStep = up ? 0.18 : 0.08
+            const rampStep = up ? 0.11 : 0.08
             const rampMul = hasB2(5) && e === q.lockTarget ? 1 + rampStep * q.power : 1
             const teaBonus = route === 1 && e === q.lockTarget ? 1.12 :
               route === 2 && (e.slow > 0 || e.sweat > 0 || e.fragile > 0) ? 1.1 : 1
@@ -559,7 +561,7 @@ export function stepWeapons(game: Game, dt: number) {
     // 0 烤串 & 3 牛肉丸
     if (i === 3 && q.returning) {
       q.angle = aim(q, p)
-      move(q, q.angle, dt * (440 + 55 * l) * projSpeedMul)
+      move(q, q.angle, dt * (440 + 55 * l) * 1.18 * projSpeedMul)
       if (dist(q, p) < 62 ** 2) {
         q.returning = false
         q.hits.clear()

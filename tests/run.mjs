@@ -183,7 +183,7 @@ for (const [dx, dy] of [[1,0], [1,1], [0,1], [-1,1], [-1,0], [-1,-1], [0,-1], [1
     save.chefs.fill(true);
     const g = new Game(save, undefined, undefined, undefined, 0, 0, chef);
     const dest = g.dashTarget(dx, dy);
-    assert.ok(Math.abs(Math.hypot(dest.x, dest.y) - [150,150,110,250,150,110][chef]) < 0.001);
+    assert.ok(Math.abs(Math.hypot(dest.x, dest.y) - [150,150,110,250,150,130][chef]) < 0.001);
     assert.ok(g.dash(dx, dy));
     assert.equal(g.player.x, dest.x);
     assert.equal(g.player.y, dest.y);
@@ -348,8 +348,8 @@ gSyn.hp = gSyn.max;
 gSyn.heal(25);
 assert.equal(gSyn.shield, 25, '鲜香 3 件套溢出回血应转化为五星好评护盾');
 
-// 无辣味主菜时，Lv.8 海克斯专场不应刷出 id=33(加辣不手软)
-gSyn.level = 7;
+// 无辣味主菜时，Lv.7 海克斯专场不应刷出 id=33(加辣不手软)
+gSyn.level = 6;
 gSyn.xp = gSyn.need;
 gSyn.offer();
 assert.ok(gSyn.hexRound);
@@ -1343,11 +1343,11 @@ assert.equal(HEX_AUGMENTS.filter((h) => h.gamble).length, 4);
 assert.equal(rollHexTier(2, 0), 'silver');
 assert.equal(rollHexTier(2, 0.76), 'gold');
 assert.equal(rollHexTier(2, 0.96), 'prism');
-assert.equal(rollHexTier(8, 0.3), 'silver');
-assert.equal(rollHexTier(8, 0.5), 'gold');
-assert.equal(rollHexTier(8, 0.92), 'prism');
-assert.equal(rollHexTier(15, 0), 'gold', 'Lv.15 后期海克斯专场保底黄金不发白银');
-assert.equal(rollHexTier(15, 0.8), 'prism');
+assert.equal(rollHexTier(7, 0.3), 'silver');
+assert.equal(rollHexTier(7, 0.5), 'gold');
+assert.equal(rollHexTier(7, 0.92), 'prism');
+assert.equal(rollHexTier(12, 0), 'gold', 'Lv.12 后期海克斯专场保底黄金不发白银');
+assert.equal(rollHexTier(12, 0.8), 'prism');
 assert.equal(promoteHexTier('silver', 0.04, false), 'gold');
 assert.equal(promoteHexTier('gold', 0.04, false), 'prism');
 assert.equal(promoteHexTier('silver', 0.04, true), 'silver');
@@ -1491,8 +1491,8 @@ for (let w = 0; w < WEAPON_COUNT; w++) {
   g.hit(e, 0, 100);
   assert.equal(e.hp, 710, '易伤合计不得突破 65% 上限');
 }
-assert.deepEqual(mod.HEX_ROUND_LEVELS, [2, 8, 15]);
-for (const lv of [8, 15]) {
+assert.deepEqual(mod.HEX_ROUND_LEVELS, [2, 7, 12]);
+for (const lv of [7, 12]) {
   const g = new Game(restore(null));
   g.weapons[0] = 5; g.passives[0] = 1;
   g.level = lv - 1; g.xp = g.need; g.offer();
@@ -1507,7 +1507,7 @@ for (const lv of [8, 15]) {
   if (g.freeDishRound) g.choose(g.choices[0]);
   g.xp = g.need; g.offer();
   assert.ok(g.hexRound && g.level === lv + 1, '进化和宝箱不能吞专场');
-  if (lv === 15) assert.notEqual(g.hexTier, 'silver');
+  if (lv === 12) assert.notEqual(g.hexTier, 'silver');
   assert.ok(g.reroll());
   const next = g.choices.find(id => id !== 98);
   g.choose(next); g.xp = g.need; g.offer();
@@ -1903,7 +1903,7 @@ gTieMaster.weapons = [6, 6, 0, 0, 0, 0, 0, 0];
 const beforeBonus = gTieMaster.heavyGunBonus(0);
 gTieMaster.choices = [MASTERY_BASE];
 gTieMaster.choose(MASTERY_BASE);
-assert.ok(Math.abs(gTieMaster.heavyGunBonus(0) - beforeBonus - 0.15) < 0.001, '万顺大师突破每级应增加 15% 精兵倍率');
+assert.ok(Math.abs(gTieMaster.heavyGunBonus(0) - beforeBonus - 0.12) < 0.001, '万顺大师突破每级应增加 12% 精兵倍率');
 
 // 六位摊主、黄金配方先到先得、三选一与操作反馈。
 {
@@ -1952,22 +1952,24 @@ assert.ok(Math.abs(gTieMaster.heavyGunBonus(0) - beforeBonus - 0.15) < 0.001, '�
   const tea = buildChef(2);
   tea.stillTime = 1;
   tea.tick(0.05);
-  assert.equal(tea.teaSpeed, 1.32);
+  assert.equal(tea.teaSpeed, 1.28);
   tea.tick(0.05, 1, 0);
-  assert.ok(!tea.teaActive && tea.teaSpeed > 1 && tea.teaSpeed < 1.32);
+  assert.ok(!tea.teaActive && tea.teaSpeed > 1 && tea.teaSpeed < 1.28);
   tea.dash(1, 0);
   tea.teaCarry = 0;
-  assert.equal(tea.teaSpeed, 1.16);
+  assert.ok(Math.abs(tea.teaSpeed - 1.14) < 1e-9);
   assert.equal(tea.shield, 0);
   tea.player.x -= 125;
   assert.equal(tea.teaSpeed, 1);
   const specialist = buildChef(3);
   specialist.weapons[0] = 6;
   specialist.weapons[2] = 1;
-  assert.ok(Math.abs(specialist.heavyGunBonus(0) - 0.90) < 1e-6);
+  assert.ok(Math.abs(specialist.heavyGunBonus(0) - 0.65) < 1e-6);
   const offhand = specialist.heavyGunBonus(2);
   pick(specialist, MASTERY_BASE);
   assert.equal(specialist.heavyGunBonus(2), offhand, '大师突破不能强化另一道菜');
+  specialist.weaponMastery[0] = 10;
+  assert.ok(Math.abs(specialist.heavyGunBonus(0) - (0.65 + 4 * 0.12)) < 1e-6, '万顺大师突破必须封顶 4 级');
   const beastDamage = [];
   for (const lv of [1, 5]) {
     const pets = buildChef(4, 4);
@@ -1999,7 +2001,7 @@ assert.ok(Math.abs(gTieMaster.heavyGunBonus(0) - beforeBonus - 0.15) < 0.001, '�
   assert.equal(mod.GOLDEN_PERKS.length, WEAPON_COUNT);
   for (let w = 0; w < WEAPON_COUNT; w++) {
     const g = buildChef(0, w);
-    g.level = 6;
+    g.level = 5;
     g.weapons[w] = MAX_WEAPON_LV;
     g.xp = g.need;
     g.offer();
@@ -2013,11 +2015,50 @@ assert.ok(Math.abs(gTieMaster.heavyGunBonus(0) - beforeBonus - 0.15) < 0.001, '�
         pick(dish, (route === 1 ? 8 : 60) + w);
         pick(dish, (route === 2 ? 8 : 60) + w);
         if (!evolveFirst) pick(dish, 16+w);
-        assert.equal(dish.goldenRoute(w), route, '第二件搭档不能覆盖或叠加已有配方');
+        assert.equal(dish.goldenRoute(w), route, '同级双搭档保留先拿路线');
         assert.equal(dish.goldenText(w), mod.GOLDEN_PERKS[w][route-1]);
+        // 第二件搭档升级超过第一件时，动态切换为高等级搭档对应的黄金配方，告别意外锁死
+        pick(dish, (route === 2 ? 8 : 60) + w);
+        assert.equal(dish.goldenRoute(w), route === 1 ? 2 : 1, '高等级搭档应动态切换黄金配方路线');
       }
     }
   }
+
+  // 橘猫决战招财能量点 + 棱彩「全街辣味传染」「吃饱二次爆香」首领机制 + 「多加一口灶」赠 Lv.2 新菜守卫
+  const catBoss = buildChef(5, 0);
+  const b = catBoss.spawn(7, 0, 0);
+  b.x = 220; b.y = 0;
+  catBoss.hp = Math.max(10, catBoss.max - 20);
+  catBoss.dash(1, 0);
+  const orb = catBoss.loot.items.find((q) => q.life > 0 && q.label === 'cat_bell');
+  assert.ok(orb, '橘猫首领战摇铃应在附近生成招财能量点');
+  orb.x = catBoss.player.x; orb.y = catBoss.player.y; orb.wait = 0;
+  const catHpBefore = catBoss.hp;
+  catBoss.tick(0.05);
+  assert.ok(catBoss.hp > catHpBefore, '橘猫拾取招财能量点应立刻恢复耐心');
+  assert.equal(catBoss.coins, 0, '橘猫招财能量点不得发金币');
+
+  const gSpicyBoss = buildChef(0, 0);
+  gSpicyBoss.choices = [37]; gSpicyBoss.choose(37);
+  const sb = gSpicyBoss.spawn(7, 0, 0);
+  sb.hp = sb.maxHp = 99999;
+  for (let k = 0; k < 5; k++) gSpicyBoss.hit(sb, 0, 10);
+  assert.ok(gSpicyBoss.texts.items.some((t) => t.label === '辣火灼心！'), '全街辣味传染对首领叠满 5 次辣击应引爆辣火灼心');
+
+  const gPopBoss = buildChef(0, 0);
+  gPopBoss.choices = [35]; gPopBoss.choose(35);
+  const pb = gPopBoss.spawn(7, 0, 0);
+  pb.hp = pb.maxHp = 99999;
+  gPopBoss.bossSecDmg = 0;
+  for (let k = 0; k < 5; k++) { gPopBoss.bossSecDmg = 0; gPopBoss.hit(pb, 0, 400); }
+  assert.ok(gPopBoss.texts.items.some((t) => t.label === '爆香连震！'), '吃饱二次爆香对首领累计受击应触发爆香连震');
+
+  const gStove2 = buildChef(0, 0);
+  gStove2.choices = [98]; gStove2.choose(98);
+  const newDish = gStove2.choices.find((c) => c < WEAPON_COUNT && gStove2.weapons[c] === 0);
+  assert.ok(newDish !== undefined, '多加一口灶免费添菜轮应提供新主菜');
+  gStove2.choose(newDish);
+  assert.equal(gStove2.weapons[newDish], 2, '多加一口灶赠送的新主菜应直接从 Lv.2 起步');
 }
 
 // 烤串分支 A 不应误给全局减速（只有明确写减速的分支/羁绊才减速）

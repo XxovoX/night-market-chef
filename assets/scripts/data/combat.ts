@@ -53,22 +53,22 @@ export const SELFIE = { range: 155, halfAngle: 0.62, hold: 1.4, windup: 0.65 } a
 // 定点追拍先锁定当前位置。预警期间可走出圈，或用颠勺无敌躲过快门。
 export const CAMERA_ATTACKS = [
   null,
-  { delay: 1.25, radius: 160, damage: 36, interval: 4.1 },
-  { delay: 1.15, radius: 174, damage: 40, interval: 3.4 },
+  { delay: 1.15, radius: 168, damage: 39, interval: 3.7 },
+  { delay: 1.08, radius: 176, damage: 42, interval: 3.25 },
 ] as const
 
 export const BOSS_PRESSURE = [
   { volley: 4.2, bullet: 16, lightSpeed: 148, lightDamage: 7 },
-  { volley: 3.8, bullet: 18, lightSpeed: 150, lightDamage: 7 },
-  { volley: 3.2, bullet: 20, lightSpeed: 152, lightDamage: 7 },
+  { volley: 3.5, bullet: 19, lightSpeed: 152, lightDamage: 7 },
+  { volley: 3.05, bullet: 21, lightSpeed: 155, lightDamage: 7 },
 ] as const
 
 // 跟拍逐次重新锁定。扫拍只在亮线扫过时判定，扇形底色只作预警。
 export const SWEEP_HALF_WIDTH = 0.07
 export const CAMERA_MOVES = [
   null,
-  { burstDelay: 0.96, burstRadii: [90, 106, 122], windup: 1.1, sweepTime: 1.55, arc: 1.65 },
-  { burstDelay: 0.86, burstRadii: [94, 113, 132], windup: 0.95, sweepTime: 1.3, arc: 1.95 },
+  { burstDelay: 0.9, burstRadii: [92, 110, 126], windup: 1.0, sweepTime: 1.42, arc: 1.78 },
+  { burstDelay: 0.83, burstRadii: [96, 115, 135], windup: 0.92, sweepTime: 1.27, arc: 1.98 },
 ] as const
 
 export type CameraShot = {

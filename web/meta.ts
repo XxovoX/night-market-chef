@@ -89,11 +89,16 @@ export const SPICE_MAX_DESC = [
   '拾取\u00A0+18%\n升级回\u00A08\u00A0耐心\n拾取短暂提速',
 ];
 
-// 首次拿到搭档时展示所选路线。第二件调料仍有基础效果，不能再点亮另一条配方。
-function partnerBadge(game: Game, i: number) {
-  return game.weapons[i] && !game.isGoldenPartnerReady(i)
-    ? DISH_SHORT_NAMES[i] + (game.weapons[i] === 6 ? '黄金配方' : '进化')
-    : ''
+// 动态取等级更高的搭档路线，清晰提示升级后是否激活或切换黄金配方。
+function partnerBadge(game: Game, i: number, route: 1 | 2) {
+  if (!game.weapons[i]) return ''
+  const cur1 = game.passives[i] || 0
+  const cur2 = game.passives[WEAPON_COUNT + i] || 0
+  const nextLv = (route === 1 ? cur1 : cur2) + 1
+  const otherLv = route === 1 ? cur2 : cur1
+  if (nextLv < otherLv) return ''
+  if (otherLv === 0) return DISH_SHORT_NAMES[i] + (game.weapons[i] === 6 ? '黄金配方' : '进化')
+  return nextLv > otherLv ? `切${DISH_SHORT_NAMES[i]}金方` : ''
 }
 
 export const CHOICE_META = (game: Game, id: number) => {
@@ -104,7 +109,7 @@ export const CHOICE_META = (game: Game, id: number) => {
       icon: DISH_ICONS[idx],
       badge: `大师突破 +${next}`,
       title: packageNames[idx],
-      desc: '本菜投喂\u00A0+15%\n只强化这道菜',
+      desc: '本菜投喂\u00A0+12%\n只强化这道菜',
       tier: 'prism' as const,
     };
   }
@@ -125,10 +130,10 @@ export const CHOICE_META = (game: Game, id: number) => {
     const lv = game.passives[WEAPON_COUNT + idx] || 0;
     const next = lv + 1;
     const hitsMax = next >= 3;
-    const partner = partnerBadge(game, idx);
+    const partner = partnerBadge(game, idx, 2);
     return {
       icon: ADV_SPICE_ICONS[idx],
-      badge: hitsMax ? 'Lv.2→满' : lv === 0 ? (partner || '新调料') : `Lv.${lv}→${next}`,
+      badge: hitsMax ? 'Lv.2→满' : lv === 0 ? (partner || '新调料') : partner || `Lv.${lv}→${next}`,
       title: advancedSpices[idx],
       desc: hitsMax ? advancedMax[idx] : advancedDelta[idx] + (partner ? '\n' + GOLDEN_PERKS[idx][1] : ''),
       tier: 'silver' as const,
@@ -177,8 +182,8 @@ export const CHOICE_META = (game: Game, id: number) => {
     const lv = game.passives[idx];
     const next = lv + 1;
     const hitsMax = next >= 3;
-    const partner = partnerBadge(game, idx);
-    const badge = hitsMax ? 'Lv.2→满' : lv === 0 ? (partner || '新调料') : `Lv.${lv}→${next}`;
+    const partner = partnerBadge(game, idx, 1);
+    const badge = hitsMax ? 'Lv.2→满' : lv === 0 ? (partner || '新调料') : partner || `Lv.${lv}→${next}`;
     return {
       icon: SPICE_ICONS[idx],
       badge,
@@ -195,7 +200,7 @@ export const CHOICE_META = (game: Game, id: number) => {
       '九宫格连片沸腾\n高额热油灼烧',
       '五弹爆香掉金币\n单挑往返连弹',
       '巨型面皮全屏扫\n返程高伤灼烧',
-      '三道高压茶瀑\n对Boss\u00A0+40%',
+      '三道高压茶瀑\n对Boss\u00A0+20%',
       '核爆香气击退\n附带易伤毒雾',
       '三条金龙巡猎\n游走糖丝减速',
     ][idx];

@@ -69,7 +69,7 @@ export class EffectBus {
     let d = id === 'buff_chili_oil' ? chiliOilDuration(host.starterWeapon === 2, hasChiliHex) : BUFF_BY_ID[id]?.duration ?? 0
     const brush = host.passives[8] || 0
     if (d > 0 && brush > 0) d *= 1 + 0.16 * brush
-    if (d > 0 && host.hasHex?.(97)) d *= 1.25
+    if (d > 0 && host.hasHex?.(97)) d *= 1.2
     if (d > 0 && host.characterId === 1 && host.fever > 0) d += 3
     return d
   }
@@ -85,7 +85,7 @@ export class EffectBus {
 
   groundCount(host: BuffHost): number {
     let n = 0
-    for (const q of host.loot.items) if (q.life > 0 && q.kind === LOOT_BUFF) n++
+    for (const q of host.loot.items) if (q.life > 0 && q.kind === LOOT_BUFF && q.label !== 'cat_bell') n++
     return n
   }
 
@@ -162,7 +162,7 @@ export class EffectBus {
     if (!cfg) return
     if (cfg.duration > 0) this.remain[cfg.index] = Math.max(this.remain[cfg.index], this.durationOf(id, host))
     if (host.hasHex?.(97)) {
-      host.shield = Math.min(MAX_SHIELD, host.shield + 8)
+      host.shield = Math.min(MAX_SHIELD, host.shield + 5)
     }
     if (host.hasHex?.(104)) {
       // 空投补给专线：拾取任意增益时，所有已激活持续增益延长 3s（单次封顶 1.8x 基础时长防无限无敌）
