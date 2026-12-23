@@ -19,7 +19,7 @@ import { CURRENT_CITY } from '../data/chapters'
 import { BARREL_BUFF_CHANCE, BUFF_PICKUP_RATIO, LOOT_BUFF, RIDER_BARREL_BUFF_COUNT } from '../data/buffDrops'
 import { DIFFICULTIES, type IDifficulty } from '../data/meta'
 import { CHARACTERS, syncCharacterUnlocks } from '../data/characters'
-import { ADV_SPICE_BASE, BRANCH_BASE, MASTERY_BASE } from '../data/recipes'
+import { ADV_SPICE_BASE, BRANCH_BASE, GOLDEN_PERKS, MASTERY_BASE } from '../data/recipes'
 import { WEAPON_TASTE, dishes, packageNames, SYNERGY_INFO, type SynergyId, type TasteId } from '../data/weapons'
 import { EffectBus } from './EffectBus'
 import { fireBonusWeaponVolley, stepWeapons } from './WeaponEngine'
@@ -102,6 +102,11 @@ export class Game {
   weaponBranch = [0, 0, 0, 0, 0, 0, 0, 0]
   weaponMastery = [0, 0, 0, 0, 0, 0, 0, 0]
   golden = [false, false, false, false, false, false, false, false]
+  private partner = Array<number>(WEAPON_COUNT).fill(0)
+  teaCarry = 0
+  spicyReaction = 0
+  flipTime = 0
+  cuminCd = 0
   potToggle = 0
   hexPromotedThisReroll = false
   stillTime = 0
@@ -277,8 +282,19 @@ export class Game {
     })
   }
 
+  get linger() {
+    return 1 + 0.15 * (this.passives[11] || 0) + (this.characterId === 4 ? 0.15 : 0)
+  }
+
   get teaActive() {
     return this.characterId === 2 && this.stillTime > 0.7
+  }
+
+  get teaSpeed() {
+    if (this.characterId !== 2) return 1
+    if (this.teaActive) return 1.32
+    const inside = this.hazards.some(h => h.kind === 'tea' && h.life > 0 && dist(this.player, h) <= h.r * h.r)
+    return 1 + Math.max(this.teaCarry * 0.32, inside ? 0.16 : 0)
   }
 
   get diffCfg(): IDifficulty {
@@ -320,15 +336,26 @@ export class Game {
     return (this.characterId === 3 ? 2 : MAX_SLOTS) + (this.hasHex(98) ? 1 : 0)
   }
 
-  heavyGunBonus(): number {
+  heavyGunBonus(dish: number) {
     if (this.characterId !== 3) return 0
     let sum = 0
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      const lv = this.weapons[i] || 0
+      const lv = this.weapons[i]
       if (lv <= 1) continue
-      sum += lv >= 6 ? 5 * 0.12 + (this.weaponMastery[i] || 0) * 0.15 : (lv - 1) * 0.12
+      sum += (lv - 1) * (i === dish ? 0.18 : 0.06)
+      if (i === dish && lv === 6) sum += this.weaponMastery[i] * 0.15
     }
     return sum
+  }
+
+  // 搭档按取得顺序锁定，先拿调料后进化和先进化再拿调料遵守同一规则。
+  goldenRoute(i: number) {
+    return this.golden[i] ? this.partner[i] : 0
+  }
+
+  goldenText(i: number) {
+    const route = this.partner[i] || (this.passives[i] ? 1 : this.passives[i + WEAPON_COUNT] ? 2 : 0)
+    return route ? GOLDEN_PERKS[i][route - 1] : ''
   }
 
   isGoldenPartnerReady(i: number): boolean {
@@ -338,11 +365,20 @@ export class Game {
   private syncGoldenRecipes(): number[] {
     const newlyLit: number[] = []
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      const now = this.weapons[i] === 6 && this.isGoldenPartnerReady(i)
+      if (!this.partner[i] && this.isGoldenPartnerReady(i)) this.partner[i] = this.passives[i] ? 1 : 2
+      const now = this.weapons[i] === 6 && !!this.partner[i]
       if (now && !this.golden[i]) newlyLit.push(i)
       this.golden[i] = now
     }
     return newlyLit
+  }
+
+  garlicBurst(at: { x: number; y: number }, dish: number, power: number) {
+    if (this.passives[11] < 3 || this.garlicCd > 0) return
+    this.garlicCd = 0.5
+    this.grid.around(at, 70, e => {
+      if (e.kind !== 8) this.hit(e, dish, 18 * power, true)
+    })
   }
 
   splashBrush() {
@@ -534,9 +570,13 @@ export class Game {
     }
     const perfectPad = 1 + 0.14 * (this.passives[12] || 0) + (this.hasHex(81) ? 0.15 : 0)
 
+    if (this.goldenRoute(4) === 2) this.flipTime = 2
+    let crossed = 0
     let perfect = false
     for (const e of this.guests.items) {
       if (e.life <= 0 || e.leave > 0) continue
+      if (this.characterId === 0 && e.kind !== 8 && crossed < 3 &&
+        pointSegDistSq(e.x, e.y, this.dashStart.x, this.dashStart.y, nx, ny) <= (e.r + 24) ** 2) crossed++
       const isDanger =
         (e.kind === 4 && e.wait <= 0) ||
         (e.kind === 7 && e.dash > 0) ||
@@ -588,6 +628,8 @@ export class Game {
         })
       }
     } else if (this.characterId === 2) {
+      this.stillTime = 0
+      this.stillShieldCd = 1.5
       this.hazards.push({ kind: 'tea', x: nx, y: ny, r: 110, life: 3, tick: 0 })
     } else if (this.characterId === 3) {
       const mid = { x: (this.dashStart.x + nx) / 2, y: (this.dashStart.y + ny) / 2 }
@@ -602,7 +644,8 @@ export class Game {
       }
     } else if (this.characterId === 4) {
       for (let s = 0; s < 2; s++) {
-        const beast = this.shots.add(7, nx, ny, 5.5)
+        const beast = this.shots.add(7, nx, ny, 5.5 * this.linger)
+        beast.mark = 1
         beast.angle = a + (s === 0 ? -0.6 : 0.6)
         beast.r = 22
         beast.hp = 99
@@ -619,6 +662,10 @@ export class Game {
       fireBonusWeaponVolley(this, this.player, 1.0)
     }
 
+    if (!perfect && crossed >= 3) {
+      this.perfectBuff = Math.max(this.perfectBuff, 1.5)
+      this.onEffect('crit', nx, ny, this.starterWeapon)
+    }
     if (perfect) {
       this.perfectCount++
       this.dashCd = Math.max(DASH_PERFECT_CD_MIN, this.dashCd * 0.5)
@@ -699,11 +746,11 @@ export class Game {
     if (this.fever > 0) return
     const comboHeatMul = this.comboTier === 3 ? 1.35 : this.comboTier === 2 ? 1.2 : this.comboTier === 1 ? 1.1 : 1
     const starterHeatMul = this.starterWeapon === 0 ? 1.1 : 1
-    let spicyDishes = 0
+    let spicyDishes = this.spicyReaction > 0 ? 1 : 0
     if (this.characterId === 1) {
       for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i] > 0 && WEAPON_TASTE[i] === 'spicy') spicyDishes++
     }
-    const chefHeat = this.characterId === 1 ? 1 + 0.12 * spicyDishes : 1
+    const chefHeat = this.characterId === 1 ? 1 + 0.12 * Math.min(3, spicyDishes) : 1
     const gain =
       amount *
       comboHeatMul *
@@ -868,47 +915,57 @@ export class Game {
     // 已经进化且仍只有一道主菜时，优先提供可搭配的新菜。
     if (!this.chest && wSlots === 1 && this.weapons[this.starterWeapon] === 6 && out.length < 3) {
       const dishes = normal.filter(id => id < WEAPON_COUNT && !exclude.includes(id))
-      if (dishes.length) out.push(dishes[Math.floor(rand(dishes.length))])
-    }
-    const freshPrio = priority.filter((x) => !exclude.includes(x) && !out.includes(x))
-    if (out.length < 3 && freshPrio.length) {
-      out.push(...freshPrio.splice(Math.floor(rand(freshPrio.length)), 1))
-    }
-
-    const weighted: number[] = [...freshPrio, ...freshPrio, ...normal.filter((x) => !exclude.includes(x) && !out.includes(x))]
-    const equippedTastes = new Set<string>()
-    for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i] > 0) equippedTastes.add(WEAPON_TASTE[i])
-    const signature = CHARACTERS[this.characterId].signature
-    const extra: number[] = []
-    for (const id of weighted) {
-      const taste = id < WEAPON_COUNT ? WEAPON_TASTE[id] : id < WEAPON_COUNT * 2 ? WEAPON_TASTE[id - WEAPON_COUNT] : id >= ADV_SPICE_BASE && id < ADV_SPICE_BASE + WEAPON_COUNT ? WEAPON_TASTE[id - ADV_SPICE_BASE] : ''
-      if (!taste) continue
-      const dish = id < WEAPON_COUNT ? id : id < WEAPON_COUNT * 2 ? id - WEAPON_COUNT : id - ADV_SPICE_BASE
-      const signatureHit =
-        signature === 'spicy'
-          ? taste === 'spicy' || dish === 6
-          : signature === 'fresh'
-            ? taste === 'fresh'
-            : signature === 'street'
-              ? SYNERGY_INFO.street.weapons.includes(dish)
-              : false
-      if (signatureHit) extra.push(id)
-      if ((id >= WEAPON_COUNT && id < WEAPON_COUNT * 2) || (id >= ADV_SPICE_BASE && id < ADV_SPICE_BASE + WEAPON_COUNT)) {
-        if (equippedTastes.has(taste)) extra.push(id)
-      }
-      const partnerDish = id >= WEAPON_COUNT && id < WEAPON_COUNT * 2 ? id - WEAPON_COUNT : id >= ADV_SPICE_BASE ? id - ADV_SPICE_BASE : -1
-      if (partnerDish >= 0 && this.weapons[partnerDish] > 0) extra.push(id, id)
-    }
-    weighted.push(...extra)
-    const fallback = [...priority, ...normal].filter((x) => !out.includes(x))
-    const takeUnique = (src: number[]) => {
-      while (out.length < 3 && src.length) {
-        const pick = src.splice(Math.floor(rand(src.length)), 1)[0]
-        if (!out.includes(pick)) out.push(pick)
+      if (dishes.length) out.push(dishes.splice(Math.floor(rand(dishes.length)), 1)[0])
+      // 近身起手也能尽快补到远程。保留一个位置给仍想专精单菜的玩家。
+      if (this.difficulty === 0 && this.characterId !== 3 && out.length === 1 && dishes.length) {
+        const far = dishes.filter(i => i === 0 || i === 3 || i === 4 || i === 5)
+        const options = far.length ? far : dishes
+        out.push(options[Math.floor(rand(options.length))])
       }
     }
-    takeUnique(weighted)
-    takeUnique(fallback)
+    const chef = CHARACTERS[this.characterId]
+    const pool = [...priority, ...normal].filter(id => !exclude.includes(id) && !out.includes(id))
+    const heldTastes = new Set<TasteId>()
+    for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i]) heldTastes.add(WEAPON_TASTE[i])
+    const upgrades: number[] = [], fits: number[] = [], pivots: number[] = []
+    const ready: number[] = []
+    const weighted: number[] = []
+    for (const id of pool) {
+      const mastery = id >= MASTERY_BASE
+      const dish = id < WEAPON_COUNT
+      const slot = id >= ADV_SPICE_BASE ? id - ADV_SPICE_BASE + WEAPON_COUNT : id - WEAPON_COUNT
+      const idx = mastery ? id - MASTERY_BASE : dish ? id : slot % WEAPON_COUNT
+      const held = mastery || (dish ? this.weapons[idx] > 0 : this.passives[slot] > 0)
+      const partner = !dish && !mastery && this.weapons[idx] > 0 && !this.partner[idx]
+      // 主菜满级却还缺进化条件时，至少给一条直达路线，避免连续发无关新菜。
+      if (partner && this.weapons[idx] === maxNormalLv && !this.evoReady(idx)) ready.push(id)
+      const preferred = dish ? chef.preferredDishes.includes(idx) : !mastery && chef.preferredSpices.includes(slot)
+      const same = heldTastes.has(WEAPON_TASTE[idx])
+      const weight = 1 + Number(held) + Number(same) + 2 * Number(partner) + 2 * Number(preferred)
+      for (let k = 0; k < weight; k++) {
+        weighted.push(id)
+        if (held) upgrades.push(id)
+        else if (partner || preferred || same) fits.push(id)
+        if (!held && !partner && !same) pivots.push(id)
+      }
+    }
+    const take = (choices: number[]) => {
+      if (out.length >= 3) return
+      const free = choices.filter(id => !out.includes(id))
+      if (free.length) out.push(free[Math.floor(rand(free.length))])
+    }
+    if (!this.chest && !out.some(id => (id >= 16 && id < 24) || (id >= BRANCH_BASE && id < ADV_SPICE_BASE))) {
+      take(ready)
+      if (this.difficulty === 0 && !out.includes(this.starterWeapon)) take(upgrades.filter(id => id < WEAPON_COUNT))
+      if (!out.includes(this.starterWeapon)) take(upgrades)
+      if (!ready.length) take(fits)
+      if (out.length === 2 && this.difficulty > 0) take(pivots)
+      // 普通优先让第二道菜也能尽早成型，更高难度保留转向机会。
+      if (this.difficulty === 0) take(upgrades.filter(id => id < WEAPON_COUNT))
+    }
+    while (out.length < 3 && weighted.some(id => !out.includes(id))) take(weighted)
+    // 换牌后剩余候选不足时才回填，不能产生重复的选项。
+    for (const id of [...priority, ...normal]) if (out.length < 3 && !out.includes(id)) out.push(id)
     for (let i = WEAPON_COUNT * 3; out.length < 3; i++) out.push(i)
     out.length = 3
     return out
@@ -1600,6 +1657,7 @@ export class Game {
     if (weaponIdx >= 0) e.lastWeapon = weaponIdx
     if (!normalReady && !alchemyReady) return
     let kind: ReactionId | '' = normalReady ? pairReaction(prev, taste) : ''
+    if (kind && this.characterId === 1 && (prev === 'spicy' || taste === 'spicy')) this.spicyReaction = 3
     if (!kind && alchemyReady) {
       const allReactions: ReactionId[] = ['nuke', 'steam', 'caramel', 'relief']
       kind = allReactions[Math.floor(rand(allReactions.length))]
@@ -1680,7 +1738,7 @@ export class Game {
     const fresh = taste === 'fresh'
     const sweet = taste === 'sweet'
     if (!isSecondary && i === 0 && this.hasBranch(0, 2) && (e.kind === 5 || e.kind === 7)) value *= 1.25
-    if (!isSecondary && i >= 0 && i < WEAPON_COUNT && this.golden[i]) value *= 1.1
+    if (!isSecondary && i >= 0 && i < WEAPON_COUNT && this.golden[i]) value *= 1.06
     const match =
       (spicy && (e.kind === 1 || e.kind === 5 || e.mark === 2)) ||
       (sweet && (e.kind === 2 || e.mark === 3)) ||
@@ -1713,6 +1771,7 @@ export class Game {
         0.15 * this.passives[5] +
         (this.hasHex(96) ? 0.15 : 0) +
         (isBossOrElite && this.passives[5] >= 3 ? 0.3 : 0) +
+        (i === 3 && this.goldenRoute(3) === 1 && !isSecondary ? 0.32 : 0) +
         (this.characterId === 2 ? 0.2 : 0)
       : 1
     const matchMul = match ? 1.35 : 1
@@ -1731,7 +1790,7 @@ export class Game {
       (this.hasHex(28) ? 0.12 : 0) +
       evoBonus +
       this.panelBonus +
-      this.heavyGunBonus() +
+      this.heavyGunBonus(i) +
       gamblePanel +
       lastStand
     const chen = this.passives[13] || 0
@@ -1776,7 +1835,8 @@ export class Game {
     this.sound(`hit_${i}` as SoundEvent)
 
     // 孜然辣椒面满级：15% 概率焦香暴击回 1 锅气
-    if (!isSecondary && this.passives[0] >= 3 && rand(1) < 0.15) {
+    if (!isSecondary && this.passives[0] >= 3 && this.cuminCd <= 0 && rand(1) < 0.15) {
+      this.cuminCd = 0.12
       this.addHeat(1)
     }
     // 鲜香汤饮 2 件套：鲜香武器命中减速 20%（2s）
@@ -2202,6 +2262,10 @@ export class Game {
     this.dashInvuln = Math.max(0, this.dashInvuln - dt)
     this.dashTrail = Math.max(0, this.dashTrail - dt)
     this.perfectBuff = Math.max(0, this.perfectBuff - dt)
+    this.spicyReaction = Math.max(0, this.spicyReaction - dt)
+    this.flipTime = Math.max(0, this.flipTime - dt)
+    this.cuminCd = Math.max(0, this.cuminCd - dt)
+    this.teaCarry = Math.max(0, this.teaCarry - dt)
     this.dashHaste = Math.max(0, this.dashHaste - dt)
     this.bellTimer = Math.max(0, this.bellTimer - dt)
     this.garlicCd = Math.max(0, this.garlicCd - dt)
@@ -2300,6 +2364,7 @@ export class Game {
     } else if (this.characterId === 2) {
       this.stillTime += dt
       if (this.teaActive) {
+        this.teaCarry = 1
         this.stillShieldCd -= dt
         if (this.stillShieldCd <= 0) {
           this.stillShieldCd = 1.5
@@ -2341,6 +2406,9 @@ export class Game {
       const hz = this.hazards[idx]
       hz.life -= dt
       if (hz.life <= 0) {
+        if (hz.kind === 'sauce' || hz.kind === 'tofu' || hz.kind === 'sugar') {
+          this.garlicBurst(hz, hz.kind === 'sauce' ? 4 : hz.kind === 'tofu' ? 6 : 7, hz.power ?? 1)
+        }
         this.hazards.splice(idx, 1)
         continue
       }
@@ -2767,6 +2835,15 @@ export class Game {
         const reach = pickupR * BUFF_PICKUP_RATIO
         if (q.wait <= 0 && d < reach * reach) {
           this.effects.pickup(this, q.label)
+          if (this.passives[7] >= 3) this.pickupSpeedBuff = 1.5
+          if (this.characterId === 5 && this.bellTimer > 0) {
+            this.onEffect('dash', p.x, p.y, this.starterWeapon)
+            this.grid.around(p, 155, e => {
+              if (e.kind === 8) return
+              this.hit(e, this.starterWeapon, 35 + 3 * Math.min(20, this.level), true)
+              if (e.life > 0 && e.leave <= 0) this.knockback(e, aim(p, e), 55, true)
+            })
+          }
           this.buffPicked++
           q.life = 0
         }

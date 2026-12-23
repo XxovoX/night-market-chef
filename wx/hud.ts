@@ -226,7 +226,7 @@ export function renderHud(a: Api) {
     const name = kind === 'w' ? (isEvo ? packageNames[i] : dishes[i]) : spiceLabel(i);
     const branch = kind === 'w' ? recipeLabel(g, i) : '';
     const branchTxt = branch ? ` · 秘方：${branch}` : '';
-    const goldenTxt = kind === 'w' && g.golden[i] ? ' · 黄金配方(+10%伤 -8%冷却)' : '';
+    const goldenTxt = kind === 'w' && g.golden[i] ? ` · 黄金配方 · ${g.goldenText(i)}` : '';
     const detail =
       kind === 'w'
         ? (isEvo ? packageEffects[i] : '') + branchTxt + goldenTxt

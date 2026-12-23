@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 
 const built = await build({ entryPoints: ['assets/scripts/game.ts'], bundle: true, write: false, format: 'esm', target: ['es2020'] })
 const code = built.outputFiles[0].text
-const { Game, restore, WEAPON_COUNT, CHARACTERS, HEX_AUGMENTS, HEX_INDEX, ARENA_HALF_W, ARENA_MIN_Y, ARENA_MAX_Y, angleDiff, sweepAngle } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+const { Game, restore, WEAPON_COUNT, CHARACTERS, spices, advancedSpices, HEX_AUGMENTS, HEX_INDEX, ARENA_HALF_W, ARENA_MIN_Y, ARENA_MAX_Y, angleDiff, sweepAngle } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
 
 function seedRandom(seed) {
   let state = seed >>> 0
@@ -26,10 +26,62 @@ function fixedWeapons(characterId, starterWeapon) {
 
 const pairedCards = [79, 83]
 
-function chooseCard(game, desiredWeapons, paired = false) {
+// 三列分别为追求的主菜、调料下标、偏好第二秘方的菜。仅靠真实三选一成型。
+const styles = [
+  ['贴身横扫', 0, [4,1,6], [12,1,4], [4,1]],
+  ['极限反击', 0, [0,3,5], [12,3,5], [0,3,5]],
+  ['全街喷火', 1, [0,2,4], [6,0,2], [2]],
+  ['连锁爆燃', 1, [2,6,7], [10,14,11], [7]],
+  ['铜墙铁壁', 2, [1,5,6], [1,9,6], []],
+  ['定点狙击', 2, [5,0,3], [5,13,3], [5,0,3]],
+  ['单菜冷面', 3, [4], [0,2,5,4], [4]],
+  ['单菜工夫茶', 3, [5], [0,2,5,13], [5]],
+  ['一攻一守', 3, [2,1], [1,11,9,2], []],
+  ['双重火力', 3, [0,3], [3,5,4,0], [0,3]],
+  ['百兽夜行', 4, [7,3,1], [11,1,7], [7]],
+  ['满地留香', 4, [2,4,6], [11,14,13], []],
+  ['拾取爆破', 5, [0,7,4], [8,7,12], [4]],
+  ['高速游走', 5, [3,1,6], [4,7,6], [1,6]],
+]
+
+// 同一套主菜、调料与操作，只替换关键秘方，区分选错秘方与整套偏弱。
+const variants = [
+  ['游走改铁丸', '高速游走', [1, 3, 6]],
+  ['工夫茶改茶雾', '单菜工夫茶', []],
+  ['冷面改大面皮', '单菜冷面', []],
+  ['连锁改爆溅', '连锁爆燃', [2, 7]],
+  ['一攻一守改疾转', '一攻一守', [1]],
+].map(([name, base, branches]) => {
+  const route = styles.find(s => s[0] === base)
+  return [name, ...route.slice(1, 4), branches]
+})
+
+// 复核两条表现相差最大的路线。保留起手和走位，分别调整配菜或调料。
+const swaps = [
+  ['游走换茶宠', 5, [3,1,6], [4,7,5], [1,6]],
+  ['游走换工夫茶', 5, [3,1,5], [4,7,6], [1,5]],
+  ['单茶换嫩姜丝', 3, [5], [0,2,9,13], [5]],
+]
+
+function spiceSlot(id) {
+  return id >= 8 && id < 16 ? id - 8 : id >= 60 && id < 68 ? id - 52 : -1
+}
+
+function chooseCard(game, desiredWeapons, paired = false, style = null, avoid = -1) {
   const wanted = new Set(desiredWeapons)
   const score = (id) => {
-    if (paired && pairedCards.includes(id)) return -Infinity
+    if (id === avoid || paired && pairedCards.includes(id)) return -Infinity
+    if (style) {
+      if (id === 98 && desiredWeapons.length === 1) return -500
+      if (id >= 41 && id < 57) {
+        const w = Math.floor((id - 41) / 2)
+        return style[4].includes(w) === (id % 2 === 0) ? 1300 : 1200
+      }
+      const slot = spiceSlot(id)
+      if (slot >= 0 && style[3].includes(slot)) return game.passives[slot] ? 810 : 895
+      if (id < 8 && wanted.has(id) && !game.weapons[id]) return 905
+      if (id >= 86 && id < 94 && desiredWeapons.length === 2 && game.equippedWeapons < 2) return 875
+    }
     if (id >= 16 && id < 24) return wanted.has(id - 16) ? 1400 : -300
     if (id >= 41 && id < 57) return wanted.has(Math.floor((id - 41) / 2)) ? 1250 : -300
     if (id >= 86 && id < 94) return wanted.has(id - 86) ? 1100 : -300
@@ -63,7 +115,11 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
   }
   const game = new Game(save, () => {}, () => {}, () => {}, starterWeapon, difficulty, characterId)
   game.enableRevivePrompt = revive
-  const desiredWeapons = fixedWeapons(characterId, starterWeapon)
+  const style = audit?.style
+  const desiredWeapons = style ? style[2] : fixedWeapons(characterId, starterWeapon)
+  let injected = false
+  let stationary = 0
+  let bellPicks = 0
   const buffDrops = { first_barrel: 0, barrel: 0, elite: 0, reviewer: 0, rider_barrel: 0, trash: 0, unknown: 0 }
   const spawnBuff = game.effects.spawn.bind(game.effects)
   game.effects.spawn = (...args) => {
@@ -81,8 +137,16 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
       continue
     }
     if (game.choices.length) {
-      const force = game.hexRound && game.level === 2 && audit?.force != null
-      let pick = force ? audit.force : chooseCard(game, desiredWeapons, audit?.paired)
+      const slotReady = audit?.spice ? !game.chest && !game.hexRound && game.level >= 3 : game.hexRound && game.level === 2
+      const force = !injected && slotReady && audit?.force != null
+      if (force) injected = true
+      let pick = force ? audit.force : audit?.random ? game.choices[Math.floor(Math.random() * game.choices.length)] :
+        chooseCard(game, desiredWeapons, audit?.paired, style, audit?.avoid)
+      if (style && !game.hexRound && pick < 8 && !desiredWeapons.includes(pick) && game.rerolls > 0) {
+        game.reroll()
+        pick = chooseCard(game, desiredWeapons, false, style)
+      }
+      if (!force && pick === audit?.avoid) throw Error('对照组补拿了实验卡')
       if (audit?.paired && !force && pairedCards.includes(pick)) throw Error('对照组后续选到了实验卡，请检查候选卡池')
       if (audit?.second && pick >= 41 && pick < 57 && pick % 2 && game.choices.includes(pick + 1)) pick++
       if (force) game.choices = pick === -1 ? [] : [pick]
@@ -151,18 +215,39 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
         evade = shot.remaining < 0.22 && moved < shot.r
       }
     }
+    let ring = false
+    if (style && !shot) {
+      if (characterId === 2 && dangerDistance > 155 && (!target || game.boss) &&
+          !game.enemyBullets.some(b => b.life > 0 && Math.hypot(b.x - game.player.x,b.y - game.player.y) < 140)) dx = dy = 0
+      if (characterId === 5) {
+        const buff = game.loot.items.find(q => q.life > 0 && q.kind === 5 && Math.hypot(q.x-game.player.x,q.y-game.player.y) < 280)
+        if (buff && (dangerDistance > 80 || game.dashCd <= 0)) {
+          dx = buff.x - game.player.x
+          dy = buff.y - game.player.y
+          ring = Math.hypot(dx,dy) > 70
+        }
+      }
+      if (characterId === 0 && game.dashCd <= 0 && danger && dangerDistance < 155 && danger.kind !== 7) {
+        dx = -outX
+        dy = -outY
+      }
+    }
     const length = Math.max(1, Math.hypot(dx, dy))
-    if (game.dashCd <= 0 && (shot ? evade : dangerDistance < 220)) {
+    if (game.dashCd <= 0 && (shot ? evade : ring || (dangerDistance < 220 && (dx !== 0 || dy !== 0 || !style)))) {
       game.dash(dx / length, dy / length)
     }
+    if (game.teaActive) stationary++
+    const before = game.buffPicked
     game.tick(1 / 30, dx / length, dy / length)
+    if (game.bellTimer > 0 && game.buffPicked > before) bellPicks += game.buffPicked - before
     if (!bossAt && game.boss && game.boss.life > 0) {
       bossAt = game.clock
       bossLevel = game.level
     }
     if (bossAt && game.result === '夜市销冠') bossKill = game.overtime
   }
-  return { ...(audit && {shape: game.waveShape, combo: game.firstCombo, log: offers, lv: game.level, fed: game.fed, hp: game.hp, w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
+  if (audit?.force != null && !injected) throw Error('没到指定对照轮次')
+  return { ...(audit && {p: game.passives, branches: game.weaponBranch, stationary, bellPicks, shape: game.waveShape, combo: game.firstCombo, log: offers, lv: game.level, fed: game.fed, hp: game.hp, w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
 }
 
 function percentile(values, p) {
@@ -195,26 +280,51 @@ const batch = (difficulty, characterId, starterWeapon, count, seedBase) => Array
 if (process.argv[2] === 'audit') {
   const [, , , mode, runs = '240', part = '0', workers = '1'] = process.argv
   const count = Number(runs), start = Number(part), step = Number(workers)
-  const modes = ['fresh', 'mid', 'adv', 'hard', 'dodge', 'counter', 'advCounter', 'branch', 'branchCounter', 'hex', 'hexDodge', 'pair']
+  const modes = ['swap', 'variant', 'adaptive', 'style', 'random', 'normal', 'spiceDodge', 'fresh', 'mid', 'adv', 'hard', 'dodge', 'counter', 'advCounter', 'branch', 'branchCounter', 'hex', 'hexDodge', 'pair']
   if (!modes.includes(mode) ||
     ![count, start, step].every(Number.isInteger) || start < 0 || start >= step || count <= 0) {
     throw Error(`用法：node tests/sim.mjs audit ${modes.join('|')} 每组局数 分片序号 分片总数`)
   }
   const g = mode === 'fresh' ? 0 : mode === 'mid' ? 4 : 8
-  const diff = mode === 'adv' || mode === 'advCounter' ? 1 : g === 8 ? 2 : 0
+  const diff = mode === 'adv' || mode === 'advCounter' ? 1 : g === 8 && mode !== 'normal' ? 2 : 0
   // pair 在后续选卡中避开这两张卡，防止对照组补拿或实验组互相叠加。
-  const sweep = mode === 'counter' || mode === 'advCounter' || mode === 'branchCounter'
+  const sweep = mode === 'adaptive' || mode === 'counter' || mode === 'advCounter' || mode === 'branchCounter'
   const paired = mode === 'pair'
   const allHexes = mode === 'hex' || mode === 'hexDodge'
-  const dodge = sweep || mode === 'dodge' || mode === 'hexDodge'
-  const forced = paired ? [-1, ...pairedCards] : allHexes ? [-1, ...HEX_AUGMENTS.map(h => h.id)] : [null]
+  const spice = mode === 'spiceDodge'
+  const random = mode === 'random'
+  const dodge = sweep || mode === 'dodge' || mode === 'hexDodge' || spice || random || mode === 'style' || mode === 'variant' || mode === 'swap'
+  const probes = spice ? [...spices.map((_,i) => 8+i), ...advancedSpices.map((_,i) => 60+i)] :
+    allHexes ? HEX_AUGMENTS.map(h => h.id) : []
+  const forced = paired ? [-1, ...pairedCards] : probes.length ? [-1,...probes] : mode === 'style' ? styles : mode === 'variant' ? variants : mode === 'swap' ? swaps : [null]
+  const controls = new Map()
   for (const force of forced) {
     for (let i = start; i < count; i += step) {
-      const w0 = g ? i % 8 : [0, 1, 4][i % 3]
-      const c = g ? (Math.floor(i / 8) + (paired || allHexes ? w0 : 0)) % 6 : Math.floor(i / 3) % 2
+      let style = Array.isArray(force) ? force : null
+      const w0 = style ? style[2][0] : g ? i % 8 : [0, 1, 4][i % 3]
+      const c = style ? style[1] : g ? (Math.floor(i / 8) + (paired || probes.length ? w0 : 0)) % 6 : Math.floor(i / 3) % 2
       const seed = 900000 + (i % 48 + Math.floor(i / 48) * 144 + (g === 8 ? 48 : g === 0 ? 96 : 0)) * 17117
-      const row = runOne(diff, c, w0, seed, g, false, { force, paired, sweep, dodge, second: mode === 'branch' || mode === 'branchCounter' })
-      console.log(JSON.stringify({ i, c, w0, g, diff, seed, force, ...row }))
+      if (mode === 'adaptive') {
+        // 与 counter 使用相同角色、起手和种子。优先挑包含起手菜的路线，缺少时用起手替换末位。
+        const available = styles.filter(s => s[1] === c)
+        const fit = available.filter(s => s[2].includes(w0))
+        const pool = fit.length ? fit : available.filter(s => s[2].length > 1)
+        const route = pool[Math.floor(i / 48) % pool.length]
+        style = [...route]
+        style[2] = [...new Set([w0, ...route[2]])].slice(0, route[2].length)
+      }
+      const args = { force: style ? null : force, style, spice, paired, sweep, dodge, random, second: mode === 'branch' || mode === 'branchCounter' }
+      const row = runOne(diff, c, w0, seed, g, false, args)
+      let reference
+      if (probes.length && force === -1) controls.set(i, row)
+      if (probes.length && force >= 0) {
+        // 共用空过对照。仅当其后续拿到被测卡时，按原种子重跑并在选卡中避开该卡。
+        const base = controls.get(i)
+        const replay = base.log.some(entry => entry[4] === force)
+        const ref = replay ? runOne(diff, c, w0, seed, g, false, { ...args, force: -1, avoid: force }) : base
+        reference = { win: ref.win, fed: ref.fed, bossKill: ref.bossKill, replay }
+      }
+      console.log(JSON.stringify({ i, c, w0, g, diff, seed, force: style ? style[0] : force, reference, ...row }))
     }
   }
 } else if (process.argv[2] === 'matrix') {

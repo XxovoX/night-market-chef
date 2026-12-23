@@ -5,6 +5,7 @@ import {
   DIFFICULTIES,
   BRANCH_NAME,
   Game,
+  GOLDEN_PERKS,
   HEX_AUGMENTS,
   MASTERY_BASE,
   MAX_WEAPON_LV,
@@ -13,7 +14,6 @@ import {
   advancedMax,
   advancedSpices,
   dishes,
-  effects,
   hexAffinity,
   packageNames,
   spices,
@@ -89,6 +89,13 @@ export const SPICE_MAX_DESC = [
   '拾取\u00A0+18%\n升级回\u00A08\u00A0耐心\n拾取短暂提速',
 ];
 
+// 首次拿到搭档时展示所选路线。第二件调料仍有基础效果，不能再点亮另一条配方。
+function partnerBadge(game: Game, i: number) {
+  return game.weapons[i] && !game.isGoldenPartnerReady(i)
+    ? DISH_SHORT_NAMES[i] + (game.weapons[i] === 6 ? '黄金配方' : '进化')
+    : ''
+}
+
 export const CHOICE_META = (game: Game, id: number) => {
   if (id >= MASTERY_BASE && id < MASTERY_BASE + WEAPON_COUNT) {
     const idx = id - MASTERY_BASE;
@@ -97,7 +104,7 @@ export const CHOICE_META = (game: Game, id: number) => {
       icon: DISH_ICONS[idx],
       badge: `大师突破 +${next}`,
       title: packageNames[idx],
-      desc: '精兵倍率\u00A0+15%\n两格重炮突破上限',
+      desc: '本菜投喂\u00A0+15%\n只强化这道菜',
       tier: 'prism' as const,
     };
   }
@@ -118,11 +125,12 @@ export const CHOICE_META = (game: Game, id: number) => {
     const lv = game.passives[WEAPON_COUNT + idx] || 0;
     const next = lv + 1;
     const hitsMax = next >= 3;
+    const partner = partnerBadge(game, idx);
     return {
       icon: ADV_SPICE_ICONS[idx],
-      badge: hitsMax ? 'Lv.2→满' : lv === 0 ? `配${DISH_SHORT_NAMES[idx]}` : `Lv.${lv}→${next}`,
+      badge: hitsMax ? 'Lv.2→满' : lv === 0 ? (partner || '新调料') : `Lv.${lv}→${next}`,
       title: advancedSpices[idx],
-      desc: hitsMax ? advancedMax[idx] : advancedDelta[idx],
+      desc: hitsMax ? advancedMax[idx] : advancedDelta[idx] + (partner ? '\n' + GOLDEN_PERKS[idx][1] : ''),
       tier: 'silver' as const,
     };
   }
@@ -169,13 +177,13 @@ export const CHOICE_META = (game: Game, id: number) => {
     const lv = game.passives[idx];
     const next = lv + 1;
     const hitsMax = next >= 3;
-    const hasPartner = game.weapons[idx] > 0 && game.weapons[idx] < 6;
-    const badge = hitsMax ? 'Lv.2→满' : lv === 0 ? (hasPartner ? `配${DISH_SHORT_NAMES[idx]}` : '新调料') : `Lv.${lv}→${next}`;
+    const partner = partnerBadge(game, idx);
+    const badge = hitsMax ? 'Lv.2→满' : lv === 0 ? (partner || '新调料') : `Lv.${lv}→${next}`;
     return {
       icon: SPICE_ICONS[idx],
       badge,
       title: spices[idx],
-      desc: hitsMax ? SPICE_MAX_DESC[idx] : SPICE_DELTA_DESC[idx] || effects[idx],
+      desc: hitsMax ? SPICE_MAX_DESC[idx] : SPICE_DELTA_DESC[idx] + (partner ? '\n' + GOLDEN_PERKS[idx][0] : ''),
       tier: 'silver' as const,
     };
   }
@@ -196,7 +204,7 @@ export const CHOICE_META = (game: Game, id: number) => {
       icon: DISH_ICONS[idx],
       badge: isGolden ? '黄金配方' : '招牌套餐',
       title: packageNames[idx],
-      desc: isGolden ? `伤害+10% 冷却-8%\n${shortEvo}` : shortEvo,
+      desc: isGolden ? `${game.goldenText(idx)}\n${shortEvo}` : shortEvo,
       tier: 'prism' as const,
     };
   }

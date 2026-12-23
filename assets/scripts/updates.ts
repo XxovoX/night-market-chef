@@ -8,6 +8,15 @@ interface Release {
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
   const latest = {
+    date: '2026-12-23', revision: 1,
+    lines: [
+      '土哥穿过三名食客就能开猛火。忱宝混搭辣菜，触发反应也能攒锅气。',
+      '郭帅在茶阵里边走边打，万顺只练一道菜时出菜更快。',
+      '翔叔的糖兽跟着最强主菜成长。橘猫摇铃后捡增益，能炸开人群。',
+      '每道主菜都有两种黄金配方，先拿到的搭档决定效果。选调料时就能看到区别。',
+    ],
+  };
+  const lastNight = {
     date: '2026-12-22', revision: 4,
     lines: [
       '进阶和地狱会遇到不同队形的人潮。',
@@ -28,7 +37,7 @@ export function releases(edition: Edition): Release[] {
     tt: {date: '2026-12-21', revision: 1, lines: ['可以分享本局录像，在抖音排行榜查看名次。']},
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
-  return [latest, previous[edition]];
+  return [latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {
