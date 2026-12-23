@@ -2105,7 +2105,7 @@ export function mountWebGame() {
       const name = kind === 'w' ? (isEvo ? packageNames[id] : dishes[id]) : spiceLabel(id);
       const branch = kind === 'w' ? recipeLabel(g, id) : '';
       const branchTxt = branch ? ` · 秘方：${branch}` : '';
-      const goldenTxt = kind === 'w' && g.golden[id] ? ' · 黄金配方(+10%伤 -8%冷却)' : '';
+      const goldenTxt = kind === 'w' && g.golden[id] ? ` · 黄金配方 · ${g.goldenText(id)}` : '';
       const detail =
         kind === 'w'
           ? (isEvo ? packageEffects[id] : DISH_ROLES[id]) + branchTxt + goldenTxt

@@ -1,5 +1,4 @@
 import type { Save } from '../core/types'
-import type { SynergyId } from './weapons'
 
 export interface CharacterDef {
   id: string
@@ -10,7 +9,8 @@ export interface CharacterDef {
   panel: number
   hpMul: number
   moveAdd: number
-  signature: SynergyId | 'none'
+  preferredDishes: number[]
+  preferredSpices: number[]
   active: string
   passive: string
   blurb: string
@@ -26,10 +26,11 @@ export const CHARACTERS: CharacterDef[] = [
     panel: 0,
     hpMul: 1,
     moveAdd: 0,
-    signature: 'street',
+    preferredDishes: [4, 1, 6, 0],
+    preferredSpices: [12, 4, 1, 3],
     active: '烈火颠勺',
-    passive: '完美颠勺后全武器冷却减半，并获得 3 秒猛火攻速',
-    blurb: '标准 4 菜 4 料。完美颠勺是他的独家手艺。',
+    passive: '穿过3名食客猛火1.5秒。完美颠勺猛火3秒，全菜剩余冷却减半。',
+    blurb: '穿过人群加速出菜，完美颠勺更猛。',
     mark: '土',
   },
   {
@@ -40,10 +41,11 @@ export const CHARACTERS: CharacterDef[] = [
     panel: 0.1,
     hpMul: 0.85,
     moveAdd: 0.1,
-    signature: 'spicy',
+    preferredDishes: [0, 2, 4, 6],
+    preferredSpices: [6, 0, 10, 14],
     active: '泼油爆燃',
-    passive: '每件辣味主菜让锅气 +12%；爆发时移速 +30%，增益多留 3 秒',
-    blurb: '耐心 -15%，走位更快。辣味菜会把锅气顶起来。',
+    passive: '每道辣菜锅气+12%，辣味反应后3秒多算一道，最多+36%。爆发时移速+30%，拾取增益多留3秒。',
+    blurb: '耐心少15%，辣菜混搭也能连爆。',
     mark: '忱',
   },
   {
@@ -54,10 +56,11 @@ export const CHARACTERS: CharacterDef[] = [
     panel: 0,
     hpMul: 1,
     moveAdd: -0.08,
-    signature: 'fresh',
+    preferredDishes: [1, 5, 6, 2],
+    preferredSpices: [1, 9, 13, 6],
     active: '高冲茶阵',
-    passive: '停步超过 0.7 秒后攻速 +32%，每 1.5 秒获得 2 点护盾（此来源最多 25）',
-    blurb: '移速 -8%，范围 +18%，暴伤 +20%，站定出茶阵。',
+    passive: '停步0.7秒攻速+32%，每1.5秒得2盾，最多25盾。起步后攻速缓降1秒，茶阵内至少加16%。',
+    blurb: '移速慢8%，停步生盾，茶阵内走打。',
     mark: '郭',
   },
   {
@@ -68,10 +71,11 @@ export const CHARACTERS: CharacterDef[] = [
     panel: 0.15,
     hpMul: 1,
     moveAdd: 0,
-    signature: 'street',
+    preferredDishes: [0, 3, 4, 5],
+    preferredSpices: [0, 2, 3, 5],
     active: '铁板猛冲',
-    passive: '每升 1 级主菜 +12% 精兵倍率，超武后可「大师突破」(+15%/级)',
-    blurb: '主菜只留 2 格，冷却 -18%，两道硬菜打满重炮。',
+    passive: '限两菜，冷却减18%，单菜再减10%。升级本菜投喂+18%，其他菜+6%。大师突破只加强本菜。',
+    blurb: '专练一道快出菜，也能双菜互补。',
     mark: '万',
   },
   {
@@ -82,10 +86,11 @@ export const CHARACTERS: CharacterDef[] = [
     panel: 0,
     hpMul: 1,
     moveAdd: 0,
-    signature: 'fresh',
+    preferredDishes: [7, 3, 2, 4, 6],
+    preferredSpices: [11, 1, 14, 13],
     active: '撒糖成兵',
-    passive: '糖画小兽与牛肉丸数量 +1；喂饱概率掉麦芽糖回 2 耐心',
-    blurb: '拾取 +25%，暴击 -8%，糖兽能替你拦拍客骑手。',
+    passive: '颠勺召两只糖兽，随最高主菜成长。糖兽上限+1，弹射、召唤和地面效果延长15%。喂饱有机会回2耐心。',
+    blurb: '暴击少8%，召糖兽，留火锅拦人。',
     mark: '翔',
   },
   {
@@ -96,10 +101,11 @@ export const CHARACTERS: CharacterDef[] = [
     panel: 0,
     hpMul: 0.8,
     moveAdd: 0,
-    signature: 'none',
+    preferredDishes: [0, 1, 4, 7],
+    preferredSpices: [8, 7, 12, 4],
     active: '招财铃铛',
-    passive: '每 80 金币，条件投喂 +5%（最多 +50%）；增益掉落率 +18%',
-    blurb: '耐心 -20%，局内金币 +25%（仍受 +75% 上限）。铃铛只吸经验与金币。',
+    passive: '每80金币投喂+5%，最多+50%。增益掉落率+18%。摇铃吸经验和金币，2.4秒内亲手捡增益震退食客。',
+    blurb: '耐心少20%，摇铃捡增益炸开人群。',
     mark: '猫',
   },
 ]

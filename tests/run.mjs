@@ -1900,10 +1900,125 @@ assert.ok(gAfuRegen.shield > 0 && gAfuRegen.afuShield > 0, '郭帅护盾被打�
 
 const gTieMaster = new Game(restore(JSON.stringify({ wins: 1 })), () => {}, () => {}, () => {}, 0, 0, 3);
 gTieMaster.weapons = [6, 6, 0, 0, 0, 0, 0, 0];
-const beforeBonus = gTieMaster.heavyGunBonus();
+const beforeBonus = gTieMaster.heavyGunBonus(0);
 gTieMaster.choices = [MASTERY_BASE];
 gTieMaster.choose(MASTERY_BASE);
-assert.ok(Math.abs(gTieMaster.heavyGunBonus() - beforeBonus - 0.15) < 0.001, '万顺大师突破每级应增加 15% 精兵倍率');
+assert.ok(Math.abs(gTieMaster.heavyGunBonus(0) - beforeBonus - 0.15) < 0.001, '万顺大师突破每级应增加 15% 精兵倍率');
+
+// 六位摊主、黄金配方先到先得、三选一与操作反馈。
+{
+  function buildChef(chef, starter = 0, difficulty = 2) {
+    const save = restore(null);
+    save.chefs.fill(true);
+    save.unlocked.fill(true);
+    save.book.fill(true);
+    Object.assign(save, { wins: 1, tasteReactions: 20, buffPicked: 10, bestCoins: 400 });
+    const g = new Game(save, undefined, undefined, undefined, starter, difficulty, chef);
+    g.seeded = true;
+    g.spawnIn = 999;
+    return g;
+  }
+  function target(g, x, kind = 0) {
+    const m = g.guests.add(kind, x, 0);
+    m.hp = m.maxHp = 10000;
+    m.r = 16;
+    return m;
+  }
+  function pick(g, id) {
+    g.choices = [id];
+    g.choose(id);
+  }
+  for (const n of [2, 3]) {
+    const g = buildChef(0);
+    for (let k = 0; k < n; k++) target(g, 35 + 35 * k);
+    target(g, 90).leave = 1;
+    g.grid.rebuild(g.guests.items);
+    g.dash(1, 0);
+    assert.equal(g.perfectCount, 0);
+    assert.equal(g.perfectBuff, n === 3 ? 1.5 : 0, '穿过三名在场食客才触发猛火，离场食客不计');
+  }
+  const hot = buildChef(1, 2);
+  const m = target(hot, 80);
+  hot.hit(m, 2, 1);
+  hot.hit(m, 1, 1);
+  assert.equal(hot.spicyReaction, 3);
+  for (const w of [1, 2, 3]) {
+    if (w === 2) hot.weapons[4] = 1;
+    if (w === 3) hot.weapons[0] = 1;
+    hot.heat = 0;
+    hot.addHeat(10);
+    assert.ok(Math.abs(hot.heat - (w === 1 ? 12.4 : 13.6)) < 0.001, '辣味反应加成不能超过三道辣菜');
+  }
+  const tea = buildChef(2);
+  tea.stillTime = 1;
+  tea.tick(0.05);
+  assert.equal(tea.teaSpeed, 1.32);
+  tea.tick(0.05, 1, 0);
+  assert.ok(!tea.teaActive && tea.teaSpeed > 1 && tea.teaSpeed < 1.32);
+  tea.dash(1, 0);
+  tea.teaCarry = 0;
+  assert.equal(tea.teaSpeed, 1.16);
+  assert.equal(tea.shield, 0);
+  tea.player.x -= 125;
+  assert.equal(tea.teaSpeed, 1);
+  const specialist = buildChef(3);
+  specialist.weapons[0] = 6;
+  specialist.weapons[2] = 1;
+  assert.ok(Math.abs(specialist.heavyGunBonus(0) - 0.90) < 1e-6);
+  const offhand = specialist.heavyGunBonus(2);
+  pick(specialist, MASTERY_BASE);
+  assert.equal(specialist.heavyGunBonus(2), offhand, '大师突破不能强化另一道菜');
+  const beastDamage = [];
+  for (const lv of [1, 5]) {
+    const pets = buildChef(4, 4);
+    pets.weapons[4] = lv;
+    pets.cool[4] = 100;
+    pets.dash(1, 0);
+    assert.equal(pets.shots.items.filter(q => q.kind === 7).length, 2);
+    target(pets, pets.player.x + 20);
+    pets.grid.rebuild(pets.guests.items);
+    mod.stepWeapons(pets, 0.02);
+    beastDamage.push(pets.output[7]);
+    assert.equal(pets.weapons[7], 0, '主动糖兽不能占用主菜槽');
+  }
+  assert.ok(beastDamage[1] > beastDamage[0] && beastDamage[0] > 0, '未拿糖画也应随最高主菜成长');
+  for (const ring of [true, false]) {
+    const cat = buildChef(5);
+    cat.cool[0] = 30;
+    if (ring) cat.dash(1, 0);
+    const guest = target(cat, cat.player.x + 85);
+    cat.effects.spawn(cat, cat.player.x, 0, 'buff_chili_oil').wait = 0;
+    cat.tick(0.02);
+    assert.equal(cat.buffPicked, 1);
+    assert.equal(guest.hp < guest.maxHp, ring, '只在铃响中亲手捡增益才额外冲击');
+    const hp = guest.hp;
+    cat.tick(0.02);
+    assert.equal(guest.hp, hp, '同一增益不得重复爆炸');
+    assert.equal(cat.coins, 0, '拾取冲击本身不得发金币');
+  }
+  assert.equal(mod.GOLDEN_PERKS.length, WEAPON_COUNT);
+  for (let w = 0; w < WEAPON_COUNT; w++) {
+    const g = buildChef(0, w);
+    g.level = 6;
+    g.weapons[w] = MAX_WEAPON_LV;
+    g.xp = g.need;
+    g.offer();
+    assert.ok(g.choices.includes(8+w) || g.choices.includes(60+w), '单菜满级缺搭档时必须给出进化途径');
+    assert.equal(new Set(g.choices).size, 3);
+    for (const route of [1, 2]) {
+      for (const evolveFirst of [true, false]) {
+        const dish = buildChef(0, w);
+        dish.weapons[w] = MAX_WEAPON_LV;
+        if (evolveFirst) pick(dish, 16+w);
+        pick(dish, (route === 1 ? 8 : 60) + w);
+        pick(dish, (route === 2 ? 8 : 60) + w);
+        if (!evolveFirst) pick(dish, 16+w);
+        assert.equal(dish.goldenRoute(w), route, '第二件搭档不能覆盖或叠加已有配方');
+        assert.equal(dish.goldenText(w), mod.GOLDEN_PERKS[w][route-1]);
+      }
+    }
+  }
+}
 
 // 烤串分支 A 不应误给全局减速（只有明确写减速的分支/羁绊才减速）
 const gNoSlow = new Game(restore(null));

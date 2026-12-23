@@ -291,8 +291,17 @@ export function makeBattleLight(canvas: Surface) {
   }
 
   function drawStove(ctx: CanvasRenderingContext2D, game: Game) {
-    const tea = game.teaActive
-    const hot = game.fever > 0 || game.perfectBuff > 0 || game.effects.has('buff_chili_oil') || game.comboTier === 3
+    const tea = (game.teaSpeed - 1) / 0.32
+    const hot = game.fever > 0 || game.perfectBuff > 0 || game.spicyReaction > 0 || game.flipTime > 0 || game.effects.has('buff_chili_oil') || game.comboTier === 3
+    // 铃响时金光向车头收拢，提示亲手拾取的时机。
+    if (game.bellTimer > 0) {
+      for (let i = 0; i < 5; i++) {
+        const t = (game.clock * 1.5 + i / 5) % 1
+        const a = i * 2.4 + t * 0.7
+        const r = 92 - t * 58
+        shine(ctx, Math.cos(a) * r, Math.sin(a) * r * 0.65, 11 * Math.sin(Math.PI * t))
+      }
+    }
     if (game.pickupSpeedBuff > 0) {
       // 满级麦芽糖拾取加速时，车轮扬起糖屑。
       for (let i = 0; i < 6; i++) {
@@ -318,7 +327,7 @@ export function makeBattleLight(canvas: Surface) {
         const p = (game.clock * 0.86 + i * 0.25) % 1
         const x = (i % 2 ? 1 : -1) * (47 + p * 7)
         const y = 26 - 74 * p
-        ctx.globalAlpha = 0.8 * Math.sin(p * Math.PI)
+        ctx.globalAlpha = 0.8 * tea * Math.sin(p * Math.PI)
         ctx.beginPath()
         ctx.moveTo(x, y)
         ctx.bezierCurveTo(x + 20, y - 15, x - 16, y - 20, x, y - 41)
