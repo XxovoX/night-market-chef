@@ -50,11 +50,20 @@ interface XhsWindowInfo {
   safeArea?: { top: number; bottom: number; left: number; right: number };
   menuButtons?: { capsule?: XhsWindowRect | null };
 }
+interface XhsLaunchOptions {
+  miniToolEnv?: {
+    buildVersion?: string | number;
+    userDataPath?: string;
+  };
+}
 interface XhsMiniToolLike {
   submitScore?: (opts: { board?: number; score: number }) => Promise<{ score: number }>;
   getRankList?: (opts: { board?: number; period?: 'all' | 'month' | 'week' | 'day' }) => Promise<{ data: XhsRankEntry[] }>;
   getMyRank?: (opts: { board?: number; period?: 'all' | 'month' | 'week' | 'day' }) => Promise<XhsMyRank>;
   getWindowInfo?: () => Promise<XhsWindowInfo>;
+  getLaunchOptions?: () => Promise<XhsLaunchOptions>;
+  /** 调起当前小工具的赞赏流程（客户端 9.53.3+） */
+  rewardAuthor?: () => Promise<{ errMsg?: string }>;
   /** 分享小工具卡片或指定图片（9.53+，仅全屏容器） */
   share?: (opts: { type: 'card' | 'image'; image_resource?: string }) => Promise<void>;
   /** 屏幕常亮（9.55+） */
@@ -71,6 +80,17 @@ interface XhsMiniToolLike {
 }
 interface XhsLike {
   miniTool?: XhsMiniToolLike;
+  launchOptions?: XhsLaunchOptions;
+}
+
+/** 小红书赞赏接口最低客户端版本（9.53.3 -> 9533） */
+export const XHS_REWARD_MIN_VERSION = 9533;
+
+/** 解析小红书 buildVersion（末三位为编译序号），如 9533001 -> 9533 */
+export function parseXhsClientVersion(buildVersion: unknown): number {
+  const n = Number(buildVersion);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n / 1000);
 }
 
 const RANK_STORAGE_KEY = 'night_market_chef_rank_v1';
@@ -81,11 +101,19 @@ let xhsRankCache: { at: number; list: XhsRankEntry[] } | null = null;
 let xhsMyRankCache: { at: number; mine: XhsMyRank } | null = null;
 /** 小红书容器胶囊避让缓存，由 applyCapsuleInsets 异步写入 */
 let xhsCapsuleInsets: { top: number; right: number } = { top: 0, right: 0 };
+/** 按容器实例缓存赞赏版本探测结果，避免重复调用 getLaunchOptions */
+const xhsRewardSupportCache = new WeakMap<XhsMiniToolLike, Promise<boolean>>();
+let pendingXhsReward = false;
+
+function getXhsRoot(): XhsLike | null {
+  const g = globalThis as unknown as { xhs?: XhsLike };
+  return g.xhs && typeof g.xhs === 'object' ? g.xhs : null;
+}
 
 function getXhsMiniTool(): XhsMiniToolLike | null {
-  const g = globalThis as unknown as { xhs?: XhsLike };
-  return g.xhs && typeof g.xhs === 'object' && g.xhs.miniTool && typeof g.xhs.miniTool === 'object'
-    ? g.xhs.miniTool
+  const root = getXhsRoot();
+  return root && root.miniTool && typeof root.miniTool === 'object'
+    ? root.miniTool
     : null;
 }
 
@@ -376,5 +404,51 @@ export const platform = {
   hasXhsShare(): boolean {
     const mt = getXhsMiniTool();
     return !!(mt?.share || mt?.postNote);
+  },
+
+  /**
+   * 检测当前小红书客户端是否支持官方赞赏（需存在 rewardAuthor 方法且客户端版本 >= 9.53.3）。
+   * 同步优先读取 window.xhs.launchOptions，不可用时异步回退 getLaunchOptions。
+   */
+  canXhsRewardAuthor(): Promise<boolean> {
+    const root = getXhsRoot();
+    const mt = getXhsMiniTool();
+    if (!root || !mt || typeof mt.rewardAuthor !== 'function') return Promise.resolve(false);
+    const cached = xhsRewardSupportCache.get(mt);
+    if (cached) return cached;
+    const probe = (async () => {
+      let bv: unknown = root.launchOptions?.miniToolEnv?.buildVersion;
+      if (!parseXhsClientVersion(bv) && typeof mt.getLaunchOptions === 'function') {
+        try {
+          const opts = await mt.getLaunchOptions();
+          bv = opts?.miniToolEnv?.buildVersion;
+        } catch {
+          return false;
+        }
+      }
+      return parseXhsClientVersion(bv) >= XHS_REWARD_MIN_VERSION;
+    })();
+    xhsRewardSupportCache.set(mt, probe);
+    return probe;
+  },
+
+  /**
+   * 调起小红书小工具官方赞赏流程（仅由用户主动点击触发）。
+   * 成功回调不含金额或支付状态，仅用于温和致谢，绝不作为解锁/付费凭证。
+   */
+  async xhsRewardAuthor(): Promise<'ok' | 'unsupported' | 'failed'> {
+    if (pendingXhsReward) return 'failed';
+    const supported = await this.canXhsRewardAuthor();
+    const mt = getXhsMiniTool();
+    if (!supported || !mt || typeof mt.rewardAuthor !== 'function') return 'unsupported';
+    pendingXhsReward = true;
+    try {
+      const res = await mt.rewardAuthor();
+      return !res || !res.errMsg || res.errMsg.includes(':ok') ? 'ok' : 'failed';
+    } catch {
+      return 'failed';
+    } finally {
+      pendingXhsReward = false;
+    }
   },
 };

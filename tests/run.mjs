@@ -2256,4 +2256,73 @@ assert.equal(uOld.unread(), false);
 uOld.dismiss();
 assert.equal(updatesMem.get('night_market_chef_updates_wx'), '20991231001', '旧包不得覆盖更新版本的已读进度');
 
+// 小红书官方赞赏能力（9.53.3+ 版本门禁、默认隐藏与安全降级）
+{
+  const modalsSrc = readFileSync('web/modals.ts', 'utf8');
+  assert.ok(modalsSrc.includes('class="menu-age-link hidden" id="btn-reward-menu"'), '首页赞赏入口默认必须隐藏，仅小红书 9.53.3+ 展示');
+  assert.ok(modalsSrc.includes('class="btn btn-tip hidden" id="btn-reward-receipt"'), '小票赞赏入口默认必须隐藏，仅小红书 9.53.3+ 展示');
+  const platBundle = await build({
+    entryPoints: ['assets/scripts/platform.ts'],
+    bundle: true,
+    format: 'cjs',
+    write: false,
+  });
+  const fakeGlobal = { xhs: undefined };
+  const platMod = { exports: {} };
+  runInNewContext(platBundle.outputFiles[0].text, {
+    module: platMod,
+    exports: platMod.exports,
+    globalThis: fakeGlobal,
+    window: fakeGlobal,
+    Date,
+    Math,
+    Number,
+    Promise,
+    WeakMap,
+    Array,
+    JSON,
+    setTimeout,
+    clearTimeout,
+  });
+  const { platform: plat, parseXhsClientVersion, XHS_REWARD_MIN_VERSION } = platMod.exports;
+  assert.equal(XHS_REWARD_MIN_VERSION, 9533);
+  assert.equal(parseXhsClientVersion(9533001), 9533);
+  assert.equal(parseXhsClientVersion('9532999'), 9532);
+  assert.equal(parseXhsClientVersion(undefined), 0);
+
+  // 非小红书环境
+  assert.equal(await plat.canXhsRewardAuthor(), false);
+  assert.equal(await plat.xhsRewardAuthor(), 'unsupported');
+
+  // 低版本客户端（9.53.2）：即使存在方法也必须拒绝调用
+  let lowCalled = 0;
+  fakeGlobal.xhs = {
+    launchOptions: { miniToolEnv: { buildVersion: 9532999 } },
+    miniTool: { rewardAuthor: async () => { lowCalled++; return { errMsg: 'rewardAuthor:ok' }; } },
+  };
+  assert.equal(await plat.canXhsRewardAuthor(), false, '低于 9.53.3 的小红书客户端不得展示赞赏入口');
+  assert.equal(await plat.xhsRewardAuthor(), 'unsupported');
+  assert.equal(lowCalled, 0, '低于 9.53.3 不得触发 rewardAuthor');
+
+  // 同步版本 9.53.3+：正常调起
+  let syncCalled = 0;
+  fakeGlobal.xhs = {
+    launchOptions: { miniToolEnv: { buildVersion: 9533004 } },
+    miniTool: { rewardAuthor: async () => { syncCalled++; return { errMsg: 'rewardAuthor:ok' }; } },
+  };
+  assert.equal(await plat.canXhsRewardAuthor(), true);
+  assert.equal(await plat.xhsRewardAuthor(), 'ok');
+  assert.equal(syncCalled, 1);
+
+  // 异步 getLaunchOptions 回退 + 异常降级
+  fakeGlobal.xhs = {
+    miniTool: {
+      getLaunchOptions: async () => ({ miniToolEnv: { buildVersion: '9540001' } }),
+      rewardAuthor: async () => { throw new Error('cancel'); },
+    },
+  };
+  assert.equal(await plat.canXhsRewardAuthor(), true);
+  assert.equal(await plat.xhsRewardAuthor(), 'failed');
+}
+
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、角色/秘方/增益/味觉反应/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

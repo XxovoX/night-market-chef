@@ -7,6 +7,12 @@ interface Release {
 
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
+  const xhsReward = {
+    date: '2026-12-25', revision: 1,
+    lines: [
+      '小红书端新增官方赞赏入口，收摊小票页与首页底栏均可请摊主加个餐。',
+    ],
+  };
   const latest = {
     date: '2026-12-23', revision: 2,
     lines: [
@@ -38,7 +44,9 @@ export function releases(edition: Edition): Release[] {
     tt: {date: '2026-12-21', revision: 1, lines: ['可以分享本局录像，在抖音排行榜查看名次。']},
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
-  return [latest, lastNight, previous[edition]];
+  return edition === 'web'
+    ? [xhsReward, latest, lastNight, previous[edition]]
+    : [latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {

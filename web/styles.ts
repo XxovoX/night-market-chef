@@ -249,6 +249,8 @@ dialog .modal-box{max-height:84vh;max-height:84dvh}
 .btn-reward:hover{filter:brightness(1.06)}
 .btn-reward-soft{min-height:44px;padding:8px 16px;font-size:14px;font-weight:600;background:rgba(255,214,90,.18);color:#ffe49c;border:none}
 .btn-reward-soft:hover{background:rgba(255,214,90,.26)}
+.btn-tip{min-height:40px;padding:8px 16px;font-size:13px;font-weight:500;background:rgba(243,200,122,.1);color:#f3c87a;border:1px solid rgba(243,200,122,.28)}
+.btn-tip:hover{background:rgba(243,200,122,.18);color:#ffe8b8}
 .btn-secondary{background:var(--surface-soft);color:var(--ink);font-weight:500}
 .btn-secondary:hover{background:var(--surface-hover)}
 .btn-ghost{background:transparent;color:var(--ink-muted);padding:12px 16px;font-size:14px;font-weight:500}

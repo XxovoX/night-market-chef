@@ -129,6 +129,7 @@ export function gameShell(): string {
                 <button class="menu-age-link menu-sound-link" id="btn-mute-menu" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico-sm')}<span>音效</span></button>
                 <button class="menu-age-link" id="btn-updates" type="button">更新日志</button>
                 <button class="menu-age-link" data-feedback type="button">意见反馈</button>
+                <button class="menu-age-link hidden" id="btn-reward-menu" type="button">赞赏</button>
                 <button class="menu-age-link hidden" id="btn-share-app" type="button">分享</button>
                 <button class="menu-age-link" id="btn-age-tip" type="button">适龄提示 8+</button>
               </div>
@@ -293,6 +294,7 @@ export function gameShell(): string {
               <button class="btn btn-secondary" id="btn-save-receipt" type="button">保存小票</button>
               <button class="btn btn-secondary" id="btn-home-receipt" type="button">返回首页</button>
             </div>
+            <button class="btn btn-tip hidden" id="btn-reward-receipt" type="button">${ico(UI_ICONS.redpacket, 'ico-sm')} 请摊主加个餐</button>
           </div>
         </div>
       </div>

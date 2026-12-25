@@ -1062,9 +1062,17 @@ export function mountWebGame() {
     sEl.classList.toggle('hidden', !hasAnySyn);
   }
 
+  function syncXhsRewardEntry() {
+    void platform.canXhsRewardAuthor().then((ok) => {
+      $('btn-reward-menu').classList.toggle('hidden', !ok);
+      $('btn-reward-receipt').classList.toggle('hidden', !ok);
+    });
+  }
+
   function refreshMenu() {
-    // 小红书容器展示官方分享入口
+    // 小红书容器展示官方分享与赞赏入口（赞赏需客户端 9.53.3+）
     $('btn-share-app').classList.toggle('hidden', !platform.hasXhsShare());
+    syncXhsRewardEntry();
     // 里程碑达成后由系统自动入账，玩家无需再点一次「领奖」
     let autoReward = 0;
     for (let idx = 0; idx < MILESTONES.length; idx++) {
@@ -1782,6 +1790,14 @@ export function mountWebGame() {
     const ok = await platform.xhsShareCard();
     showToast(ok ? '已拉起分享' : '当前环境暂不支持分享');
   };
+  const triggerXhsReward = async () => {
+    sound.play('ui_tap');
+    const status = await platform.xhsRewardAuthor();
+    if (status === 'ok') showToast('谢谢捧场，摊主继续加火！');
+    else if (status === 'unsupported') showToast('请更新小红书至最新版后再试');
+  };
+  $('btn-reward-menu').onclick = triggerXhsReward;
+  $('btn-reward-receipt').onclick = triggerXhsReward;
   $('btn-close-receipt-preview').onclick = () => closeReceiptPreview();
   $('btn-close-receipt-preview-x').onclick = () => closeReceiptPreview();
   receiptPreviewOverlay.addEventListener('click', (e) => {
@@ -2608,6 +2624,7 @@ export function mountWebGame() {
       $('btn-double-coins').innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')} ${dblLabel}`;
       $('btn-double-coins').classList.toggle('hidden', dblMode === 'unavailable' || game.coins <= 0 || game.doubleClaimed);
       $('btn-upgrade-receipt').classList.toggle('hidden', !hasAffordableUpgrade());
+      syncXhsRewardEntry();
 
       const allBook = save.book.every(Boolean);
       $('rc-foot').textContent = game.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');
