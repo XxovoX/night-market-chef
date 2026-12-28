@@ -1122,6 +1122,48 @@ gPity.effects.onTrashFed(gPity, 0, 0, 1);
 assert.equal(gPity.effects.rolls.length, 1, '地上已满时保底继续累积，但不消耗出货骰');
 assert.ok(gPity.effects.pity > pityBeforeCap);
 
+// 用真实掉落和走位检查起吸边界，不用等回吸动画结束才判断范围。
+{
+  const makeRun = (difficulty = 0, chef = 0) => {
+    const save = restore(null);
+    save.chefs[chef] = true;
+    const run = new Game(save, undefined, undefined, undefined, 0, difficulty, chef);
+    run.seeded = true;
+    run.spawnIn = 999;
+    return run;
+  };
+  for (const [difficulty, radius, other] of [[0, 120, 206], [1, 100, 164], [2, 100, 164]]) {
+    const run = makeRun(difficulty);
+    const near = run.loot.add(0, radius - 1, 0);
+    const far = run.loot.add(0, radius + 20, 0);
+    near.power = far.power = 1;
+    const items = [1, 2, 3, 4].map(kind => run.loot.add(kind, other - 1, 0));
+    const outside = run.loot.add(1, other + 1, 0);
+    run.tick(1 / 60);
+    assert.equal(near.wait, 1, '进入经验圈应立刻锁定');
+    assert.equal(far.wait, 0, '经验球在圈外应留给玩家走位回收');
+    assert.ok(items.every(q => q.wait === 1) && !outside.wait, '金币、宝箱、磁铁和回复道具沿用原范围');
+    for (let i = 0; i < 8; i++) run.tick(1 / 60, 1, 0);
+    assert.equal(far.wait, 1, '主动靠近后应连续吸取');
+  }
+  const boosted = makeRun(0, 4);
+  boosted.save.mods[2] = 4;
+  boosted.passives[7] = 3;
+  boosted.hexes[mod.HEX_INDEX[27]] = true;
+  const reach = 120 * (1 + 4 * 0.12 + 3 * 0.18 + 0.25) * 1.25;
+  const inside = boosted.loot.add(0, reach - 1, 0);
+  const beyond = boosted.loot.add(0, reach + 1, 0);
+  boosted.tick(1 / 60);
+  assert.ok(inside.wait && !beyond.wait, '经验球应继承改造、调料、轻便小推车和角色的拾取加成');
+  for (const key of ['magnet', 'cat']) {
+    const run = makeRun();
+    run[key] = 0.1;
+    run.loot.add(0, 550, 0).power = 10;
+    for (let i = 0; i < 90; i++) run.tick(1 / 60);
+    assert.equal(run.xp, 14.5, '全屏吸取到期后，已锁定的经验球仍应足额入账');
+  }
+}
+
 // 经验球就近聚合守卫：密集击杀应合并为高面额晶石而非满屏杂乱小点
 const gClump = new Game(restore(null));
 gClump.seeded = true;

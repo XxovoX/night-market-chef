@@ -2892,10 +2892,12 @@ export class Game {
       }
     }
 
-    const pickupR =
-      (this.difficulty === 0 ? 206 : 164) *
+    const pickupMul =
       (1 + 0.12 * (this.save.mods[2] || 0) + 0.18 * (this.passives[7] || 0) + (this.hasHex(27) ? 0.25 : 0)) *
       (this.characterId === 4 ? 1.25 : 1)
+    // 经验球需要主动靠近。其他掉落和走近拾取的增益仍按原范围计算。
+    const xpPickupR = (this.difficulty === 0 ? 120 : 100) * pickupMul
+    const pickupR = (this.difficulty === 0 ? 206 : 164) * pickupMul
     const xpMul =
       (this.level < 11 ? (this.difficulty === 0 ? 1.45 : 1.15) : 1) *
       (1 + 0.08 * (this.save.mods[4] || 0)) *
@@ -2953,7 +2955,8 @@ export class Game {
         }
         continue
       }
-      if (!q.wait && (this.cat > 0 || this.magnet > 0 || d < pickupR ** 2)) {
+      const pullR = q.kind === 0 ? xpPickupR : pickupR
+      if (!q.wait && (this.cat > 0 || this.magnet > 0 || d < pullR ** 2)) {
         q.wait = 1
         q.pullDelay = 0.34 // 先弹出尸体再回吸，掉落在人群上能被看见
       }
