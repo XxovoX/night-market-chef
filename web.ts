@@ -47,6 +47,7 @@ import {
   spiceTotalEffect,
   spices,
   starterTraits,
+  formatPickupLine,
   formatStoveLine,
 } from './assets/scripts/game';
 import {
@@ -115,10 +116,18 @@ function persistPrefs(prefs: Prefs) {
   }
 }
 
+function pickupShopLine(lv: number): string {
+  const current = formatPickupLine(lv).split(' · ');
+  const next = formatPickupLine(Math.min(MAX_MOD_LEVEL, lv + 1)).split(' · ');
+  return next.map((line, i) => {
+    if (!lv || lv === MAX_MOD_LEVEL) return `<strong>${line}</strong>`;
+    return `${current[i]}→<strong>${line.slice(line.lastIndexOf('+') + 1)}</strong>`;
+  }).join('<br>');
+}
+
 function modStatText(idx: number, lv: number): string {
   if (idx === 0) return formatStoveLine(lv);
   if (idx === 1) return `移速 +${lv * 3}%`;
-  if (idx === 2) return `拾取范围 +${lv * 12}%`;
   if (idx === 3) return `耐心上限 +${lv * 15}`;
   if (idx === 4) {
     const rr = (lv >= 3 ? 1 : 0) + (lv >= 6 ? 1 : 0) + (lv >= 8 ? 1 : 0);
@@ -1180,11 +1189,14 @@ export function mountWebGame() {
       const maxed = lv >= MAX_MOD_LEVEL;
       const lack = Math.max(0, cost - save.coins);
       const pips = Array.from({ length: MAX_MOD_LEVEL }, (_, p) => `<span class="shop-pip${p < lv ? ' on' : ''}"></span>`).join('');
-      const statLine = maxed
-        ? `当前 <strong>${modStatText(i, lv)}</strong> · 已满级`
-        : lv === 0
-          ? `升至 Lv.1：<strong>${modStatText(i, 1)}</strong>`
-          : `${modStatText(i, lv)} → <strong>${modStatText(i, lv + 1)}</strong>`;
+      const statLine =
+        i === 2
+          ? pickupShopLine(lv)
+          : maxed
+            ? `当前 <strong>${modStatText(i, lv)}</strong> · 已满级`
+            : lv === 0
+              ? `升至 Lv.1：<strong>${modStatText(i, 1)}</strong>`
+              : `${modStatText(i, lv)} → <strong>${modStatText(i, lv + 1)}</strong>`;
       const btnLabel = maxed ? '已满级' : `升级 · ${cost} 金币`;
       const btnCls = `buy-btn${maxed ? ' maxed' : lack > 0 ? ' lack' : ''}`;
       const row = document.createElement('div');

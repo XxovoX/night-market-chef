@@ -17,7 +17,7 @@ import { BOSS_PRESSURE, CAMERA_ATTACKS, CAMERA_MOVES, type CameraShot, SELFIE, S
 import { ARENA_HALF_W, ARENA_MAX_Y, ARENA_MIN_Y, BOSS_MAX_HP, BOSS_SPAWN_TIME, MAX_SLOTS, MAX_WEAPON_LV, TAU, WEAPON_COUNT } from '../data/constants'
 import { CURRENT_CITY } from '../data/chapters'
 import { BARREL_BUFF_CHANCE, BUFF_PICKUP_RATIO, LOOT_BUFF, RIDER_BARREL_BUFF_COUNT } from '../data/buffDrops'
-import { DIFFICULTIES, type IDifficulty } from '../data/meta'
+import { DIFFICULTIES, ITEM_PICKUP_PER_LEVEL, XP_PICKUP_PER_LEVEL, type IDifficulty } from '../data/meta'
 import { CHARACTERS, syncCharacterUnlocks } from '../data/characters'
 import { ADV_SPICE_BASE, BRANCH_BASE, GOLDEN_PERKS, MASTERY_BASE } from '../data/recipes'
 import { WEAPON_TASTE, dishes, packageNames, SYNERGY_INFO, type SynergyId, type TasteId } from '../data/weapons'
@@ -424,6 +424,16 @@ export class Game {
     if (cid === WEAPON_COUNT * 3 + 1) return 'gold'
     if (cid === WEAPON_COUNT * 3 + 2) return 'prism'
     return HEX_AUGMENTS.find((h) => h.id === cid)?.tier ?? 'silver'
+  }
+
+  // 只收窄大喇叭对经验球的加成，局内调料和绝活始终按基础半径加算。
+  private pickupRadius(base: number, perLevel: number) {
+    const bonus = perLevel * (this.save.mods[2] || 0) + 18 * (this.passives[7] || 0) + (this.hasHex(27) ? 25 : 0)
+    return base * (1 + bonus / 100) * (this.characterId === 4 ? 1.25 : 1)
+  }
+
+  get xpPickupRadius() {
+    return this.pickupRadius(this.difficulty === 0 ? 120 : 100, XP_PICKUP_PER_LEVEL)
   }
 
   get need() {
@@ -2892,12 +2902,8 @@ export class Game {
       }
     }
 
-    const pickupMul =
-      (1 + 0.12 * (this.save.mods[2] || 0) + 0.18 * (this.passives[7] || 0) + (this.hasHex(27) ? 0.25 : 0)) *
-      (this.characterId === 4 ? 1.25 : 1)
-    // 经验球需要主动靠近。其他掉落和走近拾取的增益仍按原范围计算。
-    const xpPickupR = (this.difficulty === 0 ? 120 : 100) * pickupMul
-    const pickupR = (this.difficulty === 0 ? 206 : 164) * pickupMul
+    const xpPickupR = this.xpPickupRadius
+    const pickupR = this.pickupRadius(this.difficulty === 0 ? 206 : 164, ITEM_PICKUP_PER_LEVEL)
     const xpMul =
       (this.level < 11 ? (this.difficulty === 0 ? 1.45 : 1.15) : 1) *
       (1 + 0.08 * (this.save.mods[4] || 0)) *

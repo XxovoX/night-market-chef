@@ -16,6 +16,7 @@ import {
   advancedSpices,
   buy,
   dishes,
+  formatPickupLine,
   formatStoveLine,
   isAdvancedSpiceUnlocked,
   isCharacterUnlocked,
@@ -53,7 +54,7 @@ export const menuState = {
 export function modStatText(idx: number, lv: number): string {
   if (idx === 0) return formatStoveLine(lv);
   if (idx === 1) return `移速 +${lv * 3}%`;
-  if (idx === 2) return `拾取范围 +${lv * 12}%`;
+  if (idx === 2) return formatPickupLine(lv);
   if (idx === 3) return `耐心上限 +${lv * 15}`;
   if (idx === 4) {
     const rr = (lv >= 3 ? 1 : 0) + (lv >= 6 ? 1 : 0) + (lv >= 8 ? 1 : 0);
@@ -548,7 +549,12 @@ export function renderShopModal(a: Api) {
       : lv === 0
         ? `升至 Lv.1：${modStatText(i, 1)}`
         : `${modStatText(i, lv)} → ${modStatText(i, lv + 1)}`;
-    const statLines = wrapLines(statLine, w - 232, 21, 500, 'sans');
+    const statLines = i === 2
+      ? modStatText(i, maxed ? lv : lv + 1).split(' · ').map((line, j) => {
+          if (!lv || maxed) return line;
+          return modStatText(i, lv).split(' · ')[j] + ' → ' + line.slice(line.lastIndexOf(' ') + 1);
+        })
+      : wrapLines(statLine, w - 232, 21, 500, 'sans');
     const rowH = 158 + Math.max(0, statLines.length - 1) * 30;
     fillRR(x, cy, w, rowH, 24, menuState.justBoughtIdx === i ? 'rgba(255,214,90,0.12)' : 'rgba(255,255,255,0.045)');
     if (menuState.justBoughtIdx === i) {

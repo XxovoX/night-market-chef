@@ -1,10 +1,17 @@
 import type { Save } from '../core/types'
 
+export const XP_PICKUP_PER_LEVEL = 3
+export const ITEM_PICKUP_PER_LEVEL = 12
+
+export function formatPickupLine(level: number) {
+  return `经验球范围 +${level * XP_PICKUP_PER_LEVEL}% · 其他拾取范围 +${level * ITEM_PICKUP_PER_LEVEL}%`
+}
+
 export const mods = ['炉灶火力', '防滑车轮', '叫卖大喇叭', '招牌稳固', '备菜效率', '旺火炉芯']
 export const benefits = [
   '基础投喂 +2% · 局内成长最高 +16%',
   '移速 +3%',
-  '拾取范围 +12%',
+  formatPickupLine(1),
   '耐心上限 +15',
   '经验 +8% · Lv.3/6/8重随+1',
   '爆发所需锅气 -3',

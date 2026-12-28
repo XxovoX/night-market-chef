@@ -1146,15 +1146,31 @@ assert.ok(gPity.effects.pity > pityBeforeCap);
     for (let i = 0; i < 8; i++) run.tick(1 / 60, 1, 0);
     assert.equal(far.wait, 1, '主动靠近后应连续吸取');
   }
-  const boosted = makeRun(0, 4);
-  boosted.save.mods[2] = 4;
-  boosted.passives[7] = 3;
-  boosted.hexes[mod.HEX_INDEX[27]] = true;
-  const reach = 120 * (1 + 4 * 0.12 + 3 * 0.18 + 0.25) * 1.25;
-  const inside = boosted.loot.add(0, reach - 1, 0);
-  const beyond = boosted.loot.add(0, reach + 1, 0);
-  boosted.tick(1 / 60);
-  assert.ok(inside.wait && !beyond.wait, '经验球应继承改造、调料、轻便小推车和角色的拾取加成');
+  assert.equal(mod.formatPickupLine(MAX_MOD_LEVEL), '经验球范围 +24% · 其他拾取范围 +96%');
+  assert.equal(mod.benefits[2], mod.formatPickupLine(1));
+  // 满改起步、逐步成型和翔叔极限。保留调料和绝活的完整收益，其他掉落沿用旧半径。
+  for (const [difficulty, chef, lv, candy, cart, reach] of [
+    [0, 0, 4, 0, false, 134.4],
+    [0, 0, 8, 0, false, 148.8],
+    [0, 0, 8, 1, true, 200.4],
+    [0, 0, 8, 3, true, 243.6],
+    [0, 4, 8, 3, true, 304.5],
+    [1, 0, 8, 3, true, 203],
+    [2, 4, 8, 3, true, 253.75],
+  ]) {
+    const run = makeRun(difficulty, chef);
+    run.save.mods[2] = lv;
+    run.passives[7] = candy;
+    run.hexes[mod.HEX_INDEX[27]] = cart;
+    const other = (difficulty ? 164 : 206) * (1 + lv * 0.12 + candy * 0.18 + (cart ? 0.25 : 0)) * (chef === 4 ? 1.25 : 1);
+    const xp = run.loot.add(0, reach - 0.1, 0);
+    const farXp = run.loot.add(0, reach + 0.1, 0);
+    const coin = run.loot.add(1, other - 0.1, 0);
+    const farMagnet = run.loot.add(3, other + 0.1, 0);
+    run.tick(1 / 60);
+    assert.ok(xp.wait && !farXp.wait, `检查经验球半径 ${reach}，难度 ${difficulty}，角色 ${chef}`);
+    assert.ok(coin.wait && !farMagnet.wait, '经验球调优不得改变其他拾取范围');
+  }
   for (const key of ['magnet', 'cat']) {
     const run = makeRun();
     run[key] = 0.1;
