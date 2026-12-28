@@ -58,6 +58,7 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── web/modals.ts               页面骨架 gameShell
   ├── web/receipt.ts              小票文案与小票 PNG
   ├── web/dash.ts                 三端共用的颠勺手势与落点预览
+  ├── web/combat-fx.ts            共用战斗特效图集、主菜弹道、汤池与拾取反馈
   └── web/renderer.ts             增益掉落几何图标与屏外标记字
 wx/                             微信小游戏原生 Canvas 2D 客户端（复用同一份引擎与资源）
   ├── wx/main.ts                  入口：状态机、主循环、触摸/键盘、存档与激励闭环

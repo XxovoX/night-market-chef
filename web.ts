@@ -1,3 +1,4 @@
+import { makeCombatFx } from './web/combat-fx';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
 import {
@@ -175,10 +176,6 @@ export function mountWebGame() {
   // 动态渲染清晰度（1 = 设备物理像素对齐，上限 1.5x；卡顿时自动降到 0.65）
   let renderQuality = 1;
   let lanternGlowGrad: CanvasGradient | null = null;
-  const shotGrad: {
-    tea?: CanvasGradient;
-    teaEvo?: CanvasGradient;
-  } = {};
   let lastChoicesKey = '';
   let lastSlotKey = '';
   let lastSynHtml = '';
@@ -401,11 +398,6 @@ export function mountWebGame() {
   ['./sprites/ui/card_silver.png', './sprites/ui/card_gold.png', './sprites/ui/card_prism.png', UI_ICONS.stamp].forEach(loadImg);
   CHEF_ICONS.forEach(loadImg);
   const dishSprites = DISH_ICONS.map((src) => loadImg(src));
-  const steamerSprite = dishSprites[1];
-  const hotpotSprite = dishSprites[2];
-  const beefballSprite = dishSprites[3];
-  const noodleSprite = dishSprites[4];
-  const dragonSprite = dishSprites[7];
   const catPack = loadSpritePack('./sprites/guest_cat.png', ['flash', 'fire', 'slow', 'fed']);
   const catSprite = catPack.base;
   const guestPacks: (SpritePack | null)[] = [
@@ -448,42 +440,7 @@ export function mountWebGame() {
     [0.75, 'rgba(255,92,92,0.32)'],
     [1, 'rgba(255,64,64,0)'],
   ]);
-  const hotpotPoolTex = makeRadialTex(128, [
-    [0, 'rgba(245,76,28,0.52)'],
-    [0.62, 'rgba(186,28,18,0.42)'],
-    [1, 'rgba(120,14,12,0)'],
-  ]);
-  const hotpotPoolEvoTex = makeRadialTex(128, [
-    [0, 'rgba(255,152,38,0.62)'],
-    [0.62, 'rgba(186,28,18,0.42)'],
-    [1, 'rgba(120,14,12,0)'],
-  ]);
-  const whiteBrothPoolTex = makeRadialTex(128, [
-    [0, 'rgba(255,250,235,0.58)'],
-    [0.62, 'rgba(220,236,214,0.42)'],
-    [1, 'rgba(180,210,185,0)'],
-  ]);
-  const aromaWaveTex = makeRadialTex(128, [
-    [0, 'rgba(0,0,0,0)'],
-    [0.55, 'rgba(0,0,0,0)'],
-    [0.75, 'rgba(74,222,128,0.28)'],
-    [0.93, 'rgba(134,239,172,0.5)'],
-    [1, 'rgba(0,0,0,0)'],
-  ]);
-  const aromaWaveEvoTex = makeRadialTex(128, [
-    [0, 'rgba(0,0,0,0)'],
-    [0.55, 'rgba(0,0,0,0)'],
-    [0.75, 'rgba(217,70,239,0.32)'],
-    [0.93, 'rgba(255,214,90,0.55)'],
-    [1, 'rgba(0,0,0,0)'],
-  ]);
-  const dashWaveTex = makeRadialTex(128, [
-    [0, 'rgba(255,224,110,0)'],
-    [0.52, 'rgba(255,214,90,0)'],
-    [0.74, 'rgba(255,158,64,0.34)'],
-    [0.88, 'rgba(255,236,156,0.72)'],
-    [1, 'rgba(255,214,90,0)'],
-  ]);
+  const combat = makeCombatFx();
   const buffAuraTex = makeRadialTex(128, [
     [0, 'rgba(255,224,128,0.54)'],
     [0.45, 'rgba(255,176,68,0.24)'],
@@ -583,40 +540,7 @@ export function mountWebGame() {
   const xpTrailTex = makeCometTex('rgba(56,189,248,0)', 'rgba(56,189,248,0.45)', 'rgba(224,242,254,0.92)');
   const xpBigTrailTex = makeCometTex('rgba(168,85,247,0)', 'rgba(110,231,183,0.52)', 'rgba(245,208,254,0.94)');
   const coinTrailTex = makeCometTex('rgba(255,176,32,0)', 'rgba(255,196,64,0.5)', 'rgba(255,248,196,0.94)');
-  const skewerTrailTex = makeCometTex('rgba(255,96,24,0)', 'rgba(255,126,44,0.62)', 'rgba(255,244,200,0.94)');
-  const skewerEvoTrailTex = makeCometTex('rgba(255,168,36,0)', 'rgba(255,214,90,0.72)', 'rgba(255,252,224,0.96)');
-  const beefTrailTex = makeCometTex('rgba(255,188,64,0)', 'rgba(255,206,96,0.5)', 'rgba(255,244,192,0.86)');
   const dashTrailTex = makeCometTex('rgba(255,152,48,0)', 'rgba(255,204,84,0.48)', 'rgba(255,248,210,0.82)');
-
-  function makeBladeSpinTex(): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d')!;
-    // 双弧渐隐月牙风刃（完全替代生硬细弧线）
-    for (let k = 0; k < 2; k++) {
-      g.save();
-      g.translate(64, 64);
-      g.rotate(k * Math.PI);
-      const steps = 18;
-      for (let i = 0; i < steps; i++) {
-        const u0 = i / steps;
-        const u1 = (i + 1) / steps;
-        const a0 = u0 * Math.PI * 0.85;
-        const a1 = u1 * Math.PI * 0.85;
-        const alpha = Math.sin(u1 * Math.PI) * 0.55;
-        const w = 1.5 + Math.sin(u1 * Math.PI) * 9.5;
-        g.strokeStyle = `rgba(255, 224, 128, ${alpha.toFixed(3)})`;
-        g.lineWidth = w;
-        g.lineCap = 'round';
-        g.beginPath();
-        g.arc(0, 0, 48, a0, a1);
-        g.stroke();
-      }
-      g.restore();
-    }
-    return c;
-  }
-  const bladeSpinTex = makeBladeSpinTex();
 
   function makeChargeLaneTex(): HTMLCanvasElement {
     const c = document.createElement('canvas');
@@ -908,8 +832,6 @@ export function mountWebGame() {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     if (game) game.height = viewH;
     lanternGlowGrad = null;
-    delete shotGrad.tea;
-    delete shotGrad.teaEvo;
   }
 
   function openShop(fromReceipt = false) {
@@ -2716,8 +2638,11 @@ export function mountWebGame() {
                 ? teaMistTex
                 : sugarPoolTex;
       ctx.drawImage(tex, -hz.r, -hz.r, hz.r * 2, hz.r * 2);
+      combat.residue(ctx, hz, game.clock);
       ctx.restore();
     }
+
+    combat.ground(ctx, game, visL, visT, visR, visB);
 
     // 1.8 Boss 二阶段追踪强光聚光灯（柔和脉动聚光贴图，无硬描边）
     for (const sp of game.spotlights) {
@@ -2774,38 +2699,8 @@ export function mountWebGame() {
       }
       ctx.save();
       ctx.translate(q.x, q.y);
-      if (q.kind === 2) {
-        // 大胃王礼盒：柔和贴地金晕 + 轻浮呼吸
-        const lift = Math.sin(now * 0.0055 + q.id) * 3.5;
-        ctx.drawImage(buffAuraTex, -32, -26, 64, 64);
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(0, 12, 13 - lift * 0.4, 4.5, 0, 0, TAU);
-        ctx.fill();
-        ctx.translate(0, -lift);
-        ctx.fillStyle = '#ff9f1c';
-        ctx.strokeStyle = '#fff3b0';
-        ctx.lineWidth = 2.5;
-        drawRoundedRect(-14, -12, 28, 24, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff3b0';
-        ctx.fillRect(-14, -2, 28, 4);
-      } else if (q.kind === 3) {
-        // 全屏吸金磁铁：柔和光晕底座 + 悬浮
-        const lift = Math.sin(now * 0.006 + q.id) * 3;
-        ctx.drawImage(buffAuraTex, -28, -24, 56, 56);
-        ctx.translate(0, -lift);
-        ctx.strokeStyle = '#ff4d4f';
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, 0, 11, Math.PI, 0);
-        ctx.stroke();
-        ctx.lineCap = 'butt';
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(-14, 0, 6, 8);
-        ctx.fillRect(8, 0, 6, 8);
+      if (q.kind === 2 || q.kind === 3) {
+        combat.reward(ctx, q.kind, now * 0.0055 + q.id);
       } else if (q.kind === 5) {
         // 类幸存者风格稀有增益：贴地柔和暖金光晕 + 缓慢扩散涟漪 + 悬浮呼吸阴影 + 上升微星（完全去掉突兀竖光条）
         const phase = (now * 0.00075 + q.id * 0.37) % 1;
@@ -2842,115 +2737,6 @@ export function mountWebGame() {
         }
       }
       ctx.restore();
-    }
-
-    // 2. 牛油火锅（抛物线飞锅 + 柔和落点光斑 + 多层沸腾红油池）与臭豆腐香气波（kind === 6）与颠勺气浪（kind === 8）
-    for (const q of game.shots.items) {
-      if (q.x < visL - 200 || q.x > visR + 200 || q.y < visT - 200 || q.y > visB + 200) continue;
-      if (q.kind === 2) {
-        const isEvo = game.weapons[2] === 6;
-        const flyDur = 0.36;
-        if (q.age < flyDur) {
-          // 飞行阶段：柔和红光落点光斑 + 高抛旋转手绘铜锅（告别虚线圈）
-          const u = q.age / flyDur;
-          const arcH = Math.sin(u * Math.PI) * 95;
-          const warnR = q.r * (0.42 + 0.58 * u);
-          ctx.save();
-          ctx.globalAlpha = 0.45 + 0.45 * u;
-          ctx.drawImage(hotpotWarnTex, q.tx - warnR, q.ty - warnR, warnR * 2, warnR * 2);
-          ctx.restore();
-
-          ctx.save();
-          ctx.translate(q.x, q.y - arcH);
-          ctx.rotate(u * TAU * 1.2);
-          const sc = 0.85 + Math.sin(u * Math.PI) * 0.45;
-          ctx.scale(sc, sc);
-          if (hotpotSprite.complete && hotpotSprite.naturalWidth > 0) {
-            ctx.drawImage(hotpotSprite, -28, -28, 56, 56);
-          } else {
-            ctx.fillStyle = '#d9480f';
-            ctx.beginPath();
-            ctx.arc(0, 0, 18, 0, TAU);
-            ctx.fill();
-          }
-          ctx.restore();
-          continue;
-        }
-        // 落地沸腾池：区分红油灼烧池与鸳鸯白汤减速池（用双层柔光热浪与晶莹气泡替代虚线和空心细圆）
-        const isWhiteBroth = q.mark === 1;
-        const fade = Math.min(1, q.life / 0.45);
-        ctx.save();
-        ctx.globalAlpha = fade;
-        ctx.translate(q.x, q.y);
-        const pulseScale = 1 + Math.sin(q.age * 5.5 + q.id) * 0.03;
-        const pr = q.r * pulseScale;
-        ctx.drawImage(isWhiteBroth ? whiteBrothPoolTex : isEvo ? hotpotPoolEvoTex : hotpotPoolTex, -pr, -pr, pr * 2, pr * 2);
-        // 柔和边缘热浪呼吸环
-        ctx.save();
-        ctx.globalAlpha = fade * (isEvo ? 0.52 : 0.34);
-        ctx.drawImage(isWhiteBroth ? teaMistTex : dashWaveTex, -pr * 0.98, -pr * 0.98, pr * 1.96, pr * 1.96);
-        ctx.restore();
-
-        // 翻滚晶莹油泡（柔光实体气泡 + 高光点，告别空心细圆线）
-        for (let b = 0; b < 5; b++) {
-          const phase = (q.age * 1.55 + b * 0.37) % 1;
-          const ang = b * 1.25 + q.id;
-          const br = q.r * (0.2 + 0.52 * ((b * 0.29) % 1));
-          const bx = Math.cos(ang) * br;
-          const by = Math.sin(ang) * br;
-          const bubR = 3.2 + Math.sin(phase * Math.PI) * 5.2;
-          const ba = Math.sin(phase * Math.PI) * 0.72;
-          ctx.fillStyle = isWhiteBroth
-            ? `rgba(245, 252, 240, ${ba.toFixed(2)})`
-            : `rgba(255, 198, 96, ${ba.toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(bx, by, bubR, 0, TAU);
-          ctx.fill();
-          ctx.fillStyle = `rgba(255, 253, 240, ${(ba * 0.95).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(bx - bubR * 0.3, by - bubR * 0.3, Math.max(1.2, bubR * 0.32), 0, TAU);
-          ctx.fill();
-        }
-        if (hotpotSprite.complete && hotpotSprite.naturalWidth > 0) {
-          ctx.globalAlpha = fade * 0.78;
-          const bob = Math.sin(q.age * 9) * 2;
-          ctx.drawImage(hotpotSprite, -22, -22 + bob, 44, 44);
-        }
-        ctx.restore();
-      } else if (q.kind === 6) {
-        // 臭豆腐螺蛳粉：双层柔光羽化香气波 + 边缘香气云团（告别粗虚线圆环）
-        const isEvo = game.weapons[6] === 6;
-        const progress = Math.min(1, q.age / 0.38);
-        const curR = q.r * (0.25 + 0.75 * progress);
-        const alpha = Math.max(0, 1 - progress * 0.88);
-        ctx.save();
-        ctx.translate(q.x, q.y);
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(isEvo ? aromaWaveEvoTex : aromaWaveTex, -curR, -curR, curR * 2, curR * 2);
-        const innerR = curR * 0.84;
-        ctx.globalAlpha = alpha * 0.65;
-        ctx.drawImage(isEvo ? aromaWaveEvoTex : aromaWaveTex, -innerR, -innerR, innerR * 2, innerR * 2);
-        // 6 团柔和飘散香气云团
-        const puffTex = isEvo ? tofuGlowTex : teaMistTex;
-        for (let p = 0; p < 6; p++) {
-          const ang = (TAU * p) / 6 + q.age * 2.2 + q.id;
-          const px = Math.cos(ang) * curR * 0.86;
-          const py = Math.sin(ang) * curR * 0.86;
-          const pr = 16 + progress * 14;
-          ctx.globalAlpha = alpha * 0.52;
-          ctx.drawImage(puffTex, px - pr, py - pr, pr * 2, pr * 2);
-        }
-        ctx.restore();
-      } else if (q.kind === 8) {
-        // 颠勺滑步起跳锅气柔光冲击波（告别单薄空心圈）
-        const progress = Math.min(1, q.age / 0.28);
-        const curR = q.r * (0.32 + 0.72 * progress);
-        ctx.save();
-        ctx.translate(q.x, q.y);
-        ctx.globalAlpha = Math.max(0, 1 - progress);
-        ctx.drawImage(dashWaveTex, -curR, -curR, curR * 2, curR * 2);
-        ctx.restore();
-      }
     }
 
     // 4. 食客渲染（含预警光带、拍客闪光扇区、Q弹动画、饱腹进度条、吃饱开心离场；普通气泡限量+宽度缓存，零重复 measureText）
@@ -3226,12 +3012,6 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 5.5 远程敌方弹幕（拍客金白闪光弹 & Boss/精英红色差评弹；屏外剔除）
-    for (const b of game.enemyBullets) {
-      if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;
-      light.drawBullet(ctx, b);
-    }
-
     // 5.8 颠勺滑步柔焰气浪残影（告别粗黄直线段）
     if (game.dashTrail > 0) {
       const alpha = Math.max(0, Math.min(1, game.dashTrail / 0.26));
@@ -3287,6 +3067,7 @@ export function mountWebGame() {
     if (game.shield > 0) {
       const sr = 62 + Math.sin(now * 0.008) * 2;
       ctx.drawImage(shieldDomeTex, -sr, -sr, sr * 2, sr * 2);
+      combat.shield(ctx, sr, now);
     }
     light.drawStove(ctx, game);
     ctx.fillStyle = 'rgba(0,0,0,0.36)';
@@ -3374,139 +3155,16 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    // 7. 环绕蒸笼（weapon 1，使用真实手绘蒸笼贴图）
-    game.orbit((o) => {
-      const isEvo = game!.weapons[1] === 6;
-      ctx.save();
-      ctx.translate(o.x, o.y);
-      if (isEvo) {
-        ctx.fillStyle = 'rgba(255, 214, 90, 0.35)';
-        ctx.beginPath();
-        ctx.arc(0, 0, 26, 0, TAU);
-        ctx.fill();
-      }
-      if (steamerSprite.complete && steamerSprite.naturalWidth > 0) {
-        ctx.drawImage(steamerSprite, -24, -24, 48, 48);
-      } else {
-        ctx.fillStyle = isEvo ? '#ffd45a' : '#e2b87b';
-        ctx.strokeStyle = '#4a2c10';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 18, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    });
-
-    // 8. 飞行投射物、高压茶柱与召唤糖画（手绘贴图 + 火焰/流光拖尾；视口外剔除 + 本地渐变缓存）
-    for (const q of game.shots.items) {
-      if (q.kind === 2 || q.kind === 6 || q.kind === 8) continue;
-      const pad = q.kind === 5 ? q.r + 60 : 130;
-      if (q.x < visL - pad || q.x > visR + pad || q.y < visT - pad || q.y > visB + pad) continue;
-      ctx.save();
-      ctx.translate(q.x, q.y);
-      ctx.rotate(q.angle);
-      if (q.kind === 0) {
-        // 炭火烤串签：柔和流焰彗尾 + 焦香肉串（告别硬三角形与简陋线条）
-        const isEvo = game.weapons[0] === 6;
-        ctx.drawImage(isEvo ? skewerEvoTrailTex : skewerTrailTex, -46, -12, 62, 24);
-        ctx.fillStyle = '#f5d9a8';
-        drawRoundedRect(-17, -1.6, 35, 3.2, 1.6);
-        ctx.fill();
-        for (let m = -8; m <= 8; m += 8) {
-          ctx.fillStyle = isEvo ? '#f59e0b' : '#c23b16';
-          ctx.beginPath();
-          ctx.arc(m, 0, 5.4, 0, TAU);
-          ctx.fill();
-          ctx.fillStyle = isEvo ? '#fef08a' : '#ff9a52';
-          ctx.beginPath();
-          ctx.arc(m - 1.5, -1.6, 2, 0, TAU);
-          ctx.fill();
-        }
-      } else if (q.kind === 3) {
-        // 手打牛肉丸：柔和弹性金光彗尾 + 旋转手绘贴图（告别硬三角形）
-        ctx.drawImage(beefTrailTex, -42, -13, 46, 26);
-        ctx.rotate(q.age * 10);
-        if (beefballSprite.complete && beefballSprite.naturalWidth > 0) {
-          const s = q.r * 2.4;
-          ctx.drawImage(beefballSprite, -s / 2, -s / 2, s, s);
-        } else {
-          ctx.fillStyle = '#8d5524';
-          ctx.beginPath();
-          ctx.arc(0, 0, q.r * 0.8, 0, TAU);
-          ctx.fill();
-        }
-      } else if (q.kind === 4) {
-        // 铁板烤冷面回旋镖：手绘烤冷面高速旋转 + 渐隐月牙风刃光环（告别单薄细弧线）
-        ctx.rotate(q.age * 13);
-        const br = q.r * 1.38;
-        ctx.drawImage(bladeSpinTex, -br, -br, br * 2, br * 2);
-        if (noodleSprite.complete && noodleSprite.naturalWidth > 0) {
-          const s = q.r * 2.1;
-          ctx.drawImage(noodleSprite, -s / 2, -s / 2, s, s);
-        } else {
-          ctx.fillStyle = '#f6c873';
-          drawRoundedRect(-q.r * 0.85, -q.r * 0.55, q.r * 1.7, q.r * 1.1, 8);
-          ctx.fill();
-        }
-      } else if (q.kind === 5) {
-        // 长嘴壶工夫茶高压茶瀑：三层流光水柱 + 末端水花（漫街茶雾分支加宽）
-        const isEvo = game.weapons[5] === 6;
-        const wide = game.hasBranch(5, 1);
-        const w = wide ? (isEvo ? 36 : 26) : isEvo ? 26 : 16;
-        if (!shotGrad.tea) {
-          const g = ctx.createLinearGradient(0, -16, 0, 16);
-          g.addColorStop(0, 'rgba(255, 196, 62, 0)');
-          g.addColorStop(0.3, 'rgba(245, 158, 11, 0.68)');
-          g.addColorStop(0.5, 'rgba(255, 253, 232, 0.96)');
-          g.addColorStop(0.7, 'rgba(245, 158, 11, 0.68)');
-          g.addColorStop(1, 'rgba(255, 196, 62, 0)');
-          shotGrad.tea = g;
-        }
-        if (!shotGrad.teaEvo) {
-          const g = ctx.createLinearGradient(0, -26, 0, 26);
-          g.addColorStop(0, 'rgba(255, 196, 62, 0)');
-          g.addColorStop(0.3, 'rgba(255, 196, 62, 0.78)');
-          g.addColorStop(0.5, 'rgba(255, 253, 232, 0.96)');
-          g.addColorStop(0.7, 'rgba(255, 196, 62, 0.78)');
-          g.addColorStop(1, 'rgba(255, 196, 62, 0)');
-          shotGrad.teaEvo = g;
-        }
-        ctx.fillStyle = isEvo ? shotGrad.teaEvo : shotGrad.tea;
-        drawRoundedRect(0, -w, q.r, w * 2, w);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 250, 224, 0.85)';
-        ctx.beginPath();
-        ctx.arc(q.r, 0, w * 0.55 + Math.sin(q.age * 35) * 3, 0, TAU);
-        ctx.fill();
-      } else if (q.kind === 7) {
-        // 糖画小兽 / 非遗金龙（真实手绘糖画金龙贴图 + 鎏金流光柔珠尾迹，告别细曲线）
-        const isEvo = game.weapons[7] === 6;
-        for (let seg = 1; seg <= 5; seg++) {
-          const u = seg / 5;
-          const sx = -seg * (isEvo ? 9.5 : 7.5);
-          const sy = Math.sin(q.age * 16 - seg * 0.7) * (3 + u * 5);
-          const sr = (isEvo ? 16 : 12) * (1.15 - u * 0.72);
-          ctx.globalAlpha = (1 - u * 0.72) * (isEvo ? 0.85 : 0.68);
-          ctx.drawImage(softSparkGoldTex, sx - sr, sy - sr, sr * 2, sr * 2);
-        }
-        ctx.globalAlpha = 1;
-        if (dragonSprite.complete && dragonSprite.naturalWidth > 0) {
-          const ds = isEvo ? 66 : 48;
-          ctx.drawImage(dragonSprite, -ds / 2, -ds / 2, ds, ds);
-        } else {
-          ctx.fillStyle = isEvo ? '#ffd65a' : '#f59e0b';
-          ctx.beginPath();
-          ctx.arc(0, 0, q.r * 0.72, 0, TAU);
-          ctx.fill();
-        }
-      }
-      ctx.restore();
-    }
+    combat.air(ctx, game, dishSprites, visL, visT, visR, visB);
 
     // 8.5 打击火花、满足爱心与锅气烟雾粒子（带视口剔除，零 save/restore 绘制）
     fx.draw(ctx, visL - 140, visT - 140, visR + 140, visB + 140);
+
+    // 8.6 远程敌方弹幕（前景层确保清晰可躲）
+    for (const b of game.enemyBullets) {
+      if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;
+      light.drawBullet(ctx, b);
+    }
 
     // 9. 弹跳投喂数字与满足飘字（离屏贴图缓存 + 零 save/restore/strokeText 绘制）
     for (const t of game.texts.items) {

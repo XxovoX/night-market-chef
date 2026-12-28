@@ -1,3 +1,4 @@
+import { drawShard } from '../../web/combat-fx';
 import { EffectKind, SoundEvent, TAU } from './game';
 
 export const DISH_ICONS = [
@@ -206,17 +207,18 @@ export class FxPool {
   trigger(kind: EffectKind, x: number, y: number, weaponIdx = 0) {
     if (kind === 'hit') {
       // 统一清脆命中闪花核心：确保每一发武器打中食客都有干脆的视觉冲击点
-      this.spawn(x, y, 0, 0, 0.14, 24, '#fff4cc', 'ring');
+      if (weaponIdx !== 2) this.spawn(x, y, 0, 0, 0.12, 20, '#fff4cc', 'ring');
       this.spawn(x, y, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 0.16, 7.5, '#ffe066', 'spark');
       // 分武器差异化命中打击感反馈
       if (weaponIdx === 1) {
         this.spawn(x, y, 0, -26, 0.28, 13, 'rgba(255,248,236,0.62)', 'smoke');
         this.spawn(x, y, 0, 0, 0.18, 28, '#f5d08a', 'ring');
       } else if (weaponIdx === 2) {
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 4; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 115, Math.sin(a) * 115 - 28, 0.26, 5, '#ff4d2e', 'dot', 180);
+          this.spawn(x, y, Math.cos(a) * 140, Math.sin(a) * 130 - 94, 0.28, 5.2, i ? '#ff8138' : '#fff7bb', 'spark', 270);
         }
+        this.spawn(x, y - 8, 0, -65, 0.38, 12, 'rgba(255, 227, 174, 0.46)', 'smoke');
       } else if (weaponIdx === 3) {
         this.spawn(x, y, 0, 0, 0.22, 40, '#ffe066', 'ring');
         this.spawn(x, y, 0, 0, 0.14, 22, '#ffffff', 'ring');
@@ -228,19 +230,19 @@ export class FxPool {
       } else if (weaponIdx === 4) {
         for (let i = 0; i < 6; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 155, Math.sin(a) * 155, 0.24, 6.2, '#fbbf24', 'spark');
+          this.spawn(x, y, Math.cos(a) * 155, Math.sin(a) * 155, 0.24, 6.2, '#acfbff', 'spark');
         }
       } else if (weaponIdx === 5) {
         for (let i = 0; i < 5; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 130, Math.sin(a) * 130, 0.22, 4.8, '#fde68a', 'spark');
+          this.spawn(x, y, Math.cos(a) * 130, Math.sin(a) * 130, 0.22, 4.8, '#73f4ff', 'spark');
         }
       } else if (weaponIdx === 6) {
         this.spawn(x, y, 0, 0, 0.28, 42, '#4ade80', 'ring');
       } else if (weaponIdx === 7) {
         for (let i = 0; i < 5; i++) {
           const a = Math.random() * TAU;
-          this.spawn(x, y, Math.cos(a) * 110, Math.sin(a) * 110, 0.28, 6.5, '#ffe066', 'spark');
+          this.spawn(x, y, Math.cos(a) * 110, Math.sin(a) * 110, 0.28, 6.5, '#ff80af', 'spark');
         }
       } else {
         for (let i = 0; i < 4; i++) {
@@ -250,7 +252,7 @@ export class FxPool {
         }
       }
     } else if (kind === 'crit') {
-      this.spawn(x, y, 0, 0, 0.24, 42, '#ffe066', 'ring');
+      if (weaponIdx !== 2) this.spawn(x, y, 0, 0, 0.2, 38, '#ffe066', 'ring');
       for (let i = 0; i < 9; i++) {
         const a = (TAU * i) / 9 + Math.random() * 0.3;
         const sp = 130 + Math.random() * 155;
@@ -381,6 +383,7 @@ export class FxPool {
   }
 
   update(dt: number) {
+    const drag = Math.pow(0.94, dt * 60);
     let n = 0;
     for (const p of this.list) {
       p.life -= dt;
@@ -388,8 +391,8 @@ export class FxPool {
       p.vy += p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= 0.94;
-      p.vy *= 0.94;
+      p.vx *= drag;
+      p.vy *= drag;
       this.list[n++] = p;
     }
     this.list.length = n;
@@ -407,10 +410,11 @@ export class FxPool {
         if (tex) {
           ctx.drawImage(tex, p.x - curR, p.y - curR, curR * 2, curR * 2);
         } else {
-          ctx.fillStyle = p.color;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 1 + 3 * t;
           ctx.beginPath();
           ctx.arc(p.x, p.y, curR, 0, TAU);
-          ctx.fill();
+          ctx.stroke();
         }
       } else if (p.shape === 'smoke') {
         const r = Math.max(4, p.size * (1.72 - t * 0.58));
@@ -438,6 +442,10 @@ export class FxPool {
       } else if (p.shape === 'spark') {
         const r = Math.max(3, p.size * (0.55 + t * 1.15));
         ctx.globalAlpha = Math.min(1, t * 1.15);
+        if (p.vx * p.vx + p.vy * p.vy > 4800) {
+          drawShard(ctx, p.x, p.y, p.vx, p.vy, p.size, p.color, t);
+          continue;
+        }
         const tex = this.getTex('spark', p.color);
         if (tex) {
           ctx.drawImage(tex, p.x - r, p.y - r, r * 2, r * 2);

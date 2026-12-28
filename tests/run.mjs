@@ -756,7 +756,7 @@ assert.ok(
 );
 assert.ok(!webSrc.includes('canvas.width = Math.round(VIEW_W * dpr)'), '不得回退到固定 750×dpr 超采样画布造成 3~4 倍像素填充');
 assert.ok(
-  webSrc.includes('makeRadialTex') && webSrc.includes('warmGlowTex') && webSrc.includes('hotpotPoolTex') && webSrc.includes('xpOrbTex') && webSrc.includes('coinOrbTex'),
+  webSrc.includes('makeRadialTex') && webSrc.includes('warmGlowTex') && webSrc.includes('makeCombatFx()') && webSrc.includes('combat.ground(') && webSrc.includes('combat.air(') && webSrc.includes('xpOrbTex') && webSrc.includes('coinOrbTex'),
   '光晕/油池/香气波/经验金币球必须走预渲染贴图，禁止每帧重建径向渐变'
 );
 assert.ok(webSrc.includes('visL') && webSrc.includes('idleSceneAccum') && !webSrc.includes('ctx.clearRect(0, 0, VIEW_W, viewH)'), 'drawScene 必须保留视口剔除、遮罩降帧并去掉冗余全屏 clearRect');

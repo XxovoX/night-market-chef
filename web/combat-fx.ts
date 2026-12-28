@@ -1,0 +1,581 @@
+import type { Game, Thing } from '../assets/scripts/game';
+import { HOTPOT_FLIGHT, TAU } from '../assets/scripts/data/constants';
+
+type Brush = CanvasRenderingContext2D;
+type Ink = string | CanvasGradient;
+const { sin, cos, PI, min, max } = Math;
+const cream = '#fff9c9';
+
+// 弧形笔触，两端收尖。只在初始化图集时采样轮廓。
+function curl(c: Brush, ink: Ink, a: number, sweep: number, start: number, end: number, width: number) {
+  c.beginPath();
+  for (let j = 0; j <= 64; j++) {
+    const u = 1 - Math.abs(32 - j) / 32;
+    const angle = a + sweep * u;
+    const radius = start + (end - start) * u + (j < 32 ? 1 : -1) * width * sin(u * PI) * 0.5;
+    c.lineTo(cos(angle) * radius, sin(angle) * radius);
+  }
+  c.fillStyle = ink;
+  c.fill();
+}
+
+function oval(c: Brush, ink: Ink, x: number, y: number, rx: number, ry = rx, angle = 0) {
+  c.fillStyle = ink;
+  c.beginPath();
+  c.ellipse(x, y, rx, ry, angle, 0, TAU);
+  c.fill();
+}
+
+function liquid(c: Brush, cool: boolean) {
+  const dark = cool ? '#175578' : '#661127',
+    base = cool ? '#439fa9' : '#bc2021';
+  const mid = cool ? '#91e8da' : '#ff551a',
+    edge = cool ? '#defff4' : '#ffb625';
+  const shine = cool ? '#fffef2' : cream;
+  const gr = c.createRadialGradient(-12, -20, 6, 0, 0, 106);
+  gr.addColorStop(0, mid);
+  gr.addColorStop(0.48, base);
+  gr.addColorStop(0.83, dark);
+  gr.addColorStop(1, mid);
+  // 不规则液面，保留独立的外轮廓和破碎的亮边。
+  c.beginPath();
+  for (let i = 0; i <= 180; i++) {
+    const a = (i * TAU) / 180;
+    const r = 94 + 5 * sin(5 * a + 1) + 3 * sin(13 * a) + 2 * cos(21 * a);
+    c.lineTo(cos(a) * r, sin(a) * r);
+  }
+  c.closePath();
+  c.strokeStyle = dark;
+  c.lineWidth = 10;
+  c.stroke();
+  c.strokeStyle = edge;
+  c.lineWidth = 5;
+  c.stroke();
+  c.fillStyle = gr;
+  c.fill();
+  for (let i = 0; i < 7; i++) {
+    const a = (i * TAU) / 7;
+    curl(c, mid, a, 0.86, 76, 96, 14);
+    curl(c, edge, a + 0.12, 0.66, 80, 98, 6);
+    curl(c, shine, a + 0.35, 0.36, 89, 97, 3);
+    curl(c, base, a - 0.2, 0.78, 82, 69, 9);
+    curl(c, edge, a + 0.45, 0.35, 98, 114, 5);
+    oval(c, edge, cos(a) * 108, sin(a) * 108, 2 + (i % 3));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i * TAU) / 3;
+    curl(c, dark, a, 2.4, 17, 74, 26);
+    curl(c, mid, a - 0.22, 2.6, 10, 75, 18);
+    curl(c, edge, a + 0.42, 1.73, 25, 71, 6);
+    curl(c, shine, a + 0.96, 0.95, 36, 61, 2.4);
+    curl(c, mid, a - 0.1, 1.64, 58, 76, 7);
+  }
+  for (let i = 0; i < 34; i++) {
+    const a = i * 2.4,
+      r = 18 + ((i * 37) % 68),
+      x = cos(a) * r,
+      y = sin(a) * r,
+      s = 1.4 + (i % 4);
+    oval(c, mid, x, y, s * 1.5, s, a + PI / 2);
+    oval(c, edge, x - 1, y - 1, s * 0.65);
+  }
+  // 红油里弯曲的辣椒，白汤里成对的鲜叶。
+  for (let i = 0; i < 2; i++) {
+    c.save();
+    c.rotate(i * 3.6 + 0.2);
+    c.translate(46, -9);
+    c.rotate(-0.7);
+    c.scale(1.52, 1.52);
+    c.beginPath();
+    c.moveTo(-9, -21);
+    c.bezierCurveTo(20, -9, 16, 18, 4, 20);
+    c.bezierCurveTo(-9, 20, 5, 1, -9, -21);
+    c.strokeStyle = dark;
+    c.lineWidth = 4;
+    c.stroke();
+    c.fillStyle = cool ? '#34bc71' : '#fd2914';
+    c.fill();
+    oval(c, cool ? '#bdff85' : '#ffab47', 5, 0, 2, 10, -0.25);
+    oval(c, '#376333', 5, 19, 8, 4, 0.32);
+    oval(c, '#c8eb56', 2, 22, 3, 7, 0.56);
+    c.restore();
+  }
+}
+
+function streak(c: Brush, primary: string, secondary: string) {
+  const grad = c.createLinearGradient(-120, 0, 90, 0);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.6, primary);
+  grad.addColorStop(1, secondary);
+  c.fillStyle = grad;
+  c.beginPath();
+  c.moveTo(-124, 0);
+  c.quadraticCurveTo(-35, -3, 52, -25);
+  c.lineTo(22, -11);
+  c.quadraticCurveTo(116, -33, 121, 0);
+  c.quadraticCurveTo(110, 34, -60, 21);
+  c.lineTo(6, 13);
+  c.closePath();
+  c.fill();
+  oval(c, secondary, 62, 0, 59, 10);
+  oval(c, cream, 82, -2, 39, 4);
+  oval(c, primary, -42, -19, 24, 2, -0.07);
+}
+
+function star(c: Brush, x: number, y: number, r: number, col: string) {
+  c.fillStyle = col;
+  c.beginPath();
+  c.moveTo(x, y - r);
+  c.quadraticCurveTo(x + r * 0.1, y - r * 0.1, x + r * 0.76, y);
+  c.quadraticCurveTo(x + r * 0.1, y + r * 0.1, x, y + r);
+  c.quadraticCurveTo(x - r * 0.1, y + r * 0.1, x - r * 0.76, y);
+  c.quadraticCurveTo(x - r * 0.1, y - r * 0.1, x, y - r);
+  c.fill();
+}
+
+// 各端共享一张局内图集。每格独立留边，战斗中不新建渐变、画布或路径缓存。
+export function makeCombatFx() {
+  const atlas = document.createElement('canvas');
+  atlas.width = 1024;
+  atlas.height = 1024;
+  const c = atlas.getContext('2d')!;
+  function tile(id: number, paint: (ctx: Brush) => void) {
+    const x = (id % 4) * 256,
+      y = Math.floor(id / 4) * 256;
+    c.save();
+    c.translate(x + 128, y + 128);
+    paint(c);
+    c.restore();
+    return (ctx: Brush, cx: number, cy: number, w: number, h = w) =>
+      ctx.drawImage(atlas, x, y, 256, 256, cx - w / 2, cy - h / 2, w, h);
+  }
+  const red = tile(0, (g) => liquid(g, false)),
+    white = tile(1, (g) => liquid(g, true));
+  const foam = tile(2, (g) => {
+    for (let i = 0; i < 4; i++) {
+      const a = (i * PI) / 2;
+      curl(g, cream, a, 1.23, 47, 85, 6);
+      curl(g, cream, a + 0.23, 0.81, 69, 89, 3);
+      oval(g, cream, cos(a) * 85, sin(a) * 85, 3);
+    }
+  });
+  const splash = tile(3, (g) => {
+    for (let i = 0; i < 11; i++) {
+      const a = (i * TAU) / 11;
+      curl(g, cream, a, 0.35, 62, 97 + (i % 3) * 10, 9);
+      oval(g, cream, cos(a) * 110, sin(a) * 110, 2 + (i % 3));
+      curl(g, cream, a, 0.55, 82, 92, 6);
+    }
+  });
+  const wave = (i: number, fill: string, light: string) =>
+    tile(i, (g) => {
+      for (let j = 0; j < 5; j++) {
+        const a = (j * TAU) / 5;
+        curl(g, fill, a, 1.48, 49, 103, 27);
+        curl(g, light, a + 0.06, 1.32, 68, 104, 11);
+        curl(g, '#fffef1', a + 0.27, 1.01, 79, 103, 4.5);
+        curl(g, light, a + 0.4, 0.95, 90, 116, 3);
+        star(g, cos(a) * 95, sin(a) * 95, 7, cream);
+      }
+    });
+  const mint = wave(4, 'rgba(17,137,115,.43)', '#8dffae'),
+    violet = wave(5, 'rgba(136,56,233,.6)', '#f2a4ff');
+  const gold = wave(6, 'rgba(249,74,12,.58)', '#ffc338');
+  const slash = tile(7, (g) => {
+    for (let i = 0; i < 2; i++) {
+      const a = i * PI;
+      curl(g, 'rgba(54,140,235,.6)', a, 3, 45, 110, 44);
+      curl(g, '#64e9ff', a + 0.22, 2.76, 60, 112, 21);
+      curl(g, '#fcfffe', a + 0.46, 2.51, 75, 113, 11);
+      curl(g, '#e2ffff', a + 0.5, 2.1, 86, 119, 3);
+      star(g, 98 * cos(a), 98 * sin(a), 17, cream);
+    }
+  });
+  const fire = tile(8, (g) => streak(g, '#f53c13', '#ffbd2b'));
+  const jet = tile(9, (g) => streak(g, '#148dde', '#78ffec'));
+  const silk = tile(10, (g) => streak(g, '#df3177', '#ffb34d'));
+  const spit = tile(11, (g) => {
+    oval(g, '#542018', 0, 0, 122, 11);
+    oval(g, '#ffe59a', 0, -1, 121, 6);
+    for (let i = -1; i <= 1; i++) {
+      g.save();
+      g.translate(i * 51, 0);
+      g.rotate(0.18 + i * 0.22);
+      oval(g, '#55181b', 0, 1, 32, 39);
+      oval(g, '#bc3117', 0, 0, 27, 34);
+      oval(g, '#ff871b', 1, -8, 25, 23);
+      oval(g, '#fff6a1', 3, -20, 14, 5, -0.3);
+      oval(g, '#88331b', -4, 6, 4, 18, -0.65);
+      g.restore();
+    }
+  });
+  const steam = tile(12, (g) => {
+    for (let k = 0; k < 2; k++) {
+      g.beginPath();
+      g.moveTo(32 * k, 98);
+      g.bezierCurveTo(-102 + 32 * k, 12, 92 + 32 * k, 0, -8 + 32 * k, -108);
+      g.bezierCurveTo(127 + 32 * k, 0, -52 + 32 * k, 24, 32 * k, 98);
+      g.fillStyle = k ? 'rgba(255,252,231,.48)' : '#fff9df';
+      g.fill();
+    }
+  });
+  const orbitArc = tile(13, (g) => {
+    g.translate(-94, 72);
+    curl(g, 'rgba(255,195,63,.64)', -1.12, 1.12, 200, 200, 26);
+    curl(g, cream, -0.97, 0.97, 208, 208, 7);
+  });
+  const halo = tile(14, (g) => {
+    const glow = g.createRadialGradient(0, 0, 2, 0, 0, 126);
+    glow.addColorStop(0, 'rgba(255,255,238,.76)');
+    glow.addColorStop(0.35, 'rgba(255,209,109,.46)');
+    glow.addColorStop(1, 'rgba(255,170,36,0)');
+    oval(g, glow, 0, 0, 126);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * PI) / 3;
+      star(g, cos(a) * 84, sin(a) * 84, i % 2 ? 10 : 17, cream);
+    }
+  });
+  const treasure = tile(15, (g) => {
+    const box = (x: number, y: number, w: number, h: number, r: number, col: string) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.arcTo(x + w, y, x + w, y + h, r);
+      g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r);
+      g.arcTo(x, y, x + w, y, r);
+      g.fill();
+    };
+    box(-112, -91, 224, 193, 33, '#4d1822');
+    box(-103, -82, 206, 174, 28, '#ffa323');
+    box(-91, -69, 182, 146, 17, '#a42627');
+    box(-88, -66, 176, 72, 13, '#ff5736');
+    box(-93, -75, 186, 16, 8, cream);
+    box(-104, -8, 208, 23, 6, '#521525');
+    box(-104, -15, 208, 15, 4, '#ffdf52');
+    for (const x of [-78, 53]) {
+      box(x, -77, 25, 163, 7, '#ffb521');
+      box(x, -72, 11, 134, 4, cream);
+    }
+    box(-34, -26, 68, 65, 12, '#601b21');
+    box(-27, -22, 54, 52, 8, '#ffdc48');
+    oval(g, '#5e1433', 0, 0, 10);
+    g.fillStyle = '#5e1433';
+    g.fillRect(-5, 0, 10, 19);
+    star(g, 70, -65, 32, cream);
+  });
+  function pool(
+    ctx: Brush,
+    x: number,
+    y: number,
+    r: number,
+    age: number,
+    life: number,
+    id: number,
+    cool: boolean,
+    evo: boolean,
+    splashMul = 1,
+  ) {
+    const fade = min(1, life / 0.42),
+      impact = min(1, age / 0.32);
+    const size = 2.56 * (evo ? min(81, r * 0.72) : r) * (1 - 0.32 * Math.pow(1 - impact, 6) + 0.035 * sin(impact * TAU));
+    const angle = id * 2.4 + age * (cool ? -0.28 : 0.34);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    if (evo) {
+      ctx.globalAlpha = fade * 0.24;
+      (cool ? mint : gold)(ctx, 0, 0, 2.44 * r);
+    }
+    const wobble = 0.047 * sin(age * 5 + id * 7);
+    ctx.scale(1 + wobble, 1 - wobble);
+    ctx.globalAlpha = fade * (evo ? 0.69 : 0.88);
+    (cool ? white : red)(ctx, 0, 0, size);
+    ctx.rotate(age * 1.45);
+    ctx.globalAlpha = fade * (0.43 + 0.15 * sin(age * 7 + id));
+    foam(ctx, 0, 0, size * (0.88 + 0.13 * sin(age * 6)));
+    if (impact < 1) {
+      ctx.globalAlpha = fade * (1 - impact) * (evo ? 0.55 : 1);
+      splash(ctx, 0, 0, 2.45 * r * splashMul * (0.54 + 0.56 * (1 - (1 - impact) ** 3)));
+    }
+    ctx.rotate(-age * 1.45);
+    ctx.scale(1 / (1 + wobble), 1 / (1 - wobble));
+    ctx.rotate(-angle);
+    const rise = (age * 0.95 + id * 0.34) % 1;
+    ctx.globalAlpha = fade * sin(rise * PI) * 0.52;
+    steam(ctx, sin(angle * 3) * size * 0.12, -size * (0.05 + rise * 0.4), size * 0.23, size * 0.4);
+    const count = evo ? 3 : 6;
+    for (let i = 0; i < count; i++) {
+      const u = (age * 1.64 + i * 0.383 + id * 0.17) % 1;
+      const a = i * 2.4 + angle;
+      const d = (size / 2.56) * (0.22 + 0.52 * ((i * 0.37 + id * 0.21) % 1));
+      const bx = d * cos(a),
+        by = d * sin(a) - u * u * 13;
+      const s = (6 + (i % 3) * 2.6) * sin(PI * u);
+      ctx.globalAlpha = fade * 0.92;
+      oval(ctx, cool ? '#acfffd' : '#ffc138', bx, by, s);
+      oval(ctx, cool ? '#56c1bf' : '#ff6a19', bx, by + 1, s * 0.74);
+      oval(ctx, '#ffffee', bx - s * 0.28, by - s * 0.31, s * 0.32);
+    }
+    // 油星沿锅沿抛出，冷汤用细长水滴；只画短促的沸腾高峰。
+    for (let i = 0; i < (evo ? 2 : 4); i++) {
+      const u = (age * 2.1 + i * 0.38 + id * 0.73) % 1;
+      if (u > 0.68) continue;
+      const a = i * 2.4 + id * 1.47 + age * 0.46;
+      const d = size * (0.33 + 0.19 * u);
+      const h = sin((PI * u) / 0.68);
+      const dx = cos(a) * d,
+        dy = sin(a) * d - 23 * h;
+      ctx.globalAlpha = fade * h;
+      oval(ctx, cool ? '#76fff4' : '#ff8122', dx, dy, 4, 10 * h, -cos(a) * 0.62);
+      oval(ctx, cream, dx, dy + 2, 2.5, 5 * h, -cos(a) * 0.62);
+    }
+    ctx.restore();
+  }
+  function toss(ctx: Brush, q: Thing, evo: boolean) {
+    const u = q.age / HOTPOT_FLIGHT;
+    const cool = q.mark === 1;
+    ctx.save();
+    ctx.translate(q.tx, q.ty);
+    ctx.rotate(u * PI);
+    ctx.globalAlpha = (0.2 + 0.55 * u) * (evo ? 0.43 : 1);
+    (cool ? mint : gold)(ctx, 0, 0, q.r * 2.42 * (1.25 - u * 0.25));
+    ctx.restore();
+    const x = q.x,
+      y = q.y - sin(u * PI) * 106;
+    const v = max(0, u - 0.18),
+      dx = x - q.sx - (q.tx - q.sx) * v,
+      dy = y - q.sy - (q.ty - q.sy) * v + sin(v * PI) * 106;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(dy, dx));
+    const len = Math.hypot(dx, dy) + 22;
+    (cool ? jet : fire)(ctx, 14 - len / 2, 0, len, evo ? 91 : 139);
+    oval(ctx, cool ? '#47f7d4' : '#ff7315', 0, 0, 16, 14);
+    oval(ctx, cream, 2, -2, 12, 10);
+    oval(ctx, '#fff', 5, -6, 6, 3, 0.32);
+    ctx.restore();
+  }
+  function skewer(ctx: Brush, evo: boolean) {
+    fire(ctx, -31, 0, evo ? 106 : 76, evo ? 86 : 60);
+    spit(ctx, 1, 0, 49);
+    if (evo) star(ctx, 24, 0, 8, cream);
+  }
+  function orbit(
+    ctx: Brush,
+    x: number,
+    y: number,
+    angle: number,
+    r: number,
+    outer: boolean,
+    evo: boolean,
+    img: HTMLImageElement,
+  ) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    if (outer) ctx.scale(1, -1);
+    ctx.globalAlpha = evo ? 1 : 0.78;
+    orbitArc(ctx, r * 0.47, -r * 0.36, r * 1.28);
+    ctx.globalAlpha = 1;
+    ctx.translate(r, 0);
+    if (outer) ctx.scale(1, -1);
+    ctx.rotate(-angle);
+    if (img?.naturalWidth || img?.width) ctx.drawImage(img, -25, -25, 50, 50);
+    else oval(ctx, cream, 0, 0, 16);
+    if (evo) star(ctx, 14, -14, 7, cream);
+    ctx.restore();
+  }
+  return {
+    pool,
+    skewer,
+    orbit,
+    reward(ctx: Brush, kind: number, phase: number) {
+      const lift = sin(phase) * 3.5;
+      oval(ctx, 'rgba(0,0,0,.34)', 0, 14, 14 - lift * 0.4, 4.5);
+      ctx.translate(0, -lift);
+      ctx.save();
+      ctx.rotate(phase * 0.35);
+      halo(ctx, 0, 0, 86 + lift * 2);
+      ctx.restore();
+      if (kind === 2) treasure(ctx, 0, 0, 49);
+      else {
+        ctx.rotate(0.34);
+        for (const width of [14, 8]) {
+          ctx.strokeStyle = width === 14 ? '#421530' : '#ff4555';
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, PI, TAU);
+          ctx.stroke();
+        }
+        for (const x of [-12, 12]) {
+          ctx.fillStyle = '#423156';
+          ctx.fillRect(x - 7, -1, 14, 14);
+          ctx.fillStyle = '#a4efff';
+          ctx.fillRect(x - 4, -1, 8, 11);
+          ctx.fillStyle = 'white';
+          ctx.fillRect(x - 4, -1, 4, 11);
+        }
+        star(ctx, -11, -9, 6, cream);
+      }
+    },
+    shield(ctx: Brush, r: number, time: number) {
+      ctx.save();
+      ctx.rotate(time * 0.0012);
+      ctx.globalAlpha = 0.84;
+      foam(ctx, 0, 0, r * 2.9);
+      star(ctx, r * 0.94, 0, 9, '#b7ffff');
+      star(ctx, -r * 0.94, 0, 7, '#ecffff');
+      ctx.restore();
+    },
+    residue(ctx: Brush, hz: Game['hazards'][number], time: number) {
+      const a = time * 1.7 + hz.x * 0.073 + hz.y * 0.025;
+      ctx.globalAlpha *= 0.66;
+      const cold = hz.kind === 'tea',
+        sugar = hz.kind === 'sugar',
+        tofu = hz.kind === 'tofu';
+      const ink = cold ? '#aaffea' : sugar ? '#ffdb66' : tofu ? '#dea4ff' : '#ff9042';
+      for (let i = 0; i < 3; i++) {
+        const v = a + i * 2.4;
+        const r = hz.r * (0.5 + 0.24 * sin(v * 1.3));
+        const x = r * cos(v),
+          y = r * sin(v);
+        if (sugar) star(ctx, x, y, 6 + 2 * sin(4 * v), ink);
+        else if (cold || tofu) oval(ctx, ink, x, y, 7, 2.5, v + 0.5);
+        else oval(ctx, ink, x, y, 3 + sin(v * 3));
+      }
+    },
+    ground(ctx: Brush, g: Game, l: number, t: number, r: number, b: number) {
+      for (const q of g.shots.items) {
+        if (q.life <= 0 || (q.kind !== 2 && q.kind !== 6 && q.kind !== 8)) continue;
+        const pad = q.r * 1.4;
+        if (q.x < l - pad || q.x > r + pad || q.y < t - pad || q.y > b + pad) continue;
+        if (q.kind === 2) {
+          if (q.age >= HOTPOT_FLIGHT)
+            pool(
+              ctx,
+              q.x,
+              q.y,
+              q.r,
+              q.age - HOTPOT_FLIGHT,
+              q.life,
+              q.id,
+              q.mark === 1,
+              g.weapons[2] === 6,
+              g.hasBranch(2, 2) ? 1.3 : 1,
+            );
+          continue;
+        }
+        const dash = q.kind === 8,
+          u = min(1, q.age / (dash ? 0.28 : 0.38));
+        const size = q.r * 2.44 * (dash ? 1 - 0.7 * (1 - u) ** 3 : 0.25 + 0.75 * u);
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(q.age * 3 + q.id);
+        ctx.globalAlpha = 1 - u * u;
+        (dash ? gold : g.weapons[6] === 6 ? violet : mint)(ctx, 0, 0, size);
+        ctx.globalAlpha *= 0.55;
+        splash(ctx, 0, 0, size * 0.91);
+        ctx.restore();
+      }
+    },
+    air(ctx: Brush, g: Game, icons: HTMLImageElement[], l: number, t: number, r: number, b: number) {
+      g.orbit((pt, outer) => {
+        const dx = pt.x - g.player.x,
+          dy = pt.y - g.player.y;
+        orbit(ctx, g.player.x, g.player.y, Math.atan2(dy, dx), Math.hypot(dx, dy), outer, g.weapons[1] === 6, icons[1]);
+      });
+      for (const q of g.shots.items) {
+        if (q.life <= 0 || q.kind === 6 || q.kind === 8) continue;
+        if (q.kind === 2) {
+          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6);
+          continue;
+        }
+        const pad = q.r + 116;
+        if (q.x < l - pad || q.x > r + pad || q.y < t - pad || q.y > b + pad) continue;
+        const evo = g.weapons[q.kind] === 6;
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(q.angle);
+        const img = icons[q.kind];
+        const size = q.r * (q.kind === 3 ? 2.5 : 2.1);
+        if (q.kind === 0) {
+          // 密集齐射时留出车身轮廓。
+          ctx.globalAlpha = min(1, 0.24 + q.age * 7);
+          skewer(ctx, evo);
+        } else if (q.kind === 3 || q.kind === 4) {
+          if (q.kind === 3) {
+            fire(ctx, -27, 0, 78, 106);
+            ctx.rotate(q.age * 10);
+          } else {
+            ctx.rotate(q.age * (q.power ? -13 : 13));
+            slash(ctx, 0, 0, q.r * 2.6);
+            if (evo) gold(ctx, 0, 0, q.r * 1.95);
+          }
+          if (img?.naturalWidth || img?.width) ctx.drawImage(img, -size / 2, -size / 2, size, size);
+          else oval(ctx, cream, 0, 0, q.r * 0.6);
+        } else if (q.kind === 5) {
+          const w = g.hasBranch(5, 1) ? (evo ? 38 : 28) : evo ? 28 : 19;
+          const flow = q.age * 22;
+          ctx.globalAlpha = min(1, q.life * 12, q.age * 25);
+          ctx.translate(27, 0);
+          const length = max(1, q.r - 27);
+          jet(ctx, length * 0.5, 0, length, w * 6);
+          for (let i = -1; i <= 1; i += 2) {
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(length * 0.28, i * w * sin(flow), length * 0.72, -i * w * cos(flow), length, 0);
+            ctx.strokeStyle = i === 1 ? '#d2ffff' : '#64eaff';
+            ctx.lineWidth = evo ? 4 : 2;
+            ctx.stroke();
+          }
+          for (let j = 0; j < 5; j++) {
+            const u = (q.age * 2 + j * 0.2) % 1;
+            star(ctx, length * u, w * 0.45 * sin(u * 13 + flow), 3 + u * 5, '#fff');
+          }
+          star(ctx, length, 0, w * 0.8 + 4 * sin(flow), '#fff');
+        } else if (q.kind === 7) {
+          for (let j = 3; j > 0; j--) {
+            const y = sin(q.age * 16 - j * 0.82) * 8;
+            ctx.globalAlpha = 1 - 0.18 * j;
+            silk(ctx, -j * 20, y, 50, (evo ? 140 : 96) - j * 18);
+            star(ctx, -j * 20, y + 9, 7 - j, cream);
+          }
+          ctx.globalAlpha = 1;
+          const s = evo ? 66 : 48;
+          if (img?.naturalWidth || img?.width) ctx.drawImage(img, -s / 2, -s / 2, s, s);
+          else star(ctx, 0, 0, s / 2, cream);
+        }
+        ctx.restore();
+      }
+    },
+  };
+}
+
+// 沿速度方向拉出尖尾，避免每颗粒子切换画布变换。
+export function drawShard(
+  ctx: Brush,
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  size: number,
+  color: string,
+  life: number,
+) {
+  const k = life * 0.061;
+  const dx = vx * k,
+    dy = vy * k;
+  const w = size * 0.46 * life;
+  const norm = w / (Math.hypot(dx, dy) || 1);
+  const nx = -dy * norm,
+    ny = dx * norm;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - dx, y - dy);
+  ctx.lineTo(x + nx, y + ny);
+  ctx.lineTo(x + dx * 0.45, y + dy * 0.45);
+  ctx.lineTo(x - nx, y - ny);
+  ctx.fill();
+  if (life > 0.46) oval(ctx, '#fffadf', x, y, w * 0.62);
+}

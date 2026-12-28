@@ -1,3 +1,4 @@
+import { makeCombatFx } from '../web/combat-fx';
 /**
  * 微信端美术资源与离屏贴图：复用 assets/resources 下的手绘贴图、预烘焙光幕/彗尾/晶石贴图与飘字缓存。
  * 所有离屏 canvas 在 initGfx() 中创建（必须在 initEnv 之后，保证首个小游戏 canvas 是上屏 canvas）。
@@ -118,33 +119,6 @@ function makeCometTex(tailRgba: string, midRgba: string, headRgba: string): any 
   return c;
 }
 
-function makeBladeSpinTex(): any {
-  const c = createOffscreenCanvas(128, 128);
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  for (let k = 0; k < 2; k++) {
-    g.save();
-    g.translate(64, 64);
-    g.rotate(k * Math.PI);
-    const steps = 18;
-    for (let i = 0; i < steps; i++) {
-      const u0 = i / steps;
-      const u1 = (i + 1) / steps;
-      const a0 = u0 * Math.PI * 0.85;
-      const a1 = u1 * Math.PI * 0.85;
-      const alpha = Math.sin(u1 * Math.PI) * 0.55;
-      const w = 1.5 + Math.sin(u1 * Math.PI) * 9.5;
-      g.strokeStyle = `rgba(255, 224, 128, ${alpha.toFixed(3)})`;
-      g.lineWidth = w;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.arc(0, 0, 48, a0, a1);
-      g.stroke();
-    }
-    g.restore();
-  }
-  return c;
-}
-
 function makeChargeLaneTex(): any {
   const c = createOffscreenCanvas(256, 48);
   const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -262,12 +236,7 @@ export const G = {
   warmGlowTex: null as any,
   tofuGlowTex: null as any,
   spotlightTex: null as any,
-  hotpotPoolTex: null as any,
-  hotpotPoolEvoTex: null as any,
-  whiteBrothPoolTex: null as any,
-  aromaWaveTex: null as any,
-  aromaWaveEvoTex: null as any,
-  dashWaveTex: null as any,
+  combat: undefined as unknown as ReturnType<typeof makeCombatFx>,
   buffAuraTex: null as any,
   buffRippleTex: null as any,
   softSparkGoldTex: null as any,
@@ -281,11 +250,7 @@ export const G = {
   xpTrailTex: null as any,
   xpBigTrailTex: null as any,
   coinTrailTex: null as any,
-  skewerTrailTex: null as any,
-  skewerEvoTrailTex: null as any,
-  beefTrailTex: null as any,
   dashTrailTex: null as any,
-  bladeSpinTex: null as any,
   chargeLaneTex: null as any,
   xpOrbTex: null as any,
   xpOrbMidTex: null as any,
@@ -357,42 +322,7 @@ export function initGfx() {
     [0.75, 'rgba(255,92,92,0.32)'],
     [1, 'rgba(255,64,64,0)'],
   ]);
-  G.hotpotPoolTex = makeRadialTex(128, [
-    [0, 'rgba(245,76,28,0.52)'],
-    [0.62, 'rgba(186,28,18,0.42)'],
-    [1, 'rgba(120,14,12,0)'],
-  ]);
-  G.hotpotPoolEvoTex = makeRadialTex(128, [
-    [0, 'rgba(255,152,38,0.62)'],
-    [0.62, 'rgba(186,28,18,0.42)'],
-    [1, 'rgba(120,14,12,0)'],
-  ]);
-  G.whiteBrothPoolTex = makeRadialTex(128, [
-    [0, 'rgba(255,250,235,0.58)'],
-    [0.62, 'rgba(220,236,214,0.42)'],
-    [1, 'rgba(180,210,185,0)'],
-  ]);
-  G.aromaWaveTex = makeRadialTex(128, [
-    [0, 'rgba(0,0,0,0)'],
-    [0.55, 'rgba(0,0,0,0)'],
-    [0.75, 'rgba(74,222,128,0.28)'],
-    [0.93, 'rgba(134,239,172,0.5)'],
-    [1, 'rgba(0,0,0,0)'],
-  ]);
-  G.aromaWaveEvoTex = makeRadialTex(128, [
-    [0, 'rgba(0,0,0,0)'],
-    [0.55, 'rgba(0,0,0,0)'],
-    [0.75, 'rgba(217,70,239,0.32)'],
-    [0.93, 'rgba(255,214,90,0.55)'],
-    [1, 'rgba(0,0,0,0)'],
-  ]);
-  G.dashWaveTex = makeRadialTex(128, [
-    [0, 'rgba(255,224,110,0)'],
-    [0.52, 'rgba(255,214,90,0)'],
-    [0.74, 'rgba(255,158,64,0.34)'],
-    [0.88, 'rgba(255,236,156,0.72)'],
-    [1, 'rgba(255,214,90,0)'],
-  ]);
+  G.combat = makeCombatFx();
   G.buffAuraTex = makeRadialTex(128, [
     [0, 'rgba(255,224,128,0.54)'],
     [0.45, 'rgba(255,176,68,0.24)'],
@@ -459,12 +389,8 @@ export function initGfx() {
   G.xpTrailTex = makeCometTex('rgba(56,189,248,0)', 'rgba(56,189,248,0.45)', 'rgba(224,242,254,0.92)');
   G.xpBigTrailTex = makeCometTex('rgba(168,85,247,0)', 'rgba(110,231,183,0.52)', 'rgba(245,208,254,0.94)');
   G.coinTrailTex = makeCometTex('rgba(255,176,32,0)', 'rgba(255,196,64,0.5)', 'rgba(255,248,196,0.94)');
-  G.skewerTrailTex = makeCometTex('rgba(255,96,24,0)', 'rgba(255,126,44,0.62)', 'rgba(255,244,200,0.94)');
-  G.skewerEvoTrailTex = makeCometTex('rgba(255,168,36,0)', 'rgba(255,214,90,0.72)', 'rgba(255,252,224,0.96)');
-  G.beefTrailTex = makeCometTex('rgba(255,188,64,0)', 'rgba(255,206,96,0.5)', 'rgba(255,244,192,0.86)');
   G.dashTrailTex = makeCometTex('rgba(255,152,48,0)', 'rgba(255,204,84,0.48)', 'rgba(255,248,210,0.82)');
 
-  G.bladeSpinTex = makeBladeSpinTex();
   G.chargeLaneTex = makeChargeLaneTex();
   G.light = makeBattleLight(createOffscreenCanvas);
   G.xpOrbTex = makeOrbTex('xp_s');

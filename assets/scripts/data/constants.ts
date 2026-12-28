@@ -1,3 +1,4 @@
+export const HOTPOT_FLIGHT = 0.34
 export const WEAPON_COUNT = 8
 export const MAX_SLOTS = 4
 export const MAX_WEAPON_LV = 5

@@ -1,4 +1,4 @@
-import { TAU, WEAPON_COUNT } from '../data/constants'
+import { HOTPOT_FLIGHT, TAU, WEAPON_COUNT } from '../data/constants'
 import { aim, dist, move, pointSegDistSq, rand, type Point, type Thing } from './types'
 import { clampFireRate, weaponCdDiv } from './StatPipeline'
 import type { Game } from './Engine'
@@ -388,7 +388,7 @@ export function stepWeapons(game: Game, dt: number) {
     const route = game.goldenRoute(i)
 
     if (i === 2) {
-      const flyDur = 0.34
+      const flyDur = HOTPOT_FLIGHT
       if (q.age < flyDur) {
         const u = q.age / flyDur
         q.x = q.sx + (q.tx - q.sx) * u
