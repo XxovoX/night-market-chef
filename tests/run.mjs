@@ -1132,17 +1132,17 @@ assert.ok(gPity.effects.pity > pityBeforeCap);
     run.spawnIn = 999;
     return run;
   };
-  for (const [difficulty, radius, other] of [[0, 120, 206], [1, 100, 164], [2, 100, 164]]) {
+  for (const [difficulty, radius, other] of [[0, 72, 206], [1, 62, 164], [2, 62, 164]]) {
     const run = makeRun(difficulty);
     const near = run.loot.add(0, radius - 1, 0);
     const far = run.loot.add(0, radius + 20, 0);
     near.power = far.power = 1;
-    const items = [1, 2, 3, 4].map(kind => run.loot.add(kind, other - 1, 0));
+    const items = [1, 2, 4].map(kind => run.loot.add(kind, other - 1, 0));
     const outside = run.loot.add(1, other + 1, 0);
     run.tick(1 / 60);
     assert.equal(near.wait, 1, '进入经验圈应立刻锁定');
     assert.equal(far.wait, 0, '经验球在圈外应留给玩家走位回收');
-    assert.ok(items.every(q => q.wait === 1) && !outside.wait, '金币、宝箱、磁铁和回复道具沿用原范围');
+    assert.ok(items.every(q => q.wait === 1) && !outside.wait, '金币、宝箱和回复道具沿用原范围');
     for (let i = 0; i < 8; i++) run.tick(1 / 60, 1, 0);
     assert.equal(far.wait, 1, '主动靠近后应连续吸取');
   }
@@ -1150,13 +1150,13 @@ assert.ok(gPity.effects.pity > pityBeforeCap);
   assert.equal(mod.benefits[2], mod.formatPickupLine(1));
   // 满改起步、逐步成型和翔叔极限。保留调料和绝活的完整收益，其他掉落沿用旧半径。
   for (const [difficulty, chef, lv, candy, cart, reach] of [
-    [0, 0, 4, 0, false, 134.4],
-    [0, 0, 8, 0, false, 148.8],
-    [0, 0, 8, 1, true, 200.4],
-    [0, 0, 8, 3, true, 243.6],
-    [0, 4, 8, 3, true, 304.5],
-    [1, 0, 8, 3, true, 203],
-    [2, 4, 8, 3, true, 253.75],
+    [0, 0, 4, 0, false, 80.64],
+    [0, 0, 8, 0, false, 89.28],
+    [0, 0, 8, 1, true, 120.24],
+    [0, 0, 8, 3, true, 146.16],
+    [0, 4, 8, 3, true, 182.7],
+    [1, 0, 8, 3, true, 125.86],
+    [2, 4, 8, 3, true, 157.325],
   ]) {
     const run = makeRun(difficulty, chef);
     run.save.mods[2] = lv;
@@ -1166,16 +1166,62 @@ assert.ok(gPity.effects.pity > pityBeforeCap);
     const xp = run.loot.add(0, reach - 0.1, 0);
     const farXp = run.loot.add(0, reach + 0.1, 0);
     const coin = run.loot.add(1, other - 0.1, 0);
-    const farMagnet = run.loot.add(3, other + 0.1, 0);
+    const farCoin = run.loot.add(1, other + 0.1, 0);
     run.tick(1 / 60);
     assert.ok(xp.wait && !farXp.wait, `检查经验球半径 ${reach}，难度 ${difficulty}，角色 ${chef}`);
-    assert.ok(coin.wait && !farMagnet.wait, '经验球调优不得改变其他拾取范围');
+    assert.ok(coin.wait && !farCoin.wait, '经验球调优不得改变其他拾取范围');
   }
+  // 磁铁只吸当前在场的经验与金币，前后插入顺序不影响结果。
+  const burst = makeRun();
+  const xpBefore = burst.loot.add(0, 510, 0);
+  xpBefore.power = 10;
+  burst.loot.add(3, 55, 0);
+  const gold = burst.loot.add(1, 540, 0);
+  gold.power = 5;
+  const second = burst.loot.add(3, 240, 0);
+  const chest = burst.loot.add(2, 600, 0);
+  burst.tick(1 / 60);
+  assert.ok(xpBefore.wait && gold.wait && !second.wait && !chest.wait);
+  assert.ok(burst.magnet <= 0, '地面磁铁不能开启持续全屏吸取');
+  const later = burst.loot.add(0, 460, 0);
+  for (let i = 0; i < 90; i++) burst.tick(1 / 60);
+  assert.equal(burst.xp, 14.5);
+  assert.equal(burst.coins, 5);
+  assert.ok(!later.wait && later.life > 0 && second.life > 0, '后续掉落和下一颗磁铁要留给玩家');
+
+  const flow = makeRun();
+  const feed = (kind = 0) => {
+    const guest = flow.spawn(kind, 0);
+    guest.x = guest.y = 0;
+    flow.hit(guest, 0, 99999);
+  };
+  const magnets = () => flow.loot.items.filter(q => q.kind === 3 && q.life > 0);
+  flow.fed = 98;
+  feed();
+  assert.equal(magnets().length, 0);
+  feed();
+  assert.equal(magnets().length, 1);
+  assert.ok(Math.hypot(magnets()[0].x, magnets()[0].y) >= 120, '近身击杀不能自动触发磁铁');
+  flow.fed = 249;
+  flow.clock = 15.9;
+  feed();
+  assert.equal(magnets().length, 1, '高密度击杀也要保留磁铁间隔');
+  flow.clock = 16;
+  feed();
+  assert.equal(magnets().length, 2);
+  flow.clock = 40;
+  flow.fed = 500;
+  feed();
+  assert.equal(magnets().length, 2, '普通掉落不能无限囤磁铁');
+  feed(6);
+  assert.equal(flow.cat, 4, '橘猫应短时助收');
   for (const key of ['magnet', 'cat']) {
     const run = makeRun();
     run[key] = 0.1;
+    const unclaimed = run.loot.add(3, 57, 0);
     run.loot.add(0, 550, 0).power = 10;
     for (let i = 0; i < 90; i++) run.tick(1 / 60);
+    assert.ok(unclaimed.life > 0 && !unclaimed.wait, '橘猫和全屏技能不能代捡磁铁');
     assert.equal(run.xp, 14.5, '全屏吸取到期后，已锁定的经验球仍应足额入账');
   }
 }

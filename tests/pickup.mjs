@@ -25,6 +25,10 @@ function play(i, seek) {
   save.book.fill(true);
   save.mods.fill(MAX_MOD_LEVEL);
   const samples = [];
+  let drops = 0,
+    pickups = 0,
+    swept = 0,
+    peakSweep = 0;
   const game = new Game(
     save,
     (event) => {
@@ -36,6 +40,19 @@ function play(i, seek) {
     +diff,
     chef,
   );
+  const add = game.loot.add.bind(game.loot);
+  game.loot.add = (kind, ...args) => {
+    if (kind === 3) drops++;
+    return add(kind, ...args);
+  };
+  const collect = game.collectMagnet.bind(game);
+  game.collectMagnet = () => {
+    const count = game.loot.items.filter((q) => q.kind === 0 && !q.wait && q.life > 0 && q.magnetic).length;
+    pickups++;
+    swept += count;
+    peakSweep = Math.max(peakSweep, count);
+    collect();
+  };
   const phases = [];
   const reached = {};
   let first,
@@ -46,10 +63,12 @@ function play(i, seek) {
     const start = game.clock;
     let loose = 0,
       checks = 0,
-      magnet = 0,
       frames = 0,
       radii = 0;
     samples.length = 0;
+    drops = pickups = swept = peakSweep = 0;
+    let autoFrames = 0,
+      catFrames = 0;
     const from = game.level;
     while (!game.result && game.clock < end - 1e-6) {
       if (game.choices.length) {
@@ -77,10 +96,11 @@ function play(i, seek) {
         dy = 246 * Math.sin(a) + 85 - p.y;
         if (seek) {
           let best = Infinity;
+          const harvest = game.loot.items.filter((q) => q.kind === 0 && !q.wait && q.life > 0).length >= 6;
           for (const q of game.loot.items) {
-            if (q.kind !== 0 || q.wait || q.life <= 0 || Math.abs(q.x - p.x) > 370) continue;
+            if ((q.kind !== 0 && !(harvest && q.kind === 3)) || q.wait || q.life <= 0 || Math.abs(q.x - p.x) > 370) continue;
             const dist = Math.hypot(q.x - p.x, q.y - p.y);
-            const score = dist / Math.sqrt(q.power);
+            const score = q.kind === 3 ? dist / 1000 : dist / Math.sqrt(q.power);
             if (dist < 460 && score < best) {
               best = score;
               dx = q.x - p.x;
@@ -98,12 +118,13 @@ function play(i, seek) {
           game.dash(dx, dy);
       }
       game.tick(1 / 30, dx, dy);
+      if (game.cat > 0) catFrames++;
+      if (game.magnet > 0 || game.cat > 0) autoFrames++;
       frames++;
       if (!first && game.level >= 2) first = game.clock;
       if (frames % 15 === 0) {
         checks++;
         radii += game.xpPickupRadius;
-        if (game.magnet > 0 || game.cat > 0) magnet++;
         loose += game.loot.items.filter((q) => q.life > 0 && q.kind === 0 && !q.wait).length;
       }
     }
@@ -128,7 +149,12 @@ function play(i, seek) {
         lv: game.level,
         levels: game.level - from,
         loose: loose / checks,
-        magnet: magnet / checks,
+        magnet: autoFrames / frames,
+        cat: catFrames / frames,
+        drops,
+        pickups,
+        swept,
+        peakSweep,
         beats,
         linked,
         peak,

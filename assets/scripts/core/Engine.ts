@@ -90,6 +90,8 @@ export class Game {
   comboTimer = 0
   maxCombo = 0
   rerolls = 2
+  private nextMagnetFed = 100
+  private nextMagnetTime = 0
   magnet = 0
   rush = 0
   seeded = false
@@ -433,7 +435,7 @@ export class Game {
   }
 
   get xpPickupRadius() {
-    return this.pickupRadius(this.difficulty === 0 ? 120 : 100, XP_PICKUP_PER_LEVEL)
+    return this.pickupRadius(this.difficulty === 0 ? 72 : 62, XP_PICKUP_PER_LEVEL)
   }
 
   get need() {
@@ -2041,8 +2043,8 @@ export class Game {
     this.onEffect('fed', e.x, e.y, i)
     if (e.kind === 6) {
       this.gotCat = true
-      this.cat = 20
-      this.say('橘猫帮你收摊啦！')
+      this.cat = 4
+      this.say(`橘猫帮你吸取 ${this.cat} 秒！`)
       return
     }
     if (e.kind === 9) {
@@ -2071,7 +2073,7 @@ export class Game {
     if (e.mark >= 2 && this.reviewLeft > 0) {
       this.reviewLeft--
       if (this.reviewLeft === 0) {
-        this.loot.add(3, e.x, e.y - 20)
+        this.dropMagnet(e, true)
         this.effects.tryDrop(this, e.x, e.y + 16, 0.75, 1, 'reviewer')
         const payouts = [8, 8, 9]
         for (let k = 0; k < payouts.length; k++) {
@@ -2168,10 +2170,50 @@ export class Game {
     if (e.kind === 5) {
       this.loot.add(2, e.x, e.y - 32)
       this.effects.onEliteFed(this, e.x, e.y)
-    } else if (this.fed % 85 === 0) this.loot.add(3, e.x, e.y - 24)
+    } else if (this.fed >= this.nextMagnetFed && this.clock >= this.nextMagnetTime) this.dropMagnet(e, false)
     if (e.kind <= 4) this.effects.onTrashFed(this, e.x, e.y, e.kind)
 
     this.addHeat(e.kind === 5 ? 8 : 0.85)
+  }
+
+  private dropMagnet(e: Thing, reward: boolean) {
+    const existing = this.loot.items.filter(q => q.kind === 3 && q.life > 0)
+    if (!reward && existing.length >= 2) {
+      this.nextMagnetTime = this.clock + 1
+      return
+    }
+    // 近身击杀时把磁铁留在前方，避免刚掉落就触发，或两颗一起被吃掉。
+    const a = aim(this.player, e)
+    for (let i = 0; i < 8; i++) {
+      const x = i ? this.player.x + Math.cos(a + (i - 1) * TAU / 7) * 155 : e.x
+      const y = i ? this.player.y + Math.sin(a + (i - 1) * TAU / 7) * 155 : e.y - 24
+      if (Math.abs(x) > ARENA_HALF_W || y < ARENA_MIN_Y || y > ARENA_MAX_Y) continue
+      if ((x - this.player.x) ** 2 + (y - this.player.y) ** 2 < 120 ** 2) continue
+      if (existing.some(q => (x - q.x) ** 2 + (y - q.y) ** 2 < 120 ** 2)) continue
+      this.placeMagnet(x, y)
+      return
+    }
+    // 地图角落两颗磁铁挡住近圈时，评审团奖励仍要落在场内。
+    if (reward) {
+      this.placeMagnet(this.player.x + (this.player.x > 0 ? -300 : 300), this.player.y)
+    } else this.nextMagnetTime = this.clock + 1
+  }
+
+  private placeMagnet(x: number, y: number) {
+    this.loot.add(3, x, y)
+    this.nextMagnetFed = this.fed + 150
+    this.nextMagnetTime = this.clock + 16
+  }
+
+  private collectMagnet() {
+    // 只锁定此刻在地上的经验和金币。近处先到，远处稍晚，保留连续回吸。
+    for (const orb of this.loot.items) {
+      if (orb.life <= 0 || orb.wait || !orb.magnetic || (orb.kind !== 0 && orb.kind !== 1)) continue
+      orb.wait = 1
+      orb.pullDelay = Math.min(0.22, Math.sqrt(dist(orb, this.player)) / 2500)
+    }
+    this.sound('pickup_magnet')
+    this.say('收回全场经验和金币！')
   }
 
   /** 经验球/金币就近聚合掉落：优先并入附近未吸附同类珠升级面额，超过 90 颗时就近硬合并，保持地面清爽 */
@@ -2961,6 +3003,14 @@ export class Game {
         }
         continue
       }
+      // 磁铁必须亲自靠近，不能被其他磁铁、橘猫或全屏技能代捡。
+      if (q.kind === 3) {
+        if (d < 56 ** 2) {
+          q.life = 0
+          this.collectMagnet()
+        }
+        continue
+      }
       const pullR = q.kind === 0 ? xpPickupR : pickupR
       if (!q.wait && (this.cat > 0 || this.magnet > 0 || d < pullR ** 2)) {
         q.wait = 1
@@ -2998,10 +3048,6 @@ export class Game {
         } else if (q.kind === 2) {
           this.boxes++
           this.sound('pickup_chest')
-        } else if (q.kind === 3) {
-          this.magnet = 1.6
-          this.sound('pickup_magnet')
-          this.say('全屏吸金收摊！')
         } else {
           this.heal(q.power)
           this.sound('pickup_chest')
