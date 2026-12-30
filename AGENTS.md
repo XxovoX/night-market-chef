@@ -58,9 +58,9 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── web/modals.ts               页面骨架 gameShell
   ├── web/receipt.ts              小票文案与小票 PNG
   ├── web/dash.ts                 三端共用的颠勺手势与落点预览
-  ├── web/battle-assets.ts        首屏资源调度、地图夜色、食客变色和贴图合并
+  ├── web/battle-assets.ts        首屏图片重试、地图与变色贴图、战斗图集分档和释放
   ├── web/battle-draw.ts          共用阴影、飘字缓存、预警剔除和屏外箭头
-  ├── web/frame-budget.ts         战斗帧耗时采样与粒子、清晰度分档
+  ├── web/frame-budget.ts         低配判定、内存告警、粒子和清晰度分档
   ├── web/combat-fx.ts            共用战斗特效图集、主菜弹道、汤池与拾取反馈
   └── web/renderer.ts             增益掉落几何图标与屏外标记字
 wx/                             微信小游戏原生 Canvas 2D 客户端（复用同一份引擎与资源）
@@ -86,6 +86,8 @@ tests/run.mjs                   内存编译 game.ts 跑玩法/数值单测 + �
 tests/perf.mjs                  后期逻辑帧耗时、实体峰值、绘制与复用检查
 tests/perf-canvas.mjs           本地浏览器满屏画布耗时与调用次数复测
 tests/perf-startup.mjs          三端构建后的冷启动与可操作时间预算
+tests/perf-recovery.mjs         启动失败、切后台、画质记忆与小游戏内存告警模拟
+tests/perf-soak.mjs             640 秒战斗的离屏峰值、脚本堆与绘制耗时漂移（--live 按实际时间运行）
 tests/wx-preview.mjs            微信端浏览器同构逐屏截图脚本（Playwright，390×844）
 settings/v2/packages/project.json 旧 Cocos 750×1334 FIT_WIDTH 设计分辨率
 assets/resources/
@@ -116,7 +118,7 @@ assets/resources/
 2. **样式表**（`web/styles.ts` 的 `STYLES`）：`@font-face`、暖夜两层色板变量、全部弹窗/HUD/三选一/小票样式。页面骨架在 `web/modals.ts`，小票在 `web/receipt.ts`，增益图标在 `web/renderer.ts`。
 3. **主装配入口 `mountWebGame()`**：
    - HTML 模板注入与事件绑定（触屏浮动摇杆、键盘 `WASD`/`Space`/`1-3`/`Esc`、`visibilitychange` 自动暂停）。
-   - 贴图与离屏缓存：`loadCast` / `bakeVariants`（预烘受击/变色变体，禁用 `ctx.filter`）、`makeRadialTex`、`makeOrbTex`。
+   - 贴图与离屏缓存：`makeBattleAssets` / `bakeVariants`（预烘受击/变色变体，禁用 `ctx.filter`）、`makeRadialTex`、`makeOrbTex`。
    - 页面与弹窗：`refreshMenu`、`renderStarterPicker`、`renderShop`、`renderBook`、`renderRank`、`openPause` / `renderPauseBuild`、`buildReceiptDataUrl` / `openReceiptPreview`。
    - 实时渲染与 HUD：`updateHud`（文本节点增量更新 + 单一消息位）、`drawScene`（视口剔除、遮罩降帧、动态清晰度）、`drawOffscreenArrows`、`loop`。
 

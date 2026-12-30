@@ -5,7 +5,9 @@ const bundle = await build({
   stdin: {
     resolveDir: process.cwd(),
     contents: `export * from './assets/scripts/game'
-      export { FxPool } from './assets/scripts/polish'
+      export { lowEndDevice } from './web/frame-budget'
+      export { requestImage } from './web/battle-assets'
+      export { FxPool, SoundEngine } from './assets/scripts/polish'
       export { makeCombatFx } from './web/combat-fx'
       export { isCharging, guestDrawPadding, drawShadows, makeBubbleCache, makeTextCache } from './web/battle-draw'`,
   },
@@ -17,6 +19,9 @@ const bundle = await build({
 const {
   Game,
   restore,
+  lowEndDevice,
+  requestImage,
+  SoundEngine,
   FxPool,
   makeCombatFx,
   isCharging,
@@ -33,10 +38,18 @@ function seedRandom() {
 }
 
 // 只提高测试角色生命以保证完整采样。固定模拟步长，单独改变表现层收到的帧间隔。
-function stress(weapons, frameMs) {
+function stress(weapons, frameMs, smooth = false) {
   const seed = seedRandom();
   const fx = new FxPool();
-  const g = new Game(restore(null), undefined, undefined, (k, x, y, w) => fx.trigger(k, x, y, w), weapons[0], 2);
+  fx.budget.configure(smooth, false);
+  const g = new Game(
+    restore(null),
+    undefined,
+    undefined,
+    (k, x, y, w) => fx.trigger(k, x, y, w),
+    weapons[0],
+    2,
+  );
   g.time = g.clock = 235;
   g.level = 35;
   g.max = g.hp = 1e6;
@@ -86,14 +99,19 @@ function stress(weapons, frameMs) {
         ...counts.slice(0, 6),
       ]);
   }
-  assert.ok(g.time > 274 && g.fed > 800 && peaks[0] >= 125 && peaks[6] === 220, '压测提前结束或未达到预期密度');
+  assert.ok(
+    g.time > 274 && g.fed > 800 && peaks[0] >= 125 && peaks[6] === (smooth ? 72 : 220),
+    '压测提前结束或未达到预期密度',
+  );
   assert.ok(
     weapons[0] === 0 ? peaks[1] >= 120 && peaks[4] === 18 : peaks[5] >= 16,
     '必须实际覆盖齐射满锅和地面残留',
   );
   const limits = [160, 288, 160, 44, 18, 36, 220];
   const names = ['食客', '弹道', '掉落', '飘字', '火锅', '地面残留', '粒子'];
-  peaks.forEach((v, j) => assert.ok(v <= limits[j], names[j] + '峰值 ' + v + ' 超预算，请检查回收与发射频率'));
+  peaks.forEach((v, j) =>
+    assert.ok(v <= limits[j], names[j] + '峰值 ' + v + ' 超预算，请检查回收与发射频率'),
+  );
   samples.sort((a, b) => a - b);
   const p95 = samples[2279],
     p99 = samples[2375];
@@ -217,6 +235,20 @@ function checkDraws() {
   const bubble = makeBubbleCache(create);
   for (let i = 0; i < 100; i++) bubble(ctx, '嗝~ 吃饱啦', false, false, i);
   assert.equal(canvases, 182, '气泡位置变化不能重新创建文字贴图');
+  cache.clear(true);
+  bubble.clear(true);
+  const start = canvases;
+  for (let i = 0; i < 500; i++) {
+    cache(String(i), '#fff', 'dmg');
+    bubble(ctx, String(i), false, false, i);
+  }
+  assert.equal(canvases - start, 64 + 16, '流畅档只保留 64 张飘字和 16 张气泡');
+  const fx = new FxPool();
+  for (let i = 0; i < 500; i++) fx.getTex('dot', String(i));
+  assert.equal(fx.texCache.size, 64);
+  const textures = [...fx.texCache.values()];
+  fx.releaseTextures();
+  assert.ok(!fx.texCache.size && textures.every((c) => c.width === 1 && c.height === 1));
   const g = new Game(restore(null));
   g.weapons[0] = g.weapons[2] = 6;
   for (let i = 0; i < 138; i++) g.guests.add(0, i, 0).r = 24;
@@ -252,14 +284,98 @@ function checkDraws() {
   assert.equal(images, 18 * 2 + 65 * 2 + 1, '锅在屏外但落点在屏内时必须保留落点预告');
 }
 
+function checkLowMemory() {
+  assert.equal(lowEndDevice({ getDeviceInfo: () => ({ memorySize: 2048 }) }), true);
+  assert.equal(lowEndDevice({ getSystemInfoSync: () => ({ benchmarkLevel: 7 }) }), true);
+  assert.equal(lowEndDevice({ getDeviceInfo: () => ({ benchmarkLevel: -1, memorySize: 0 }) }), false);
+  assert.equal(
+    lowEndDevice({
+      getDeviceInfo() {
+        throw Error();
+      },
+    }),
+    false,
+  );
+  const fx = new FxPool();
+  for (const hint of [true, false]) {
+    fx.budget.configure(!hint, hint);
+    fx.reset();
+    for (let i = 0; i < 900; i++) fx.sampleFrame(16);
+    assert.deepEqual([fx.budget.scale, fx.budget.limit], [0.7, 72], '低配或手动流畅不可自动升档');
+  }
+  fx.budget.configure(false, false);
+  assert.equal(fx.budget.scale, 1);
+  for (let i = 0; i < 18; i++) fx.sampleFrame(34);
+  fx.budget.resume();
+  for (let i = 0; i < 8; i++) fx.sampleFrame(34);
+  assert.equal(fx.budget.scale, 1, '恢复后不应继承后台前的短时慢帧');
+  fx.budget.memoryWarning();
+  fx.budget.configure(false, false);
+  fx.reset();
+  assert.equal(fx.budget.limit, 72, '内存告警后本次运行保持保护');
+}
+
+function checkRetry() {
+  const timer = globalThis.setTimeout;
+  const queue = [];
+  globalThis.setTimeout = (f) => queue.push(f);
+  try {
+    let attempts = 0,
+      callbacks = 0;
+    const img = {
+      set src(value) {
+        attempts++;
+        if (attempts === 1) throw Error();
+        if (attempts === 2) this.onerror();
+        else this.onload();
+      },
+    };
+    assert.equal(
+      requestImage(img, 'cart.png', () => callbacks++),
+      img,
+    );
+    queue.shift()();
+    queue.shift()();
+    assert.deepEqual([attempts, callbacks, queue.length], [3, 1, 0]);
+    const reads = new Map();
+    globalThis.wx = {
+      getFileSystemManager: () => ({
+        readFile({ filePath, success, fail }) {
+          const n = (reads.get(filePath) ?? 0) + 1;
+          reads.set(filePath, n);
+          if (n === 1) fail();
+          else success({ data: filePath });
+        },
+      }),
+    };
+    const sound = new SoundEngine();
+    sound.ctx = {
+      decodeAudioData(data, save) {
+        save(data);
+      },
+    };
+    sound.preloadSamples();
+    for (const task of queue.splice(0)) task();
+    assert.ok(reads.size >= 8 && [...reads.values()].every((n) => n === 2) && sound.getSample('bgm'));
+    assert.equal(queue.length, 0);
+  } finally {
+    globalThis.setTimeout = timer;
+    delete globalThis.wx;
+  }
+}
+
 const random = Math.random;
 try {
+  checkLowMemory();
+  checkRetry();
   checkReuse();
   for (const weapons of [
     [0, 1, 2, 5],
     [3, 4, 6, 7],
   ]) {
-    assert.deepEqual(stress(weapons, 16.67), stress(weapons, 34), '画质变化不应影响随机序列和战斗进程');
+    const original = stress(weapons, 16.67);
+    assert.deepEqual(original, stress(weapons, 34), '自动降档不应影响随机序列和战斗进程');
+    assert.deepEqual(original, stress(weapons, 16.67, true), '锁定流畅不应影响随机序列和战斗进程');
   }
   checkDraws();
 } finally {

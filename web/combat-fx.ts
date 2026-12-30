@@ -134,11 +134,13 @@ function star(c: Brush, x: number, y: number, r: number, col: string) {
 }
 
 // 各端共享一张局内图集。每格独立留边，范围圈按画布尺寸另行缓存。
-export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanvasElement) {
-  const atlas = createSurface ? createSurface(1024, 1024) : document.createElement('canvas');
-  atlas.width = 1024;
-  atlas.height = 1024;
+export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanvasElement, compact = false) {
+  const factor = compact ? 0.5 : 1;
+  const edge = 1024 * factor;
+  const atlas = createSurface ? createSurface(edge, edge) : document.createElement('canvas');
+  if (!createSurface) atlas.width = atlas.height = edge;
   const c = atlas.getContext('2d')!;
+  if (compact) c.scale(factor, factor);
   function tile(id: number, paint: (ctx: Brush) => void) {
     const x = (id % 4) * 256,
       y = Math.floor(id / 4) * 256;
@@ -147,7 +149,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     paint(c);
     c.restore();
     return (ctx: Brush, cx: number, cy: number, w: number, h = w) =>
-      ctx.drawImage(atlas, x, y, 256, 256, cx - w / 2, cy - h / 2, w, h);
+      ctx.drawImage(atlas, x * factor, y * factor, 256 * factor, 256 * factor, cx - w / 2, cy - h / 2, w, h);
   }
   const red = tile(0, (g) => liquid(g, false)),
     white = tile(1, (g) => liquid(g, true));
@@ -289,7 +291,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
   function drawRim(ctx: Brush, cool: boolean, x: number, y: number, size: number, fade: number) {
     const index = cool ? 2 : 0;
     const scale = ctx.canvas?.width / 750 || 1;
-    const pixels = Math.max(1, Math.min(512, Math.round(size * scale)));
+    const pixels = Math.max(1, Math.min(compact ? 256 : 512, Math.round(size * scale)));
     let rim = rims[index];
     if (!rim || rim.width !== pixels) {
       const other = rims[index + 1];
@@ -409,7 +411,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     ctx.restore();
   }
   function skewer(ctx: Brush, evo: boolean) {
-    ctx.drawImage(atlas, 768, evo ? 640 : 512, 256, 128, -90, -32, 128, 64);
+    ctx.drawImage(atlas, 768 * factor, (evo ? 640 : 512) * factor, 256 * factor, 128 * factor, -90, -32, 128, 64);
   }
   function orbit(
     ctx: Brush,

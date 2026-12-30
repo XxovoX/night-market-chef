@@ -77,7 +77,8 @@ export function placeGuest(
 
 export function makeBubbleCache(create: () => HTMLCanvasElement) {
   const cache = new Map<string, HTMLCanvasElement>();
-  return (
+  let limit = 48;
+  const draw = (
     ctx: CanvasRenderingContext2D,
     label: string,
     large: boolean,
@@ -89,7 +90,7 @@ export function makeBubbleCache(create: () => HTMLCanvasElement) {
     const key = (taunt ? 'T' : boss ? 'B' : large ? 'L' : 'S') + label;
     let tile = cache.get(key);
     if (!tile) {
-      if (cache.size >= 48) {
+      if (cache.size >= limit) {
         const first = cache.keys().next().value!;
         tile = cache.get(first)!;
         cache.delete(first);
@@ -119,6 +120,13 @@ export function makeBubbleCache(create: () => HTMLCanvasElement) {
     }
     ctx.drawImage(tile, x - tile.width / 4, y - 2, tile.width / 2, tile.height / 2);
   };
+  return Object.assign(draw, {
+    clear(compact = false) {
+      limit = compact ? 16 : 48;
+      for (const tile of cache.values()) tile.width = tile.height = 1;
+      cache.clear();
+    },
+  });
 }
 
 type Sprite = { canvas: HTMLCanvasElement; w: number; h: number };
@@ -126,12 +134,13 @@ type Sprite = { canvas: HTMLCanvasElement; w: number; h: number };
 // 延迟到首张飘字再创建画布，保证小游戏首张画布留给主画面。
 export function makeTextCache(create: () => HTMLCanvasElement) {
   const cache = new Map<string, Sprite>();
-  return (label: string, color: string, tier: 'crit' | 'dmg' | 'praise') => {
+  let limit = 180;
+  const get = (label: string, color: string, tier: 'crit' | 'dmg' | 'praise') => {
     const key = tier + '|' + color + '|' + label;
     const hit = cache.get(key);
     if (hit) return hit;
     let sprite: Sprite | undefined;
-    if (cache.size >= 180) {
+    if (cache.size >= limit) {
       const oldest = cache.keys().next().value!;
       sprite = cache.get(oldest);
       cache.delete(oldest);
@@ -163,6 +172,13 @@ export function makeTextCache(create: () => HTMLCanvasElement) {
     cache.set(key, entry);
     return entry;
   };
+  return Object.assign(get, {
+    clear(compact = false) {
+      limit = compact ? 64 : 180;
+      for (const { canvas } of cache.values()) canvas.width = canvas.height = 1;
+      cache.clear();
+    },
+  });
 }
 
 const VIEW_W = 750;

@@ -221,7 +221,10 @@ export function gameShell(): string {
             </div>
           </div>
           <div class="modal-body" id="pause-body">
-            <button class="btn btn-ghost" id="btn-swipe-dash" type="button"></button>
+            <div class="pause-sub-row">
+              <button class="btn btn-ghost" id="btn-swipe-dash" type="button"></button>
+              <button class="btn btn-ghost" id="btn-quality" type="button"></button>
+            </div>
             <div class="pause-chef-bar" id="ps-chef"></div>
             <div class="pause-summary">
               <div class="pause-stat"><div class="pause-stat-v" id="ps-time">00:00</div><div class="pause-stat-k">已营业</div></div>

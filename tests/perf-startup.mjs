@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 // 构建三端后在本地运行。全新上下文，计入更新弹窗、启动输入和首帧资源解码。
 const browser = await chromium.launch();
 try {
+  const results = [];
   for (const root of ['dist', 'dist-wx-preview', 'dist-tt-preview']) {
     const samples = [];
     for (let i = 0; i < 5; i++) {
@@ -49,6 +50,9 @@ try {
     }
     samples.sort((a, b) => a - b);
     console.log(root, '启动到可移动且地图和摊车已绘制，毫秒', samples);
+    results.push({ root, samples });
+  }
+  for (const { root, samples } of results) {
     assert.ok(samples[2] < 500 && samples[4] < 1000, root + ' 启动超时，请检查首屏贴图和同步初始化');
   }
 } finally {

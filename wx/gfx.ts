@@ -1,12 +1,10 @@
 import { makeTextCache } from '../web/battle-draw';
-import { makeCombatFx } from '../web/combat-fx';
 /**
  * 微信端美术资源与离屏贴图：复用 assets/resources 下的手绘贴图、预烘焙光幕/彗尾/晶石贴图与飘字缓存。
  * initEnv 创建主画布后才可初始化贴图。战斗图集延迟到首页绘制后或首次开局。
  */
-import { makeBattleLight } from '../web/renderer';
 import { BUFF_ICONS, CHEF_CARTS, DISH_ICONS, UI_ICONS } from '../assets/scripts/polish';
-import { afterPaint, makeSheet, shadeMap, loadCast, type SpritePack } from '../web/battle-assets';
+import { afterPaint, makeSheet, makeBattleAssets } from '../web/battle-assets';
 import { createCanvas, createImage, createOffscreenCanvas, sprite } from './env';
 
 export function makeScreenGlowTex(innerRatio: number, stops: [number, string][]): any {
@@ -154,15 +152,17 @@ function makeOrbTex(tier: 'xp_s' | 'xp_m' | 'xp_l' | 'coin_s' | 'coin_l'): any {
   return c;
 }
 
+let battle: ReturnType<typeof makeBattleAssets>;
 export const G = {
   ready: false,
-  light: null! as ReturnType<typeof makeBattleLight>,
-  plazaMap: null as any,
-  plazaBaked: null as HTMLCanvasElement | null,
-  cartPacks: [] as SpritePack[],
-  guestPacks: [] as (SpritePack | null)[],
-  guestSprites: [] as any[],
-  catSprite: null as any,
+  get light() { return battle.light; },
+  get combat() { return battle.combat; },
+  get plazaMap() { return battle.plazaMap; },
+  get plazaBaked() { return battle.plazaBaked; },
+  get cartPacks() { return battle.cartPacks; },
+  get guestPacks() { return battle.guestPacks; },
+  get guestSprites() { return battle.guestSprites; },
+  get catSprite() { return battle.catSprite; },
   buffSprites: {} as Record<string, any>,
   dishSprites: [] as any[],
   cardSilver: null as any,
@@ -178,7 +178,6 @@ export const G = {
   warmGlowTex: null as any,
   tofuGlowTex: null as any,
   spotlightTex: null as any,
-  combat: undefined as unknown as ReturnType<typeof makeCombatFx>,
   buffAuraTex: null as any,
   buffRippleTex: null as any,
   softSparkGoldTex: null as any,
@@ -201,7 +200,7 @@ export const G = {
   coinOrbBigTex: null as any,
 };
 
-export function initGfx(selected = 0) {
+export function initGfx(selected = 0, compact = false) {
   if (G.ready) return;
   G.ready = true;
 
@@ -209,10 +208,7 @@ export function initGfx(selected = 0) {
   sprite('sprites/home_bg.jpg');
   G.ageIcon = loadImg('sprites/ui/age_8_plus.png');
   for (const [k, src] of Object.entries(UI_ICONS)) G.iconSprites[k] = loadImg(src);
-  G.plazaMap = createImage('sprites/plaza_map.jpg', img => {
-    G.plazaBaked = shadeMap(img, createOffscreenCanvas);
-  });
-  Object.assign(G, loadCast(createOffscreenCanvas, createImage, CHEF_CARTS, selected));
+  battle = makeBattleAssets(createOffscreenCanvas, createImage, CHEF_CARTS, selected, compact);
   G.vigTex = makeScreenGlowTex(0.62, [
     [0, 'rgba(14, 9, 8, 0)'],
     [1, 'rgba(14, 9, 8, 0.34)'],
@@ -252,7 +248,6 @@ export function initGfx(selected = 0) {
     [0.75, 'rgba(255,92,92,0.32)'],
     [1, 'rgba(255,64,64,0)'],
   ]);
-  afterPaint(prepareBattle);
   G.buffAuraTex = makeRadialTex(128, [
     [0, 'rgba(255,224,128,0.54)'],
     [0.45, 'rgba(255,176,68,0.24)'],
@@ -330,10 +325,12 @@ export function initGfx(selected = 0) {
   [G.xpOrbTex, G.xpOrbMidTex, G.xpOrbBigTex, G.coinOrbTex, G.coinOrbBigTex].forEach(makeSheet(createOffscreenCanvas, 48, 1));
 }
 
-export function prepareBattle() {
-  if (G.combat) return;
-  G.combat = makeCombatFx(createOffscreenCanvas);
-  G.light = makeBattleLight(createOffscreenCanvas);
+export function prepareBattle(compact: boolean) {
+  battle.prepare(compact);
+}
+
+export function releaseBattle() {
+  battle.release();
 }
 
 // ===== 飘字离屏贴图缓存 =====

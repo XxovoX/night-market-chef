@@ -668,10 +668,18 @@ export function renderPause(a: Api) {
   const chef = CHARACTERS[g.characterId] || CHARACTERS[0];
 
   button({
-    x, y: cy, w, h: 68, kind: 'ghost', size: 26,
+    x, y: cy, w: (w - 12) / 2, h: 68, kind: 'ghost', size: 26,
     label: '快划冲刺 · ' + (a.prefs.swipeDash ? '已开' : '已关'),
     onTap: () => {
       a.prefs.swipeDash = !a.prefs.swipeDash;
+      a.persistPrefs();
+    },
+  });
+  button({
+    x: x + (w + 12) / 2, y: cy, w: (w - 12) / 2, h: 68, kind: 'ghost', size: 26,
+    label: '画质 · ' + (a.prefs.smooth ? '流畅' : '自动'),
+    onTap: () => {
+      a.prefs.smooth = !a.prefs.smooth;
       a.persistPrefs();
     },
   });

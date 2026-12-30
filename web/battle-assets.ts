@@ -1,3 +1,30 @@
+import { makeCombatFx } from './combat-fx';
+import { makeBattleLight } from './renderer';
+
+// 保留调用方已经持有的图片引用。每次失败只安排一次重试，成功后移除回调。
+export function requestImage(img: HTMLImageElement, src: string, ready?: (img: HTMLImageElement) => void) {
+  let attempts = 0;
+  function request() {
+    attempts++;
+    const failed = () => {
+      img.onload = img.onerror = null;
+      if (attempts < 3) setTimeout(request, attempts * 160);
+    };
+    img.onerror = failed;
+    img.onload = () => {
+      img.onload = img.onerror = null;
+      ready?.(img);
+    };
+    try {
+      img.src = src;
+    } catch {
+      failed();
+    }
+  }
+  request();
+  return img;
+}
+
 type Surface = (w: number, h: number) => HTMLCanvasElement;
 type TintMode = 'flash' | 'fire' | 'slow' | 'fed';
 export type SpritePack = { base: HTMLImageElement } & Partial<Record<TintMode, HTMLCanvasElement>>;
@@ -42,22 +69,23 @@ export function drawTile(
   else ctx.drawImage(image, x, y, size, size);
 }
 
-export function makeSheet(create: Surface, size: number, rows: number) {
+export function makeSheet(create: Surface, size: number, rows: number, sourceSize = size) {
   const sheet = create(5 * size, rows * size);
   const ctx = sheet.getContext('2d');
   return (image: HTMLImageElement | HTMLCanvasElement, index: number) => {
-    if (!ctx || image.width !== size || image.height !== size || index >= 5 * rows) return;
+    if (!ctx || image.width !== sourceSize || image.height !== sourceSize || index >= 5 * rows) return;
     const x = (index % 5) * size,
       y = Math.floor(index / 5) * size;
-    ctx.drawImage(image, x, y);
+    ctx.drawImage(image, x, y, size, size);
     tiles.set(image, { sheet, x, y, size });
   };
 }
 
-function bakeVariants(pack: SpritePack, modes: TintMode[], create: Surface) {
+function bakeVariants(pack: SpritePack, modes: TintMode[], create: Surface, compact: boolean) {
   const img = pack.base;
-  const w = img.naturalWidth || img.width,
-    h = img.naturalHeight || img.height;
+  const scale = compact ? 0.5 : 1;
+  const w = Math.round((img.naturalWidth || img.width) * scale),
+    h = Math.round((img.naturalHeight || img.height) * scale);
   if (!w || !h) return;
   const canvas = create(w, h);
   const g = canvas.getContext('2d');
@@ -101,48 +129,76 @@ function bakeVariants(pack: SpritePack, modes: TintMode[], create: Surface) {
   }
 }
 
-function spriteLoader(
-  create: Surface,
-  load: (src: string, ready: (img: HTMLImageElement) => void) => HTMLImageElement,
-) {
-  const tasks: (() => void)[] = [];
-  const addGuest = makeSheet(create, 144, 2);
-  let scheduled = false;
-  function next() {
-    const task = tasks.shift();
-    try {
-      task?.();
-    } catch {
-      /* 平台禁止读回时继续用原图 */
-    }
-    scheduled = tasks.length > 0;
-    if (scheduled) requestAnimationFrame(next);
-  }
-  return (src: string, modes: TintMode[], guest = -1): SpritePack => {
-    const pack = {} as SpritePack;
-    let queued = false;
-    pack.base = load(src, (image) => {
-      if (queued) return;
-      queued = true;
-      if (guest >= 0) addGuest(image, guest);
-      tasks.push(() => bakeVariants(pack, modes, create));
-      if (!scheduled) {
-        scheduled = true;
-        afterPaint(next);
-      }
-    });
-    return pack;
-  };
-}
+type Load = (src: string, ready: (img: HTMLImageElement) => void) => HTMLImageElement;
 
-// 各入口共用食客编号。只优先读取默认摊车和存档里选中的摊车。
-export function loadCast(
+// 按战斗生命周期管理大贴图。原图和首页共用的小纹理常驻，画质切换先释放再重建。
+export function makeBattleAssets(
   create: Surface,
-  load: Parameters<typeof spriteLoader>[1],
+  load: Load,
   carts: string[],
   selected: number,
+  initialCompact: boolean,
 ) {
-  const loadSpritePack = spriteLoader(create, load);
+  const entries: { pack: SpritePack; modes: TintMode[]; guest: number; loaded: boolean }[] = [];
+  const surfaces: HTMLCanvasElement[] = [];
+  const allocate: Surface = (w, h) => {
+    const canvas = create(w, h);
+    surfaces.push(canvas);
+    return canvas;
+  };
+  let compact = initialCompact;
+  let active = true;
+  let combat: ReturnType<typeof makeCombatFx> | undefined;
+  let light: ReturnType<typeof makeBattleLight> | undefined;
+  let plazaBaked: HTMLCanvasElement | null = null;
+  let addGuest: ReturnType<typeof makeSheet> | undefined;
+  const tasks: typeof entries = [];
+  let scheduled = false;
+  let generation = 0;
+  function next(token: number) {
+    if (token !== generation) return;
+    const entry = tasks.shift();
+    if (entry && active) {
+      try {
+        bakeVariants(entry.pack, entry.modes, allocate, compact);
+      } catch {
+        // 平台禁止读回时继续使用原图。
+      }
+    }
+    scheduled = tasks.length > 0;
+    if (scheduled) requestAnimationFrame(() => next(token));
+  }
+
+  function queue(entry: (typeof entries)[number]) {
+    if (!active || !entry.loaded) return;
+    if (entry.guest >= 0) {
+      addGuest ??= makeSheet(allocate, compact ? 72 : 144, 2, 144);
+      addGuest(entry.pack.base, entry.guest);
+    }
+    tasks.push(entry);
+    if (!scheduled) {
+      scheduled = true;
+      const token = generation;
+      afterPaint(() => next(token));
+    }
+  }
+
+  function loadSpritePack(src: string, modes: TintMode[], guest = -1): SpritePack {
+    const pack = {} as SpritePack;
+    const entry = { pack, modes, guest, loaded: false };
+    entries.push(entry);
+    pack.base = load(src, (image) => {
+      pack.base = image;
+      entry.loaded = true;
+      queue(entry);
+    });
+    return pack;
+  }
+
+  function bakeMap(img: HTMLImageElement) {
+    if (active && !compact && !plazaBaked) plazaBaked = shadeMap(img, allocate);
+  }
+  const plazaMap = load('./sprites/plaza_map.jpg', bakeMap);
   const cartPacks: SpritePack[] = [];
   cartPacks[0] = loadSpritePack(carts[0], ['flash']);
   if (selected && carts[selected]) cartPacks[selected] = loadSpritePack(carts[selected], ['flash']);
@@ -167,16 +223,73 @@ export function loadCast(
     loadSpritePack('./sprites/' + name + '.png', i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i),
   );
   const guestSprites = guestPacks.map((pack) => pack.base);
-  return { cartPacks, guestPacks, guestSprites, catSprite: guestSprites[6] };
+  function release() {
+    active = scheduled = false;
+    generation++;
+    tasks.length = 0;
+    for (const { pack, modes } of entries) {
+      tiles.delete(pack.base);
+      for (const mode of modes) delete pack[mode];
+    }
+    addGuest = undefined;
+    combat = undefined;
+    light = undefined;
+    plazaBaked = null;
+    for (const canvas of surfaces) canvas.width = canvas.height = 1;
+    surfaces.length = 0;
+  }
+
+  function prepare(low: boolean) {
+    if (active && compact !== low) release();
+    if (!active) {
+      compact = low;
+      active = true;
+      bakeMap(plazaMap);
+      for (const entry of entries) queue(entry);
+    }
+    combat ??= makeCombatFx(allocate, compact);
+    light ??= makeBattleLight(allocate);
+  }
+  afterPaint(() => {
+    if (active) prepare(compact);
+  });
+  return {
+    cartPacks,
+    guestPacks,
+    guestSprites,
+    catSprite: guestSprites[6],
+    plazaMap,
+    get plazaBaked() {
+      return plazaBaked;
+    },
+    get combat() {
+      return combat!;
+    },
+    get light() {
+      return light!;
+    },
+    prepare,
+    release,
+  };
 }
 
 // 常驻暗角按实际画布尺寸只缩放一次，过大的桌面画布继续用小纹理。
 export function makeVignette(create: Surface) {
   let surface: HTMLCanvasElement | undefined;
-  return (ctx: CanvasRenderingContext2D, source: HTMLCanvasElement, height: number) => {
+  function clear() {
+    if (surface) surface.width = surface.height = 1;
+    surface = undefined;
+  }
+  const draw = (
+    ctx: CanvasRenderingContext2D,
+    source: HTMLCanvasElement,
+    height: number,
+    compact = false,
+  ) => {
     const w = ctx.canvas?.width,
       h = ctx.canvas?.height;
-    if (!w || !h || w * h > 1200000) {
+    if (compact || !w || !h || w * h > 1200000) {
+      clear();
       ctx.drawImage(source, 0, 0, 750, height);
       return;
     }
@@ -196,4 +309,5 @@ export function makeVignette(create: Surface) {
     }
     ctx.drawImage(surface, 0, 0, 750, height);
   };
+  return Object.assign(draw, { clear });
 }

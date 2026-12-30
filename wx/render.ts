@@ -15,6 +15,12 @@ const VIEW_W = 750;
 const drawVignette = makeVignette(createOffscreenCanvas);
 const drawBubble = makeBubbleCache(createCanvas);
 
+export function clearDrawCaches(compact: boolean) {
+  drawBubble.clear(compact);
+  getTextSprite.clear(compact);
+  drawVignette.clear();
+}
+
 export interface JoyState {
   active: boolean;
   ox: number;
@@ -618,7 +624,7 @@ export function drawWorld(o: SceneOpts) {
 
   // 10. 屏外箭头 + 暗角 + 低血/进化/爆发光幕
   drawOffscreenArrows(ctx, game, now, camX, camY, viewH);
-  drawVignette(ctx, G.vigTex, viewH);
+  drawVignette(ctx, G.vigTex, viewH, fx.budget.compact);
   if (game.hp / Math.max(1, game.max) < 0.28) {
     const lowPulse = 0.24 + 0.14 * Math.sin(now * 0.01);
     ctx.globalAlpha = lowPulse;

@@ -8,6 +8,7 @@ export interface Prefs {
   difficultyIdx: number;
   muted: boolean;
   swipeDash?: boolean;
+  smooth?: boolean;
 }
 
 export type RewardScene = 'revive' | 'double_coins' | 'reroll';

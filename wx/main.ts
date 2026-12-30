@@ -9,8 +9,9 @@ import { ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank }
 import { log, renderUpdates, syncFeedback } from './updates';
 import { IS_MINIGAME, IS_TT, IS_WX, miniHost, hapticLight, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
 import { beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
-import { initGfx, prepareBattle } from './gfx';
-import { drawWorld, type JoyState } from './render';
+import { lowEndDevice } from '../web/frame-budget';
+import { initGfx, prepareBattle, releaseBattle } from './gfx';
+import { clearDrawCaches, drawWorld, type JoyState } from './render';
 import {
   CHARACTERS,
   CURRENT_CITY,
@@ -74,6 +75,11 @@ let viewH = 1200;
 let viewScale = 1;
 let renderQuality = 1;
 let last = 0;
+let hidden = false;
+let frameId: number | undefined;
+let compact = false;
+let smooth = false;
+const lowEnd = lowEndDevice(miniHost);
 let hudAccum = 0;
 let steamAccum = 0;
 let dustAccum = 0;
@@ -100,6 +106,7 @@ function loadPrefs(): Prefs {
       difficultyIdx: Math.max(0, Math.min(DIFFICULTIES.length - 1, Number(raw?.difficultyIdx) | 0)),
       muted: raw?.muted === true,
       swipeDash: raw?.swipeDash === true,
+      smooth: raw?.smooth === true,
     };
   } catch {
     return { starterIdx: 0, difficultyIdx: 0, muted: false };
@@ -138,6 +145,11 @@ function persistSave() {
 }
 
 function persistPrefs() {
+  if (smooth !== !!prefs.smooth) {
+    smooth = !!prefs.smooth;
+    fx.budget.configure(smooth, lowEnd);
+    fx.trimParticles();
+  }
   storageSetRaw(PREFS_KEY, JSON.stringify(prefs));
 }
 
@@ -170,8 +182,8 @@ function bankBeforeExit() {
   if (earned > 0) toast(`本局 +${earned} 金币已自动入账`);
 }
 function startRun() {
-  prepareBattle();
   fx.reset();
+  if (!hidden) prepareBattle(fx.budget.compact);
   bankBeforeExit();
   sound.unlock();
   sound.play('ui_tap');
@@ -224,6 +236,7 @@ function goHome(openShopAfter = false) {
     for (const nw of game.newlyUnlocked) freshUnlocked.add(nw);
   }
   game = null;
+  releaseCaches();
   paused = false;
   victoryPhase = 'idle';
   victoryTimer = 0;
@@ -723,8 +736,18 @@ function updateGameState(now: number) {
   }
 }
 
+function releaseCaches() {
+  releaseBattle();
+  clearDrawCaches(fx.budget.compact);
+  fx.releaseTextures();
+}
+
 function frame(now: number) {
-  requestAnimationFrame(frame);
+  if (hidden) {
+    frameId = undefined;
+    return;
+  }
+  frameId = requestAnimationFrame(frame);
   if (!last) last = now;
   const rawDt = (now - last) / 1000;
   last = now;
@@ -733,6 +756,12 @@ function frame(now: number) {
   const playing = !privacyVisible() && !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive && modal === null && victoryPhase !== 'playing');
 
   if (playing) fx.sampleFrame(rawDt * 1000);
+  if (game && compact !== fx.budget.compact) {
+    compact = fx.budget.compact;
+    clearDrawCaches(compact);
+    fx.releaseTextures();
+    prepareBattle(compact);
+  }
   const scale = game && !game.result ? fx.budget.scale : 1;
   if (renderQuality !== scale) {
     renderQuality = scale;
@@ -848,8 +877,12 @@ function boot() {
 
   prefs = loadPrefs();
   save = loadSave();
-  initGfx(save.chef || 0);
   fx = new FxPool();
+  smooth = !!prefs.smooth;
+  fx.budget.configure(smooth, lowEnd);
+  compact = fx.budget.compact;
+  clearDrawCaches(compact);
+  initGfx(save.chef || 0, compact);
   sound = new SoundEngine();
   sound.muted = prefs.muted;
   bgm = new NightMarketBGM();
@@ -875,12 +908,38 @@ function boot() {
     end: onTouchEnd,
     cancel: resetInput,
   });
-  bindVisibility(() => {
+  function pauseForBackground() {
     resetInput();
     bgm.tick(0, sound.ctx, false, sound.muted, false);
     if (game && !paused && !game.result && !game.choices.length && !game.pendingRevive && victoryPhase !== 'playing') {
       openPause();
     }
+  }
+  bindVisibility(() => {
+    if (hidden) return;
+    hidden = true;
+    if (frameId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(frameId);
+      frameId = undefined;
+    }
+    pauseForBackground();
+    releaseCaches();
+  }, () => {
+    if (!hidden) return;
+    hidden = false;
+    if (frameId === undefined) frameId = requestAnimationFrame(frame);
+    last = 0;
+    fx.budget.resume();
+    resize();
+    pauseForBackground();
+    if (game) prepareBattle(fx.budget.compact);
+    if (sound.ctx) sound.unlock();
+  }, pauseForBackground, () => {
+    fx.budget.memoryWarning();
+    fx.trimParticles();
+    compact = true;
+    releaseCaches();
+    if (!hidden && game) prepareBattle(true);
   });
   const keyUp = (e: any) => keys.delete(String(e.key || '').toLowerCase());
   if (IS_MINIGAME) {
@@ -949,7 +1008,7 @@ function boot() {
   }
 
   last = 0;
-  requestAnimationFrame(frame);
+  if (!hidden) frameId = requestAnimationFrame(frame);
 }
 
 boot();

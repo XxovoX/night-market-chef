@@ -4,6 +4,8 @@
  * 让现有纯 TS 引擎、polish.ts（粒子池/程序合成音效/BGM）、platform.ts 与 web/receipt.ts 可直接复用。
  */
 
+import { requestImage } from '../web/battle-assets';
+
 declare const wx: any;
 declare const tt: any;
 
@@ -149,25 +151,14 @@ export function createImage(src?: string, onReady?: (image: any) => void): any {
     patch('naturalWidth', () => img.width || 0);
     patch('naturalHeight', () => img.height || 0);
     patch('complete', () => loaded || (img.width || 0) > 0);
-    img.onload = () => {
+    if (src) requestImage(img, src, image => {
       loaded = true;
-      try {
-        onReady?.(img);
-      } catch {
-        // 忽略回调异常
-      }
-    };
-    img.onerror = () => {};
-    if (src) img.src = src;
+      onReady?.(image);
+    });
     return img;
   }
-  const img: any = new Image();
-  if (src) img.src = src;
-  if (onReady) {
-    if (img.complete && img.naturalWidth > 0) onReady(img);
-    else img.onload = () => onReady(img);
-  }
-  return img;
+  const img = new Image();
+  return src ? requestImage(img, src, onReady) : img;
 }
 
 const spriteCache = new Map<string, any>();
@@ -244,12 +235,14 @@ function initFonts() {
         return '';
       }
     };
-    const display = tryLoad('fonts/smiley-sans.ttf');
-    const sans = tryLoad('fonts/geist.ttf');
-    const mono = tryLoad('fonts/geist-mono.ttf');
-    if (display) FONTS.display = display;
-    if (sans) FONTS.sans = `${sans}`;
-    if (mono) FONTS.mono = mono;
+    function load(key: keyof typeof FONTS, path: string, retry = true) {
+      const family = tryLoad(path);
+      if (family) FONTS[key] = family;
+      else if (retry) setTimeout(() => load(key, path, false), 250);
+    }
+    load('display', 'fonts/smiley-sans.ttf');
+    load('sans', 'fonts/geist.ttf');
+    load('mono', 'fonts/geist-mono.ttf');
     return;
   }
   try {
@@ -477,23 +470,18 @@ export function bindTouch(handlers: {
 }
 
 /** 切后台 / 失焦监听 */
-export function bindVisibility(onHide: () => void) {
+export function bindVisibility(onHide: () => void, onShow: () => void, onBlur: () => void, onPressure: () => void) {
   if (IS_MINIGAME) {
-    try {
-      if (typeof miniHost.onHide === 'function') miniHost.onHide(() => onHide());
-    } catch {
-      // 忽略
-    }
+    miniHost.onHide?.(typeof miniHost.onShow === 'function' ? onHide : onBlur);
+    miniHost.onShow?.(onShow);
+    miniHost.onMemoryWarning?.(onPressure);
     return;
   }
-  try {
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) onHide();
-    });
-    window.addEventListener('blur', () => onHide());
-  } catch {
-    // 忽略
-  }
+  document.addEventListener('visibilitychange', () => document.hidden ? onHide() : onShow());
+  window.addEventListener('pagehide', onHide);
+  window.addEventListener('pageshow', onShow);
+  window.addEventListener('blur', onBlur);
+  if (document.hidden) onHide();
 }
 
 /** 触感反馈（微信 / 抖音真机） */

@@ -9,9 +9,9 @@ const bundle = await build({
     contents: `
 import {Game,restore} from './assets/scripts/game'
 import {FxPool} from './assets/scripts/polish'
-import {initGfx,G} from './wx/gfx'
+import {initGfx,G,prepareBattle} from './wx/gfx'
 import {drawWorld} from './wx/render'
-Object.assign(window,{Game,restore,FxPool,initGfx,G,drawWorld})
+Object.assign(window,{Game,restore,FxPool,initGfx,G,prepareBattle,drawWorld})
 `,
   },
   bundle: true,
@@ -54,7 +54,12 @@ try {
     await page.evaluate(() => G.guestPacks.every((p, i) => i === 8 || (p.fire && p.slow && p.fed))),
     '分帧预加载后缺少食客变色贴图',
   );
+  const results = [];
   for (const ms of [16.67, 34]) {
+    if (ms > 23) {
+      await page.evaluate(() => prepareBattle(true));
+      await page.waitForFunction(() => !G.plazaBaked && G.guestPacks.every((p) => p.flash?.width === 72));
+    }
     const result = await page.evaluate((ms) => {
       let seed = 21;
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -170,7 +175,10 @@ try {
       };
     }, ms);
     console.log(result);
-    const slow = ms > 23;
+    results.push(result);
+  }
+  for (const result of results) {
+    const slow = result.ms > 23;
     assert.deepEqual(
       [result.width, result.height, result.particles],
       slow ? [410, 887, 72] : [585, 1266, 220],

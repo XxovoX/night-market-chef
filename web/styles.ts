@@ -163,7 +163,7 @@ dialog .modal-box{max-height:84vh;max-height:84dvh}
 .ico-lg{width:36px;height:36px;object-fit:contain;vertical-align:middle;flex-shrink:0}
 
 /* 首页：方案 B「画卷留白 · 独立大作电影感」（全屏手绘西湖夜景 + 左侧无框竖排文字菜单 + 零面板零胶囊） */
-.menu-overlay{padding:0!important;justify-content:space-between!important;overflow-y:auto;overflow-x:hidden;background-color:#110d0b!important;background-image:linear-gradient(180deg,rgba(10,9,10,.72) 0%,rgba(10,9,10,.14) 26%,rgba(10,9,10,.02) 48%,rgba(10,9,10,.34) 78%,rgba(10,9,10,.92) 100%),radial-gradient(ellipse at 14% 72%,rgba(10,8,8,.84) 0%,rgba(10,8,8,.50) 38%,rgba(10,8,8,0) 70%),url('./sprites/home_bg.jpg')!important;background-position:center top,center center,center center!important;background-size:100% 100%,100% 100%,cover!important;background-repeat:no-repeat!important;backdrop-filter:none!important}
+.menu-overlay{padding:0!important;justify-content:space-between!important;overflow-y:auto;overflow-x:hidden;background-color:#110d0b!important;background-image:linear-gradient(180deg,rgba(10,9,10,.72) 0%,rgba(10,9,10,.14) 26%,rgba(10,9,10,.02) 48%,rgba(10,9,10,.34) 78%,rgba(10,9,10,.92) 100%),radial-gradient(ellipse at 14% 72%,rgba(10,8,8,.84) 0%,rgba(10,8,8,.50) 38%,rgba(10,8,8,0) 70%),var(--home-photo,none)!important;background-position:center top,center center,center center!important;background-size:100% 100%,100% 100%,cover!important;background-repeat:no-repeat!important;backdrop-filter:none!important}
 .menu-top{width:100%;max-width:460px;padding:calc(16px + env(safe-area-inset-top, 0px)) 20px 0;display:flex;flex-direction:column;align-items:center;gap:12px}
 .menu-bar{width:100%;display:flex;justify-content:flex-start;align-items:center;gap:8px;min-height:32px}
 .menu-bar-right{display:flex;align-items:center;gap:8px}

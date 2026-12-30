@@ -111,6 +111,10 @@ export class FxPool {
 
   sampleFrame(ms: number) {
     this.budget.sample(ms);
+    this.trimParticles();
+  }
+
+  trimParticles() {
     while (this.list.length > this.budget.limit) this.free.push(this.list.pop()!);
   }
 
@@ -119,6 +123,14 @@ export class FxPool {
     this.replaceIdx = 0;
     while (this.list.length) this.free.push(this.list.pop()!);
   }
+  releaseTextures() {
+    if (this.shardSheet) this.shardSheet.width = this.shardSheet.height = 1;
+    this.shardSheet = undefined;
+    this.shards.clear();
+    for (const texture of this.texCache.values()) texture.width = texture.height = 1;
+    this.texCache.clear();
+  }
+
   private replaceIdx = 0;
   private texCache = new Map<string, HTMLCanvasElement>();
 
@@ -168,7 +180,9 @@ export class FxPool {
     const hit = this.texCache.get(key);
     if (hit) return hit;
     const size = shape === 'ring' || shape === 'smoke' ? 64 : shape === 'spark' ? 48 : 32;
-    const c = document.createElement('canvas');
+    const oldest = this.texCache.size >= 64 ? this.texCache.keys().next().value : undefined;
+    const c = oldest ? this.texCache.get(oldest)! : document.createElement('canvas');
+    if (oldest) this.texCache.delete(oldest);
     c.width = c.height = size;
     const g = c.getContext('2d');
     if (!g) return null;
@@ -591,21 +605,31 @@ export class SoundEngine {
     this.samplesRequested = true;
     const ctx = this.ctx;
     // 微信 / 抖音小游戏从包内读取，解码失败的单个音效继续用程序合成。
-    try {
-      const fs = native.getFileSystemManager();
-      for (const key of Object.keys(AUDIO_FILES) as AudioKey[]) {
-        fs.readFile({
+    const read = (key: AudioKey, retry: boolean) => {
+      let done = false;
+      const fail = () => {
+        if (done) return;
+        done = true;
+        if (retry) setTimeout(() => read(key, false), 300);
+      };
+      const save = (buf: AudioBuffer) => {
+        if (!buf) return fail();
+        if (!done) this.samples.set(key, buf);
+        done = true;
+      };
+      try {
+        native.getFileSystemManager().readFile({
           filePath: AUDIO_FILES[key].slice(2),
           success: ({ data }: { data: ArrayBuffer }) => {
             try {
-              const save = (buf: AudioBuffer) => { if (buf) this.samples.set(key, buf); };
-              ctx.decodeAudioData(data, save, () => {})?.then(save).catch(() => {});
-            } catch {}
+              ctx.decodeAudioData(data, save, fail)?.then(save, fail);
+            } catch { fail(); }
           },
-          fail: () => {},
+          fail,
         });
-      }
-    } catch {}
+      } catch { fail(); }
+    };
+    for (const key of Object.keys(AUDIO_FILES) as AudioKey[]) read(key, true);
   }
 
   getSample(key: AudioKey): AudioBuffer | undefined {

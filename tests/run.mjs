@@ -751,12 +751,12 @@ assert.ok(!/^export const CITY_CHAPTERS[\s\S]*id: 'hangzhou'/.test(webSrc), '城
 
 // 17. 后期性能与渲染管线守卫：设备像素点对点画布、动态清晰度、预渲染光晕贴图、视口剔除、遮罩降帧与飘字硬上限
 assert.ok(
-  webSrc.includes('let renderQuality = 1') && webSrc.includes('const baseDpr = Math.min(window.devicePixelRatio || 1, 1.5)') && webSrc.includes('const deviceDpr = baseDpr * renderQuality'),
+  webSrc.includes('let renderQuality = 1') && webSrc.includes('const baseDpr = Math.min(window.devicePixelRatio || 1, 1.5)') && webSrc.includes('Math.round(cssW * baseDpr * renderQuality)'),
   '画布必须按设备物理像素封顶 1.5x 渲染并支持动态清晰度降档'
 );
 assert.ok(!webSrc.includes('canvas.width = Math.round(VIEW_W * dpr)'), '不得回退到固定 750×dpr 超采样画布造成 3~4 倍像素填充');
 assert.ok(
-  webSrc.includes('makeRadialTex') && webSrc.includes('warmGlowTex') && webSrc.includes('makeCombatFx()') && webSrc.includes('combat.ground(') && webSrc.includes('combat.air(') && webSrc.includes('xpOrbTex') && webSrc.includes('coinOrbTex'),
+  webSrc.includes('makeRadialTex') && webSrc.includes('warmGlowTex') && webSrc.includes('makeCombatFx(allocate, compact)') && webSrc.includes('combat.ground(') && webSrc.includes('combat.air(') && webSrc.includes('xpOrbTex') && webSrc.includes('coinOrbTex'),
   '光晕/油池/香气波/经验金币球必须走预渲染贴图，禁止每帧重建径向渐变'
 );
 assert.ok(webSrc.includes('visL') && webSrc.includes('idleSceneAccum') && !webSrc.includes('ctx.clearRect(0, 0, VIEW_W, viewH)'), 'drawScene 必须保留视口剔除、遮罩降帧并去掉冗余全屏 clearRect');

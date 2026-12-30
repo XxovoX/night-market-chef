@@ -1,6 +1,6 @@
-import { afterPaint, makeSheet, drawTile, makeVignette, shadeMap, loadCast, webSurface } from './web/battle-assets';
+import { afterPaint, makeSheet, drawTile, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
 import { placeGuest, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
-import { makeCombatFx } from './web/combat-fx';
+import { lowEndDevice } from './web/frame-budget';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
 import {
@@ -65,7 +65,7 @@ import {
   SoundEngine,
   UI_ICONS,
 } from './assets/scripts/polish';
-import { drawBuffGlyph, makeBattleLight } from './web/renderer';
+import { drawBuffGlyph } from './web/renderer';
 import { ico, gameShell } from './web/modals';
 import {
   CHEF_ACTIVE_SHORT,
@@ -94,6 +94,7 @@ interface Prefs {
   difficultyIdx: number;
   muted: boolean;
   swipeDash?: boolean;
+  smooth?: boolean;
 }
 
 function loadPrefs(): Prefs {
@@ -104,6 +105,7 @@ function loadPrefs(): Prefs {
       difficultyIdx: Math.max(0, Math.min(DIFFICULTIES.length - 1, Number(raw?.difficultyIdx) | 0)),
       muted: raw?.muted === true,
       swipeDash: raw?.swipeDash === true,
+      smooth: raw?.smooth === true,
     };
   } catch {
     return { starterIdx: 0, difficultyIdx: 0, muted: false };
@@ -179,12 +181,16 @@ export function mountWebGame() {
 
   let save = loadSave();
   const prefs = loadPrefs();
+  const lowEnd = lowEndDevice();
+  fx.budget.configure(!!prefs.smooth, lowEnd);
+  let compact = fx.budget.compact;
+  let hidden = false;
   sound.muted = prefs.muted;
 
   let game: Game | null = null;
   let paused = false;
   let viewH = 1334;
-  // 动态渲染清晰度（1 = 设备物理像素对齐，上限 1.5x；卡顿时自动降到 0.65）
+  // 动态渲染清晰度（1 = 设备物理像素对齐，上限 1.5x；持续慢帧时最低降到 0.7）
   let renderQuality = 1;
   let lanternGlowGrad: CanvasGradient | null = null;
   let lastChoicesKey = '';
@@ -224,29 +230,11 @@ export function mountWebGame() {
       window.innerWidth <= 820);
   let inputMode: 'touch' | 'keyboard' = isLikelyTouch ? 'touch' : 'keyboard';
 
-  const { cartPacks, guestPacks, guestSprites, catSprite } = loadCast(webSurface, (src, ready) => {
-    const base = new Image();
-    base.onload = () => ready(base);
-    base.src = src;
-    if (base.complete && base.naturalWidth) ready(base);
-    return base;
-  }, CHEF_CARTS, save.chef || 0);
-
-  // 预加载手绘美术贴图（离线本地相对路径）
-  const loadImg = (src: string) => {
-    const img = new Image();
-    img.src = src;
-    return img;
-  };
-  const plazaMap = loadImg('./sprites/plaza_map.jpg');
-  // 预暗化离线大地图：一次性把 24% 夜色压暗烘进离屏画布，每帧省掉一整屏百万像素 alpha fillRect
-  let plazaBaked: HTMLCanvasElement | null = null;
-  const bakePlazaMap = () => {
-    if (plazaBaked || !plazaMap.complete || !plazaMap.naturalWidth) return;
-    plazaBaked = shadeMap(plazaMap, webSurface);
-  };
-  plazaMap.onload = bakePlazaMap;
-  if (plazaMap.complete && plazaMap.naturalWidth > 0) bakePlazaMap();
+  const loadImg = (src: string) => requestImage(new Image(), src);
+  const battle = makeBattleAssets(
+    webSurface, (src, ready) => requestImage(new Image(), src, ready), CHEF_CARTS, save.chef || 0, compact,
+  );
+  const { cartPacks, guestPacks, guestSprites, catSprite, plazaMap } = battle;
 
   // 低分辨率全屏光幕离屏缓存（160x280 硬件双线性拉伸铺满全屏，省掉每帧 4 层全屏径向渐变逐像素计算）
   function makeScreenGlowTex(innerRatio: number, stops: [number, string][]): HTMLCanvasElement {
@@ -280,6 +268,13 @@ export function mountWebGame() {
 
   const getTextSprite = makeTextCache(() => document.createElement('canvas'));
   const drawBubble = makeBubbleCache(() => document.createElement('canvas'));
+  function clearDrawCaches() {
+    drawBubble.clear(compact);
+    getTextSprite.clear(compact);
+    drawVignette.clear();
+    fx.releaseTextures();
+  }
+  clearDrawCaches();
   const buffSprites: Record<string, HTMLImageElement> = {};
   const dishSprites: HTMLImageElement[] = [];
   afterPaint(() => {
@@ -315,14 +310,6 @@ export function mountWebGame() {
     [0.75, 'rgba(255,92,92,0.32)'],
     [1, 'rgba(255,64,64,0)'],
   ]);
-  let combat: ReturnType<typeof makeCombatFx>;
-  let light: ReturnType<typeof makeBattleLight>;
-  function prepareBattle() {
-    if (combat) return;
-    combat = makeCombatFx();
-    light = makeBattleLight(webSurface);
-  }
-  afterPaint(prepareBattle);
   const buffAuraTex = makeRadialTex(128, [
     [0, 'rgba(255,224,128,0.54)'],
     [0.45, 'rgba(255,176,68,0.24)'],
@@ -570,6 +557,9 @@ export function mountWebGame() {
   const danmakuItemEl = $('danmaku-item');
   const buffTextNodes = new Map<string, HTMLElement>();
   const menuOverlay = $('menu-overlay');
+  requestImage(new Image(), './sprites/home_bg.jpg', () => {
+    menuOverlay.style.setProperty('--home-photo', "url('./sprites/home_bg.jpg')");
+  });
   const levelOverlay = $('level-overlay');
   const pauseOverlay = $('pause-overlay');
   const victoryOverlay = $('victory-overlay');
@@ -691,9 +681,8 @@ export function mountWebGame() {
     const cssW = Math.max(1, rect.width);
     // 电脑高分屏（Retina 2x/3x）封顶在 1.5x 且总像素 <= 115 万，肉眼保持锐利同时显著减轻 GPU 像素填充压力
     const baseDpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const deviceDpr = baseDpr * renderQuality;
     viewH = Math.max(900, Math.round((VIEW_W * rect.height) / cssW));
-    let targetW = Math.max(240, Math.round(cssW * deviceDpr));
+    let targetW = Math.max(240, Math.round(cssW * baseDpr * renderQuality));
     let scale = targetW / VIEW_W;
     let targetH = Math.max(1, Math.round(viewH * scale));
     const maxPixels = 1_150_000 * renderQuality * renderQuality;
@@ -1200,8 +1189,8 @@ export function mountWebGame() {
   }
 
   function startRun() {
-    prepareBattle();
     fx.reset();
+    if (!hidden) battle.prepare(fx.budget.compact);
     sound.unlock();
     sound.play('ui_tap');
     if (pickCommitTimer) {
@@ -1287,6 +1276,8 @@ export function mountWebGame() {
     }
     void platform.xhsKeepScreenOn(false);
     game = null;
+    battle.release();
+    clearDrawCaches();
     paused = false;
     victoryPhase = 'idle';
     victoryTimer = 0;
@@ -1747,6 +1738,19 @@ export function mountWebGame() {
     }
   }
 
+  const qualityButton = $('btn-quality');
+  function syncQuality() {
+    qualityButton.textContent = '画质 · ' + (prefs.smooth ? '流畅' : '自动');
+    qualityButton.setAttribute('aria-pressed', String(!!prefs.smooth));
+  }
+  qualityButton.onclick = () => {
+    prefs.smooth = !prefs.smooth;
+    persistPrefs(prefs);
+    fx.budget.configure(prefs.smooth, lowEnd);
+    fx.trimParticles();
+    syncQuality();
+  };
+  syncQuality();
   const swipeButton = $('btn-swipe-dash');
   function syncSwipe() {
     swipeButton.textContent = '快划冲刺 · ' + (prefs.swipeDash ? '已开' : '已关');
@@ -1843,13 +1847,38 @@ export function mountWebGame() {
 
   // 切后台或窗口失焦时自动暂停，保护战斗中不掉血（排除复活与胜利烟花防止弹窗叠罗汉）
   const autoPauseIfPlaying = () => {
+    keys.clear();
+    dashGesture.cancel();
+    joy.active = false;
+    joy.dx = joy.dy = 0;
+    bgm.tick(0, sound.ctx, false, sound.muted, false);
     if (game && !paused && !game.result && !game.choices.length && !game.pendingRevive && victoryPhase !== 'playing') {
       openPause();
     }
   };
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) autoPauseIfPlaying();
-  });
+  function hidePage() {
+    if (hidden) return;
+    hidden = true;
+    cancelAnimationFrame(frameId);
+    autoPauseIfPlaying();
+    battle.release();
+    clearDrawCaches();
+  }
+  function showPage() {
+    if (!hidden || document.hidden) return;
+    hidden = false;
+    frameId = requestAnimationFrame(loop);
+    autoPauseIfPlaying();
+    last = 0;
+    fx.budget.resume();
+    resize();
+    idleSceneAccum = 0.1;
+    if (game) battle.prepare(fx.budget.compact);
+    if (sound.ctx) sound.unlock();
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? hidePage() : showPage());
+  window.addEventListener('pagehide', hidePage);
+  window.addEventListener('pageshow', showPage);
   window.addEventListener('blur', autoPauseIfPlaying);
 
   function stagePoint(e: PointerEvent) {
@@ -2442,6 +2471,7 @@ export function mountWebGame() {
   }
 
   function drawScene(now: number) {
+    const { combat, light, plazaBaked } = battle;
     const cx = VIEW_W / 2;
     const cy = viewH / 2;
     const mapHalfW = 1280;
@@ -3051,7 +3081,7 @@ export function mountWebGame() {
 
     // 10. 屏外关键目标方向指示箭头 + 预烘焙边缘柔暗角聚焦与爆发/进化光幕
     drawOffscreenArrows(ctx, game, now, camX, camY, viewH);
-    drawVignette(ctx, vigTex, viewH);
+    drawVignette(ctx, vigTex, viewH, compact);
     if (game.hp / Math.max(1, game.max) < 0.28) {
       const lowPulse = 0.24 + 0.14 * Math.sin(now * 0.01);
       ctx.globalAlpha = lowPulse;
@@ -3124,15 +3154,24 @@ export function mountWebGame() {
   }
 
   let last = performance.now();
+  let frameId = 0;
+  if (document.hidden) hidePage();
   let hudAccum = 0;
 
   function loop(now: number) {
+    if (hidden) return;
+    if (!last) last = now;
     const rawDt = (now - last) / 1000;
     last = now;
-    const dt = Math.min(0.05, rawDt);
+    const dt = Math.min(0.05, Math.max(0, rawDt));
 
     const playing = !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive);
     if (playing) fx.sampleFrame(rawDt * 1000);
+    if (game && compact !== fx.budget.compact) {
+      compact = fx.budget.compact;
+      clearDrawCaches();
+      battle.prepare(compact);
+    }
     const scale = game && !game.result ? fx.budget.scale : 1;
     if (renderQuality !== scale) {
       renderQuality = scale;
@@ -3225,7 +3264,7 @@ export function mountWebGame() {
       hudAccum = 0;
       updateHud();
     }
-    requestAnimationFrame(loop);
+    frameId = requestAnimationFrame(loop);
   }
 
   window.addEventListener('resize', resize);
@@ -3234,7 +3273,7 @@ export function mountWebGame() {
   updateHintText();
   const updatesVisible = setupUpdates();
   refreshMenu();
-  requestAnimationFrame(loop);
+  if (!hidden) frameId = requestAnimationFrame(loop);
 
   // 暴露调试钩子，便于自动化验收
   (window as unknown as { __nightMarket?: { getGame: () => Game | null; start: () => void } }).__nightMarket = {
