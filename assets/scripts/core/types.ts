@@ -147,7 +147,7 @@ export class Pool {
     p.magnetic = true
     p.leave = 0
     p.lockTarget = undefined
-    p.hits.clear()
+    if (p.hits.size) p.hits.clear()
     p.label = ''
     p.source = ''
     p.taunt = ''
@@ -156,34 +156,65 @@ export class Pool {
   }
   sweep() {
     let n = 0
-    for (const p of this.items) if (p.life > 0) this.items[n++] = p
-    else this.free.push(p)
-    this.items.length = n
+    for (let i = 0; i < this.items.length; i++) {
+      const p = this.items[i]
+      if (!(p.life > 0)) this.free.push(p)
+      else {
+        if (n !== i) this.items[n] = p
+        n++
+      }
+    }
+    if (n !== this.items.length) this.items.length = n
+  }
+}
+
+// 常用区域直接按格下标访问，远处生成的食客仍参与查询。只清理上一帧使用过的格子。
+class GridCells {
+  private readonly slots = new Array<Thing[] | undefined>(32 * 32)
+  private readonly outside = new Map<number, Thing[]>()
+  private readonly used: Thing[][] = []
+
+  get size() { return this.used.length }
+
+  clear() {
+    for (const bucket of this.used) bucket.length = 0
+    this.used.length = 0
+    if (this.outside.size) this.outside.clear()
+  }
+
+  get(x: number, y: number) {
+    if (x < -16 || x >= 16 || y < -16 || y >= 16) return this.outside.get(y * 10000 + x)
+    return this.slots[(y + 16) * 32 + x + 16]
+  }
+
+  insert(p: Thing) {
+    const x = Math.floor(p.x / 120)
+    const y = Math.floor(p.y / 120)
+    let bucket = this.get(x, y)
+    if (!bucket) {
+      bucket = []
+      if (x < -16 || x >= 16 || y < -16 || y >= 16) this.outside.set(y * 10000 + x, bucket)
+      else this.slots[(y + 16) * 32 + x + 16] = bucket
+    }
+    if (!bucket.length) this.used.push(bucket)
+    bucket.push(p)
   }
 }
 
 export class SpatialGrid {
-  cells = new Map<number, Thing[]>()
-  spare: Thing[][] = []
+  readonly cells = new GridCells()
+
   rebuild(list: Thing[]) {
-    for (const a of this.cells.values()) {
-      a.length = 0
-      this.spare.push(a)
-    }
     this.cells.clear()
     for (const p of list) {
-      if (p.life <= 0 || p.leave > 0) continue
-      const k = Math.floor(p.x / 120) + Math.floor(p.y / 120) * 10000
-      let a = this.cells.get(k)
-      if (!a) this.cells.set(k, (a = this.spare.pop() ?? []))
-      a.push(p)
+      if (p.life > 0 && p.leave <= 0) this.cells.insert(p)
     }
   }
   around(p: Point, r: number, fn: (e: Thing) => void) {
     const b = r + 55
     for (let y = Math.floor((p.y - b) / 120); y <= Math.floor((p.y + b) / 120); y++)
       for (let x = Math.floor((p.x - b) / 120); x <= Math.floor((p.x + b) / 120); x++) {
-        const a = this.cells.get(y * 10000 + x)
+        const a = this.cells.get(x, y)
         if (a) for (const e of a) if (e.life > 0 && e.leave <= 0 && dist(p, e) <= (r + e.r) ** 2) fn(e)
       }
   }
@@ -198,9 +229,8 @@ export class SpatialGrid {
     const y0 = Math.floor((e.y - span) / 120)
     const y1 = Math.floor((e.y + span) / 120)
     for (let gy = y0; gy <= y1 && neighbors < 5; gy++) {
-      const row = gy * 10000
       for (let gx = x0; gx <= x1 && neighbors < 5; gx++) {
-        const a = this.cells.get(row + gx)
+        const a = this.cells.get(gx, gy)
         if (!a) continue
         for (let i = 0; i < a.length; i++) {
           const other = a[i]

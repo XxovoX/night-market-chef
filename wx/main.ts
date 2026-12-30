@@ -72,6 +72,7 @@ let paused = false;
 let modal: Modal = null;
 let viewH = 1200;
 let viewScale = 1;
+let renderQuality = 1;
 let last = 0;
 let hudAccum = 0;
 let steamAccum = 0;
@@ -169,6 +170,7 @@ function bankBeforeExit() {
   if (earned > 0) toast(`本局 +${earned} 金币已自动入账`);
 }
 function startRun() {
+  fx.reset();
   bankBeforeExit();
   sound.unlock();
   sound.play('ui_tap');
@@ -625,10 +627,10 @@ function resize() {
     canvas.style.left = (window.innerWidth - m.windowWidth) / 2 + 'px';
   }
   const baseDpr = Math.min(m.pixelRatio || 1, 1.5);
-  let targetW = Math.max(240, Math.round(m.windowWidth * baseDpr));
+  let targetW = Math.max(240, Math.round(m.windowWidth * baseDpr * renderQuality));
   let scale = targetW / VIEW_W;
   let targetH = Math.max(1, Math.round(viewH * scale));
-  const maxPixels = 1_150_000;
+  const maxPixels = 1_150_000 * renderQuality * renderQuality;
   if (targetW * targetH > maxPixels) {
     const shrink = Math.sqrt(maxPixels / (targetW * targetH));
     targetW = Math.max(240, Math.round(targetW * shrink));
@@ -727,9 +729,15 @@ function frame(now: number) {
   last = now;
   const dt = Math.min(0.05, Math.max(0, rawDt));
 
-  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
-
   const playing = !privacyVisible() && !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive && modal === null && victoryPhase !== 'playing');
+
+  if (playing) fx.sampleFrame(rawDt * 1000);
+  const scale = game && !game.result ? fx.budget.scale : 1;
+  if (renderQuality !== scale) {
+    renderQuality = scale;
+    resize();
+  }
+  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
 
   if (playing && game) {
     const ix = inputX();

@@ -1,3 +1,4 @@
+import { makeTextCache } from '../web/battle-draw';
 import { makeCombatFx } from '../web/combat-fx';
 /**
  * 微信端美术资源与离屏贴图：复用 assets/resources 下的手绘贴图、预烘焙光幕/彗尾/晶石贴图与飘字缓存。
@@ -398,7 +399,6 @@ export function initGfx() {
   G.xpOrbBigTex = makeOrbTex('xp_l');
   G.coinOrbTex = makeOrbTex('coin_s');
   G.coinOrbBigTex = makeOrbTex('coin_l');
-  void createCanvas;
 }
 
 function attachOnLoad(img: any, cb: () => void) {
@@ -419,49 +419,8 @@ function attachOnLoad(img: any, cb: () => void) {
 
 // ===== 飘字离屏贴图缓存 =====
 
-interface TextSpriteEntry {
-  canvas: any;
-  w: number;
-  h: number;
-}
-
-const textSpriteCache = new Map<string, TextSpriteEntry>();
+export const getTextSprite = makeTextCache(createCanvas);
 const bubbleWidthCache = new Map<string, number>();
-
-export function getTextSprite(label: string, color: string, tier: 'crit' | 'dmg' | 'praise'): TextSpriteEntry {
-  const key = `${tier}|${color}|${label}`;
-  const hit = textSpriteCache.get(key);
-  if (hit) return hit;
-  if (textSpriteCache.size >= 180) {
-    const oldest = textSpriteCache.keys().next().value;
-    if (oldest !== undefined) textSpriteCache.delete(oldest);
-  }
-  const fontSize = tier === 'crit' ? 22 : tier === 'dmg' ? 16 : 18;
-  const strokeW = tier === 'crit' ? 5 : 4;
-  const font = `900 ${fontSize}px "PingFang SC", sans-serif`;
-  const probe = createOffscreenCanvas(8, 8);
-  const g0 = probe.getContext('2d') as CanvasRenderingContext2D;
-  g0.font = font;
-  const tw = Math.ceil(g0.measureText(label).width);
-  const pad = strokeW + 6;
-  const w = Math.max(24, tw + pad * 2);
-  const h = Math.ceil(fontSize * 1.45) + pad;
-  const c = createOffscreenCanvas(w, h);
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  g.font = font;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineJoin = 'round';
-  g.strokeStyle = '#1b0f16';
-  g.lineWidth = strokeW;
-  g.strokeText(label, w / 2, h / 2);
-  g.fillStyle = color;
-  g.fillText(label, w / 2, h / 2);
-  const entry = { canvas: c, w, h };
-  textSpriteCache.set(key, entry);
-  return entry;
-}
-
 export function getBubbleWidth(ctx: CanvasRenderingContext2D, str: string, large: boolean): number {
   const key = `${large ? 'L' : 'S'}|${str}`;
   const hit = bubbleWidthCache.get(key);

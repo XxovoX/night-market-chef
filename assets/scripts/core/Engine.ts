@@ -209,6 +209,7 @@ export class Game {
   cool = [0, 0, 0, 0, 0, 0, 0, 0]
   guests = new Pool()
   shots = new Pool()
+  readonly potVolley: Thing[] = []
   loot = new Pool()
   texts = new Pool()
   grid = new SpatialGrid()
@@ -311,12 +312,20 @@ export class Game {
     return Math.max(76, 100 - 3 * (this.save.mods[5] || 0))
   }
 
+  private get bookCount() {
+    let n = 0
+    for (const unlocked of this.save.book) if (unlocked) n++
+    return n
+  }
+
   get bookDamageMul(): number {
-    return 1 + bookFeedBonus(this.save.book.filter(Boolean).length)
+    return 1 + bookFeedBonus(this.bookCount)
   }
 
   synergyCount(tag: SynergyId): number {
-    return SYNERGY_INFO[tag].weapons.filter((w) => this.weapons[w] > 0).length
+    let n = 0
+    for (const w of SYNERGY_INFO[tag].weapons) if (this.weapons[w] > 0) n++
+    return n
   }
 
   synergyLevel(tag: SynergyId): 0 | 2 | 3 {
@@ -1848,7 +1857,7 @@ export class Game {
     const general =
       0.12 * this.passives[2] +
       stoveFeedBonus(this.save.mods[0] || 0, this.level) +
-      bookFeedBonus(this.save.book.filter(Boolean).length) +
+      bookFeedBonus(this.bookCount) +
       (this.hasHex(28) ? 0.12 : 0) +
       evoBonus +
       this.panelBonus +
@@ -2306,6 +2315,9 @@ export class Game {
     return best
   }
 
+  private readonly orbitPoints = Array.from({ length: 10 }, () => ({ x: 0, y: 0 }))
+
+  // 坐标只在当前回调中使用，渲染与判定复用同一组点。
   orbit(fn: (p: Point, outer: boolean) => void) {
     const l = this.weapons[1]
     if (!l) return
@@ -2314,7 +2326,10 @@ export class Game {
       const outer = j >= 5
       const a = (outer ? -this.spin : this.spin) + (TAU * j) / Math.min(5, l + 2)
       const r = (outer ? 174 : 98) * this.range
-      fn({ x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r }, outer)
+      const point = this.orbitPoints[j]
+      point.x = this.player.x + Math.cos(a) * r
+      point.y = this.player.y + Math.sin(a) * r
+      fn(point, outer)
     }
   }
 
@@ -2344,6 +2359,12 @@ export class Game {
         }
       }
     }
+  }
+
+  private flashCount() {
+    let count = 0
+    for (const b of this.enemyBullets) if (b.kind === 'flash') count++
+    return count
   }
 
   tick(dt: number, x = 0, y = 0) {
@@ -2791,7 +2812,7 @@ export class Game {
         if (e.dash > 0) {
           e.dash -= dt
           if (e.dash <= 0) {
-            const flashCount = this.enemyBullets.filter((b) => b.kind === 'flash').length
+            const flashCount = this.flashCount()
             if (flashCount < 4) {
               const spd = 205
               this.enemyBullets.push({
@@ -2807,7 +2828,7 @@ export class Game {
             }
           }
         } else if (e.age >= (e.next || 1.2) && this.flashGlobalCd <= 0) {
-          const flashCount = this.enemyBullets.filter((b) => b.kind === 'flash').length
+          const flashCount = this.flashCount()
           if (flashCount < 4) {
             e.next = e.age + 4.5
             e.wait = SELFIE.hold
@@ -3060,7 +3081,10 @@ export class Game {
       t.life -= dt
       t.y -= dt * 80
     }
-    for (const pool of [this.guests, this.shots, this.loot, this.texts]) pool.sweep()
+    this.guests.sweep()
+    this.shots.sweep()
+    this.loot.sweep()
+    this.texts.sweep()
     this.offer()
   }
 }

@@ -194,7 +194,7 @@ export function makeCombatFx() {
   const fire = tile(8, (g) => streak(g, '#f53c13', '#ffbd2b'));
   const jet = tile(9, (g) => streak(g, '#148dde', '#78ffec'));
   const silk = tile(10, (g) => streak(g, '#df3177', '#ffb34d'));
-  const spit = tile(11, (g) => {
+  function paintSpit(g: Brush) {
     oval(g, '#542018', 0, 0, 122, 11);
     oval(g, '#ffe59a', 0, -1, 121, 6);
     for (let i = -1; i <= 1; i++) {
@@ -206,6 +206,26 @@ export function makeCombatFx() {
       oval(g, '#ff871b', 1, -8, 25, 23);
       oval(g, '#fff6a1', 3, -20, 14, 5, -0.3);
       oval(g, '#88331b', -4, 6, 4, 18, -0.65);
+      g.restore();
+    }
+  }
+  // 同一格上下各存一种烤串，把火尾、签子和星芒合成一次贴图。
+  tile(11, (g) => {
+    for (let i = 0; i < 2; i++) {
+      g.save();
+      g.translate(52, i ? 64 : -64);
+      g.scale(2, 2);
+      g.save();
+      g.translate(-31, 0);
+      g.scale((i ? 106 : 76) / 256, (i ? 86 : 60) / 256);
+      streak(g, '#f53c13', '#ffbd2b');
+      g.restore();
+      g.save();
+      g.translate(1, 0);
+      g.scale(49 / 256, 49 / 256);
+      paintSpit(g);
+      g.restore();
+      if (i) star(g, 24, 0, 8, cream);
       g.restore();
     }
   });
@@ -275,6 +295,7 @@ export function makeCombatFx() {
     cool: boolean,
     evo: boolean,
     splashMul = 1,
+    compact = false,
   ) {
     const fade = min(1, life / 0.42),
       impact = min(1, age / 0.32);
@@ -291,12 +312,19 @@ export function makeCombatFx() {
     ctx.scale(1 + wobble, 1 - wobble);
     ctx.globalAlpha = fade * (evo ? 0.69 : 0.88);
     (cool ? white : red)(ctx, 0, 0, size);
-    ctx.rotate(age * 1.45);
-    ctx.globalAlpha = fade * (0.43 + 0.15 * sin(age * 7 + id));
-    foam(ctx, 0, 0, size * (0.88 + 0.13 * sin(age * 6)));
+    // 只简化装饰，保留红白汤底、范围光晕和落地溅射。
+    if (!compact) {
+      ctx.rotate(age * 1.45);
+      ctx.globalAlpha = fade * (0.43 + 0.15 * sin(age * 7 + id));
+      foam(ctx, 0, 0, size * (0.88 + 0.13 * sin(age * 6)));
+    }
     if (impact < 1) {
       ctx.globalAlpha = fade * (1 - impact) * (evo ? 0.55 : 1);
       splash(ctx, 0, 0, 2.45 * r * splashMul * (0.54 + 0.56 * (1 - (1 - impact) ** 3)));
+    }
+    if (compact) {
+      ctx.restore();
+      return;
     }
     ctx.rotate(-age * 1.45);
     ctx.scale(1 / (1 + wobble), 1 / (1 - wobble));
@@ -332,24 +360,29 @@ export function makeCombatFx() {
     }
     ctx.restore();
   }
-  function toss(ctx: Brush, q: Thing, evo: boolean) {
+  function toss(ctx: Brush, q: Thing, evo: boolean, l: number, t: number, r: number, b: number) {
     const u = q.age / HOTPOT_FLIGHT;
     const cool = q.mark === 1;
-    ctx.save();
-    ctx.translate(q.tx, q.ty);
-    ctx.rotate(u * PI);
-    ctx.globalAlpha = (0.2 + 0.55 * u) * (evo ? 0.43 : 1);
-    (cool ? mint : gold)(ctx, 0, 0, q.r * 2.42 * (1.25 - u * 0.25));
-    ctx.restore();
+    const pad = q.r * 1.52 + 8;
+    if (q.tx >= l - pad && q.tx <= r + pad && q.ty >= t - pad && q.ty <= b + pad) {
+      ctx.save();
+      ctx.translate(q.tx, q.ty);
+      ctx.rotate(u * PI);
+      ctx.globalAlpha = (0.2 + 0.55 * u) * (evo ? 0.43 : 1);
+      (cool ? mint : gold)(ctx, 0, 0, q.r * 2.42 * (1.25 - u * 0.25));
+      ctx.restore();
+    }
     const x = q.x,
       y = q.y - sin(u * PI) * 106;
     const v = max(0, u - 0.18),
       dx = x - q.sx - (q.tx - q.sx) * v,
       dy = y - q.sy - (q.ty - q.sy) * v + sin(v * PI) * 106;
+    const len = Math.hypot(dx, dy) + 22;
+    const trailPad = len + 80;
+    if (x < l - trailPad || x > r + trailPad || y < t - trailPad || y > b + trailPad) return;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(dy, dx));
-    const len = Math.hypot(dx, dy) + 22;
     (cool ? jet : fire)(ctx, 14 - len / 2, 0, len, evo ? 91 : 139);
     oval(ctx, cool ? '#47f7d4' : '#ff7315', 0, 0, 16, 14);
     oval(ctx, cream, 2, -2, 12, 10);
@@ -357,9 +390,7 @@ export function makeCombatFx() {
     ctx.restore();
   }
   function skewer(ctx: Brush, evo: boolean) {
-    fire(ctx, -31, 0, evo ? 106 : 76, evo ? 86 : 60);
-    spit(ctx, 1, 0, 49);
-    if (evo) star(ctx, 24, 0, 8, cream);
+    ctx.drawImage(atlas, 768, evo ? 640 : 512, 256, 128, -90, -32, 128, 64);
   }
   function orbit(
     ctx: Brush,
@@ -445,10 +476,11 @@ export function makeCombatFx() {
         else oval(ctx, ink, x, y, 3 + sin(v * 3));
       }
     },
-    ground(ctx: Brush, g: Game, l: number, t: number, r: number, b: number) {
+    ground(ctx: Brush, g: Game, l: number, t: number, r: number, b: number, reduced = false) {
+      let detailedPools = reduced ? 0 : 4;
       for (const q of g.shots.items) {
         if (q.life <= 0 || (q.kind !== 2 && q.kind !== 6 && q.kind !== 8)) continue;
-        const pad = q.r * 1.4;
+        const pad = q.r * (q.kind === 2 ? 1.9 : 1.4) + 8;
         if (q.x < l - pad || q.x > r + pad || q.y < t - pad || q.y > b + pad) continue;
         if (q.kind === 2) {
           if (q.age >= HOTPOT_FLIGHT)
@@ -463,6 +495,7 @@ export function makeCombatFx() {
               q.mark === 1,
               g.weapons[2] === 6,
               g.hasBranch(2, 2) ? 1.3 : 1,
+              detailedPools-- <= 0,
             );
           continue;
         }
@@ -479,7 +512,7 @@ export function makeCombatFx() {
         ctx.restore();
       }
     },
-    air(ctx: Brush, g: Game, icons: HTMLImageElement[], l: number, t: number, r: number, b: number) {
+    air(ctx: Brush, g: Game, icons: HTMLImageElement[], l: number, t: number, r: number, b: number, reduced = false) {
       g.orbit((pt, outer) => {
         const dx = pt.x - g.player.x,
           dy = pt.y - g.player.y;
@@ -488,10 +521,10 @@ export function makeCombatFx() {
       for (const q of g.shots.items) {
         if (q.life <= 0 || q.kind === 6 || q.kind === 8) continue;
         if (q.kind === 2) {
-          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6);
+          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b);
           continue;
         }
-        const pad = q.r + 116;
+        const pad = q.kind === 0 ? 96 : q.kind === 4 ? q.r * 1.9 + 8 : q.r + 116;
         if (q.x < l - pad || q.x > r + pad || q.y < t - pad || q.y > b + pad) continue;
         const evo = g.weapons[q.kind] === 6;
         ctx.save();
@@ -529,13 +562,13 @@ export function makeCombatFx() {
             ctx.lineWidth = evo ? 4 : 2;
             ctx.stroke();
           }
-          for (let j = 0; j < 5; j++) {
+          for (let j = 0; j < (reduced ? 1 : 5); j++) {
             const u = (q.age * 2 + j * 0.2) % 1;
             star(ctx, length * u, w * 0.45 * sin(u * 13 + flow), 3 + u * 5, '#fff');
           }
           star(ctx, length, 0, w * 0.8 + 4 * sin(flow), '#fff');
         } else if (q.kind === 7) {
-          for (let j = 3; j > 0; j--) {
+          for (let j = reduced ? 1 : 3; j > 0; j--) {
             const y = sin(q.age * 16 - j * 0.82) * 8;
             ctx.globalAlpha = 1 - 0.18 * j;
             silk(ctx, -j * 20, y, 50, (evo ? 140 : 96) - j * 18);

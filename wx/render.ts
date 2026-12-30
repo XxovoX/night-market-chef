@@ -1,3 +1,4 @@
+import { isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
 /**
  * 局内世界渲染 + 屏外目标箭头 + 首页灯笼：由 web.ts 的 drawScene 移植到微信 Canvas 2D，
  * 复用同一套预烘焙贴图与粒子池（FxPool）。
@@ -6,7 +7,7 @@ import { dashGesture } from '../web/dash';
 import { Game, TAU } from '../assets/scripts/game';
 import type { FxPool } from '../assets/scripts/polish';
 import { G, getBubbleWidth, getTextSprite } from './gfx';
-import { buffArrowTag, drawBuffGlyph } from '../web/renderer';
+import { drawBuffGlyph } from '../web/renderer';
 
 const VIEW_W = 750;
 
@@ -121,7 +122,8 @@ export function drawWorld(o: SceneOpts) {
 
   // 1.5 地面残留
   for (const hz of game.hazards) {
-    if (hz.x < visL - 140 || hz.x > visR + 140 || hz.y < visT - 140 || hz.y > visB + 140) continue;
+    const pad = hz.r + 8;
+    if (hz.x < visL - pad || hz.x > visR + pad || hz.y < visT - pad || hz.y > visB + pad) continue;
     ctx.save();
     ctx.translate(hz.x, hz.y);
     ctx.globalAlpha = Math.min(0.88, hz.life * 0.55);
@@ -131,7 +133,7 @@ export function drawWorld(o: SceneOpts) {
     ctx.restore();
   }
 
-  G.combat.ground(ctx, game, visL, visT, visR, visB);
+  G.combat.ground(ctx, game, visL, visT, visR, visB, fx.budget.scale < 1);
 
   // 1.8 Boss 二阶段追踪聚光灯
   for (const sp of game.spotlights) {
@@ -146,9 +148,11 @@ export function drawWorld(o: SceneOpts) {
   }
 
   // 1.9 地面掉落
+  drawShadows(ctx, game, true, visL, visT, visR, visB);
   for (const q of game.loot.items) {
     if (q.life <= 0) continue;
-    if (q.x < visL - 80 || q.x > visR + 80 || q.y < visT - 80 || q.y > visB + 80) continue;
+    const pad = q.kind > 1 ? 80 : q.wait ? 52 : 30;
+    if (q.x < visL - pad || q.x > visR + pad || q.y < visT - pad || q.y > visB + pad) continue;
     const pulling = q.wait === 1 && q.pullDelay <= 0 && (q.kind === 0 || q.kind === 1);
     if (pulling) {
       const dx = game.player.x - q.x;
@@ -170,10 +174,6 @@ export function drawWorld(o: SceneOpts) {
       const superXp = q.kind === 0 && q.power >= 22;
       const drawSz = superXp ? 40 : big ? 36 : 30;
       const tex = q.kind === 1 ? (big ? G.coinOrbBigTex : G.coinOrbTex) : superXp ? G.xpOrbBigTex : big ? G.xpOrbMidTex : G.xpOrbTex;
-      ctx.fillStyle = 'rgba(0,0,0,0.26)';
-      ctx.beginPath();
-      ctx.ellipse(q.x, q.y + (big ? 9 : 7), big ? 10.5 : 8, big ? 4 : 3.2, 0, 0, TAU);
-      ctx.fill();
       ctx.drawImage(tex, q.x - drawSz / 2, q.y + bob - drawSz / 2, drawSz, drawSz);
       continue;
     }
@@ -217,14 +217,13 @@ export function drawWorld(o: SceneOpts) {
   }
 
   // 4. 食客渲染
+  drawShadows(ctx, game, false, visL, visT, visR, visB);
   let fedBubblesLeft = 5;
   let tauntBubblesLeft = 4;
   for (const e of game.guests.items) {
-    const isTelegraph = (e.kind === 4 || (e.kind === 7 && e.dash > 0)) && e.wait > 0 && e.leave <= 0;
-    const padX = isTelegraph ? 460 : 140;
-    const padT = isTelegraph ? 460 : 170;
-    const padB = isTelegraph ? 460 : 120;
-    if (e.x < visL - padX || e.x > visR + padX || e.y < visT - padT || e.y > visB + padB) continue;
+    const isTelegraph = isCharging(e);
+    const pad = guestDrawPadding(e, isTelegraph);
+    if (e.x < visL - pad || e.x > visR + pad || e.y < visT - pad || e.y > visB + pad) continue;
 
     if (e.leave > 0) {
       const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
@@ -335,11 +334,6 @@ export function drawWorld(o: SceneOpts) {
     const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
     ctx.save();
     ctx.translate(e.x, e.y);
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath();
-    const shadowScale = 1 - strideLift * 0.035;
-    ctx.ellipse(0, e.r * 0.84, e.r * 0.85 * shadowScale, e.r * 0.34 * shadowScale, 0, 0, TAU);
-    ctx.fill();
     ctx.translate(0, -strideLift);
     if (strideTilt + kbTilt !== 0) ctx.rotate(strideTilt + kbTilt);
     const pack = G.guestPacks[e.kind];
@@ -594,10 +588,10 @@ export function drawWorld(o: SceneOpts) {
     ctx.restore();
   }
 
-  G.combat.air(ctx, game, G.dishSprites, visL, visT, visR, visB);
+  G.combat.air(ctx, game, G.dishSprites, visL, visT, visR, visB, fx.budget.scale < 1);
 
   // 8.5 粒子
-  fx.draw(ctx, visL - 140, visT - 140, visR + 140, visB + 140);
+  fx.draw(ctx, visL, visT, visR, visB);
 
   // 8.6 敌方弹幕（前景层确保清晰可躲）
   for (const b of game.enemyBullets) {
@@ -678,76 +672,4 @@ export function drawWorld(o: SceneOpts) {
     ctx.fill();
     ctx.restore();
   }
-}
-
-function drawOffscreenArrows(ctx: CanvasRenderingContext2D, game: Game, now: number, camX: number, camY: number, viewH: number) {
-  const markers: { x: number; y: number; color: string; tag: string }[] = [];
-  for (const e of game.guests.items) {
-    if (e.life <= 0 || e.leave > 0) continue;
-    if (e.mark >= 2) markers.push({ x: e.x, y: e.y, color: e.mark === 2 ? '#ef4444' : e.mark === 3 ? '#ffd65a' : '#86efac', tag: '评' });
-    else if (e.kind === 6) markers.push({ x: e.x, y: e.y, color: '#fb923c', tag: '猫' });
-    else if (e.kind === 9) markers.push({ x: e.x, y: e.y, color: '#ffe066', tag: '探' });
-    else if (e.kind === 5) markers.push({ x: e.x, y: e.y, color: '#ff8a3d', tag: '胃' });
-    else if (e.kind === 7) markers.push({ x: e.x, y: e.y, color: '#ef4444', tag: '博' });
-  }
-  for (const l of game.loot.items) {
-    if (l.life <= 0) continue;
-    if (l.kind === 2) markers.push({ x: l.x, y: l.y, color: '#ffd65a', tag: '礼' });
-    else if (l.kind === 3) markers.push({ x: l.x, y: l.y, color: '#f87171', tag: '磁' });
-    else if (l.kind === 5 && l.next > 0) markers.push({ x: l.x, y: l.y, color: '#fb923c', tag: buffArrowTag(l.label) });
-  }
-  if (!markers.length) return;
-
-  const minX = 44;
-  const maxX = VIEW_W - 44;
-  const minY = 178;
-  const maxY = viewH - 96;
-  const cx = VIEW_W / 2;
-  const cy = viewH / 2;
-  const pulse = 1 + Math.sin(now * 0.008) * 0.08;
-
-  for (const m of markers) {
-    const spx = m.x - camX + cx;
-    const spy = m.y - camY + cy;
-    if (spx >= 24 && spx <= VIEW_W - 24 && spy >= 132 && spy <= viewH - 44) continue;
-    const ang = Math.atan2(spy - cy, spx - cx);
-    const dx = Math.cos(ang);
-    const dy = Math.sin(ang);
-    const tx = dx > 0.001 ? (maxX - cx) / dx : dx < -0.001 ? (minX - cx) / dx : Infinity;
-    const ty = dy > 0.001 ? (maxY - cy) / dy : dy < -0.001 ? (minY - cy) / dy : Infinity;
-    const t = Math.min(tx, ty);
-    const px = Math.max(minX, Math.min(maxX, cx + dx * t));
-    const py = Math.max(minY, Math.min(maxY, cy + dy * t));
-
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.scale(pulse, pulse);
-    ctx.save();
-    ctx.rotate(ang);
-    ctx.fillStyle = m.color;
-    ctx.strokeStyle = '#1c120d';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(26, 0);
-    ctx.lineTo(13, -9);
-    ctx.lineTo(13, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = 'rgba(26, 17, 13, 0.92)';
-    ctx.strokeStyle = m.color;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, 15, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fff7e6';
-    ctx.font = '900 13px "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(m.tag, 0, 1);
-    ctx.restore();
-  }
-  ctx.textBaseline = 'alphabetic';
 }

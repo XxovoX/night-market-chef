@@ -772,8 +772,8 @@ assert.ok(gPop.texts.items.length <= 41, '关键播报允许在满上限时强�
 
 // 18. 视口剔除正确性、饱腹进度条与双端离场同步守卫
 assert.ok(
-  webSrc.includes('isTelegraph') && webSrc.includes('padX = isTelegraph ? 460 : 140'),
-  'web.ts 屏外蓄力冲锋的骑手与 Boss 必须放宽剔除边距，防止 420px 冲锋预警红线丢失'
+  ['web.ts', 'wx/render.ts'].every(file => readFileSync(file, 'utf8').includes('guestDrawPadding(e, isTelegraph)')),
+  '网页和小游戏必须共用食客剔除规则，预警可见范围由性能测试验证'
 );
 assert.ok(
   webSrc.includes('e.hp / mhp') && !webSrc.includes('残血一口喂饱') && !gameSrc.includes('残血一口喂饱'),

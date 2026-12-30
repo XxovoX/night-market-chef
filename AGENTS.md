@@ -58,6 +58,8 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── web/modals.ts               页面骨架 gameShell
   ├── web/receipt.ts              小票文案与小票 PNG
   ├── web/dash.ts                 三端共用的颠勺手势与落点预览
+  ├── web/battle-draw.ts          共用阴影、飘字缓存、预警剔除和屏外箭头
+  ├── web/frame-budget.ts         战斗帧耗时采样与粒子、清晰度分档
   ├── web/combat-fx.ts            共用战斗特效图集、主菜弹道、汤池与拾取反馈
   └── web/renderer.ts             增益掉落几何图标与屏外标记字
 wx/                             微信小游戏原生 Canvas 2D 客户端（复用同一份引擎与资源）
@@ -80,6 +82,8 @@ build.mjs                       打包 web.ts -> dist/app.js + dist/index.html +
 build-wx.mjs                    打包 wx/main.ts -> dist-wx 小游戏工程 + dist-wx-preview 同构预览 + 资源/字体转换
 build-tt.mjs                    打包 wx/main.ts -> dist-tt 抖音小游戏工程 + dist-tt-preview 同构预览 + 资源/字体转换
 tests/run.mjs                   内存编译 game.ts 跑玩法/数值单测 + 静态扫描全部源码与资源守卫
+tests/perf.mjs                  后期逻辑帧耗时、实体峰值、绘制与复用检查
+tests/perf-canvas.mjs           本地浏览器满屏画布耗时与调用次数复测
 tests/wx-preview.mjs            微信端浏览器同构逐屏截图脚本（Playwright，390×844）
 settings/v2/packages/project.json 旧 Cocos 750×1334 FIT_WIDTH 设计分辨率
 assets/resources/

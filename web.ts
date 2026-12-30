@@ -1,3 +1,4 @@
+import { isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { makeCombatFx } from './web/combat-fx';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
@@ -63,7 +64,7 @@ import {
   SoundEngine,
   UI_ICONS,
 } from './assets/scripts/polish';
-import { buffArrowTag, drawBuffGlyph, makeBattleLight } from './web/renderer';
+import { drawBuffGlyph, makeBattleLight } from './web/renderer';
 import { ico, gameShell } from './web/modals';
 import {
   CHEF_ACTIVE_SHORT,
@@ -197,10 +198,6 @@ export function mountWebGame() {
   let lastDashOffset = '';
   let lastDanmakuIdx = -1;
   let idleSceneAccum = 0;
-  let perfEma = 16.7;
-  let slowAccum = 0;
-  let fastAccum = 0;
-  let qualityCooldown = 0;
   let choiceUnlockAt = 0;
   let receiptShown = false;
   let victoryPhase: 'idle' | 'playing' | 'done' = 'idle';
@@ -351,47 +348,8 @@ export function mountWebGame() {
     [1, 'rgba(232, 54, 42, 0.92)'],
   ]);
 
-  // 飘字离屏贴图缓存（LRU 上限 180 条）：把高开销的 strokeText+fillText 离线预渲染，战局内零 save/restore 与零字体切换
-  interface TextSpriteEntry {
-    canvas: HTMLCanvasElement;
-    w: number;
-    h: number;
-  }
-  const textSpriteCache = new Map<string, TextSpriteEntry>();
+  const getTextSprite = makeTextCache(() => document.createElement('canvas'));
   const bubbleWidthCache = new Map<string, number>();
-  function getTextSprite(label: string, color: string, tier: 'crit' | 'dmg' | 'praise'): TextSpriteEntry {
-    const key = `${tier}|${color}|${label}`;
-    const hit = textSpriteCache.get(key);
-    if (hit) return hit;
-    if (textSpriteCache.size >= 180) {
-      const oldest = textSpriteCache.keys().next().value;
-      if (oldest !== undefined) textSpriteCache.delete(oldest);
-    }
-    const fontSize = tier === 'crit' ? 22 : tier === 'dmg' ? 16 : 18;
-    const strokeW = tier === 'crit' ? 5 : 4;
-    const font = `900 ${fontSize}px "PingFang SC", sans-serif`;
-    const c = document.createElement('canvas');
-    const g = c.getContext('2d')!;
-    g.font = font;
-    const tw = Math.ceil(g.measureText(label).width);
-    const pad = strokeW + 6;
-    const w = Math.max(24, tw + pad * 2);
-    const h = Math.ceil(fontSize * 1.45) + pad;
-    c.width = w;
-    c.height = h;
-    g.font = font;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    g.strokeStyle = '#1b0f16';
-    g.lineWidth = strokeW;
-    g.strokeText(label, w / 2, h / 2);
-    g.fillStyle = color;
-    g.fillText(label, w / 2, h / 2);
-    const entry = { canvas: c, w, h };
-    textSpriteCache.set(key, entry);
-    return entry;
-  }
   function getBubbleWidth(text: string, large: boolean): number {
     const key = `${large ? 'L' : 'S'}|${text}`;
     const hit = bubbleWidthCache.get(key);
@@ -1333,6 +1291,7 @@ export function mountWebGame() {
   }
 
   function startRun() {
+    fx.reset();
     sound.unlock();
     sound.play('ui_tap');
     if (pickCommitTimer) {
@@ -2635,7 +2594,8 @@ export function mountWebGame() {
 
     // 1.5 地面残留（全部走预烘焙水彩柔光贴图，告别硬描边圆圈）
     for (const hz of game.hazards) {
-      if (hz.x < visL - 140 || hz.x > visR + 140 || hz.y < visT - 140 || hz.y > visB + 140) continue;
+      const pad = hz.r + 8;
+      if (hz.x < visL - pad || hz.x > visR + pad || hz.y < visT - pad || hz.y > visB + pad) continue;
       ctx.save();
       ctx.translate(hz.x, hz.y);
       ctx.globalAlpha = Math.min(0.88, hz.life * 0.55);
@@ -2654,7 +2614,7 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    combat.ground(ctx, game, visL, visT, visR, visB);
+    combat.ground(ctx, game, visL, visT, visR, visB, fx.budget.scale < 1);
 
     // 1.8 Boss 二阶段追踪强光聚光灯（柔和脉动聚光贴图，无硬描边）
     for (const sp of game.spotlights) {
@@ -2669,9 +2629,11 @@ export function mountWebGame() {
     }
 
     // 1.9 地面掉落：经验晶石和金币躺在石板上，回吸时带柔和彗星流光尾迹，增益自带地面柔和底座与浮星
+    drawShadows(ctx, game, true, visL, visT, visR, visB);
     for (const q of game.loot.items) {
       if (q.life <= 0) continue;
-      if (q.x < visL - 80 || q.x > visR + 80 || q.y < visT - 80 || q.y > visB + 80) continue;
+      const pad = q.kind > 1 ? 80 : q.wait ? 52 : 30;
+      if (q.x < visL - pad || q.x > visR + pad || q.y < visT - pad || q.y > visB + pad) continue;
       const pulling = q.wait === 1 && q.pullDelay <= 0 && (q.kind === 0 || q.kind === 1);
       if (pulling) {
         const dx = game.player.x - q.x;
@@ -2702,10 +2664,6 @@ export function mountWebGame() {
               : big
                 ? xpOrbMidTex
                 : xpOrbTex;
-        ctx.fillStyle = 'rgba(0,0,0,0.26)';
-        ctx.beginPath();
-        ctx.ellipse(q.x, q.y + (big ? 9 : 7), big ? 10.5 : 8, big ? 4 : 3.2, 0, 0, TAU);
-        ctx.fill();
         ctx.drawImage(tex, q.x - drawSz / 2, q.y + bob - drawSz / 2, drawSz, drawSz);
         continue;
       }
@@ -2752,14 +2710,13 @@ export function mountWebGame() {
     }
 
     // 4. 食客渲染（含预警光带、拍客闪光扇区、Q弹动画、饱腹进度条、吃饱开心离场；普通气泡限量+宽度缓存，零重复 measureText）
+    drawShadows(ctx, game, false, visL, visT, visR, visB);
     let fedBubblesLeft = 5;
     let tauntBubblesLeft = 4;
     for (const e of game.guests.items) {
-      const isTelegraph = (e.kind === 4 || (e.kind === 7 && e.dash > 0)) && e.wait > 0 && e.leave <= 0;
-      const padX = isTelegraph ? 460 : 140;
-      const padT = isTelegraph ? 460 : 170;
-      const padB = isTelegraph ? 460 : 120;
-      if (e.x < visL - padX || e.x > visR + padX || e.y < visT - padT || e.y > visB + padB) continue;
+      const isTelegraph = isCharging(e);
+      const pad = guestDrawPadding(e, isTelegraph);
+      if (e.x < visL - pad || e.x > visR + pad || e.y < visT - pad || e.y > visB + pad) continue;
       // 4.0 已喂饱食客：不倒地、不凭空消失，而是暖光爱心环绕、蹦蹦跳跳走向场外并淡出
       if (e.leave > 0) {
         const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
@@ -2878,14 +2835,6 @@ export function mountWebGame() {
       const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
       ctx.save();
       ctx.translate(e.x, e.y);
-
-      // 底部阴影随 2 帧步态呼吸微缩（不随角色倾角旋转）
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.beginPath();
-      const shadowScale = 1 - strideLift * 0.035;
-      ctx.ellipse(0, e.r * 0.84, e.r * 0.85 * shadowScale, e.r * 0.34 * shadowScale, 0, 0, TAU);
-      ctx.fill();
-
       ctx.translate(0, -strideLift);
       if (strideTilt + kbTilt !== 0) ctx.rotate(strideTilt + kbTilt);
       const pack = guestPacks[e.kind];
@@ -3167,10 +3116,10 @@ export function mountWebGame() {
       ctx.restore();
     }
 
-    combat.air(ctx, game, dishSprites, visL, visT, visR, visB);
+    combat.air(ctx, game, dishSprites, visL, visT, visR, visB, fx.budget.scale < 1);
 
     // 8.5 打击火花、满足爱心与锅气烟雾粒子（带视口剔除，零 save/restore 绘制）
-    fx.draw(ctx, visL - 140, visT - 140, visR + 140, visB + 140);
+    fx.draw(ctx, visL, visT, visR, visB);
 
     // 8.6 远程敌方弹幕（前景层确保清晰可躲）
     for (const b of game.enemyBullets) {
@@ -3217,7 +3166,7 @@ export function mountWebGame() {
     }
 
     // 10. 屏外关键目标方向指示箭头 + 预烘焙边缘柔暗角聚焦与爆发/进化光幕
-    drawOffscreenArrows(now, camX, camY);
+    drawOffscreenArrows(ctx, game, now, camX, camY, viewH);
     ctx.drawImage(vigTex, 0, 0, VIEW_W, viewH);
     if (game.hp / Math.max(1, game.max) < 0.28) {
       const lowPulse = 0.24 + 0.14 * Math.sin(now * 0.01);
@@ -3252,82 +3201,6 @@ export function mountWebGame() {
       ctx.fill();
       ctx.restore();
     }
-  }
-
-  /** 屏外关键目标方向箭头（橘座 / 美食探子 / 增益 / 吸金磁铁 / 大胃王礼盒 / 精英与博主） */
-  function drawOffscreenArrows(now: number, camX: number, camY: number) {
-    if (!game) return;
-    const markers: { x: number; y: number; color: string; tag: string }[] = [];
-    for (const e of game.guests.items) {
-      if (e.life <= 0 || e.leave > 0) continue;
-      if (e.mark >= 2) markers.push({ x: e.x, y: e.y, color: e.mark === 2 ? '#ef4444' : e.mark === 3 ? '#ffd65a' : '#86efac', tag: '评' });
-      else if (e.kind === 6) markers.push({ x: e.x, y: e.y, color: '#fb923c', tag: '猫' });
-      else if (e.kind === 9) markers.push({ x: e.x, y: e.y, color: '#ffe066', tag: '探' });
-      else if (e.kind === 5) markers.push({ x: e.x, y: e.y, color: '#ff8a3d', tag: '胃' });
-      else if (e.kind === 7) markers.push({ x: e.x, y: e.y, color: '#ef4444', tag: '博' });
-    }
-    for (const l of game.loot.items) {
-      if (l.life <= 0) continue;
-      if (l.kind === 2) markers.push({ x: l.x, y: l.y, color: '#ffd65a', tag: '礼' });
-      else if (l.kind === 3) markers.push({ x: l.x, y: l.y, color: '#f87171', tag: '磁' });
-      else if (l.kind === 5 && l.next > 0) markers.push({ x: l.x, y: l.y, color: '#fb923c', tag: buffArrowTag(l.label) });
-    }
-    if (!markers.length) return;
-
-    const minX = 44;
-    const maxX = VIEW_W - 44;
-    const minY = 178;
-    const maxY = viewH - 96;
-    const cx = VIEW_W / 2;
-    const cy = viewH / 2;
-    const pulse = 1 + Math.sin(now * 0.008) * 0.08;
-
-    for (const m of markers) {
-      const sx = m.x - camX + cx;
-      const sy = m.y - camY + cy;
-      if (sx >= 24 && sx <= VIEW_W - 24 && sy >= 132 && sy <= viewH - 44) continue;
-      const ang = Math.atan2(sy - cy, sx - cx);
-      const dx = Math.cos(ang);
-      const dy = Math.sin(ang);
-      const tx = dx > 0.001 ? (maxX - cx) / dx : dx < -0.001 ? (minX - cx) / dx : Infinity;
-      const ty = dy > 0.001 ? (maxY - cy) / dy : dy < -0.001 ? (minY - cy) / dy : Infinity;
-      const t = Math.min(tx, ty);
-      const px = Math.max(minX, Math.min(maxX, cx + dx * t));
-      const py = Math.max(minY, Math.min(maxY, cy + dy * t));
-
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.scale(pulse, pulse);
-      // 指向箭头
-      ctx.save();
-      ctx.rotate(ang);
-      ctx.fillStyle = m.color;
-      ctx.strokeStyle = '#1c120d';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(26, 0);
-      ctx.lineTo(13, -9);
-      ctx.lineTo(13, 9);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      // 圆形底牌 + 单字徽章
-      ctx.fillStyle = 'rgba(26, 17, 13, 0.92)';
-      ctx.strokeStyle = m.color;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fff7e6';
-      ctx.font = '900 13px "PingFang SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(m.tag, 0, 1);
-      ctx.restore();
-    }
-    ctx.textBaseline = 'alphabetic';
   }
 
   function drawLanterns(now: number) {
@@ -3375,6 +3248,12 @@ export function mountWebGame() {
     const dt = Math.min(0.05, rawDt);
 
     const playing = !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive);
+    if (playing) fx.sampleFrame(rawDt * 1000);
+    const scale = game && !game.result ? fx.budget.scale : 1;
+    if (renderQuality !== scale) {
+      renderQuality = scale;
+      resize();
+    }
     if (playing && game) {
       let ix = joy.active ? joy.dx : 0;
       let iy = joy.active ? joy.dy : 0;
@@ -3438,42 +3317,6 @@ export function mountWebGame() {
     } else if (playing) {
       // 暂停 / 三选一 / 结算时不推进粒子，省掉被遮罩盖住时的无效更新
       fx.update(dt);
-    }
-    // 自适应清晰度：战斗中出现持续慢帧时将渲染分辨率降到 65%，恢复流畅后再缓慢升回，防止个别高密度局掉到 PPT
-    if (playing) {
-      const frameMs = Math.min(rawDt * 1000, 120);
-      perfEma = perfEma * 0.9 + frameMs * 0.1;
-      qualityCooldown = Math.max(0, qualityCooldown - dt);
-      if (perfEma > 23) {
-        slowAccum += dt;
-        fastAccum = 0;
-      } else if (perfEma < 16) {
-        fastAccum += dt;
-        slowAccum = 0;
-      } else {
-        slowAccum = 0;
-        fastAccum = 0;
-      }
-      if (qualityCooldown <= 0) {
-        if (slowAccum >= 1.2 && renderQuality > 0.65) {
-          renderQuality = Math.max(0.65, Math.round((renderQuality - 0.15) * 100) / 100);
-          slowAccum = 0;
-          fastAccum = 0;
-          qualityCooldown = 3;
-          perfEma = 16.7;
-          resize();
-        } else if (fastAccum >= 6 && renderQuality < 1) {
-          renderQuality = Math.min(1, Math.round((renderQuality + 0.1) * 100) / 100);
-          slowAccum = 0;
-          fastAccum = 0;
-          qualityCooldown = 5;
-          resize();
-        }
-      }
-    } else {
-      perfEma = 16.7;
-      slowAccum = 0;
-      fastAccum = 0;
     }
     // BGM 仅在局内战斗播放；首页/大厅按需求不放 BGM（音效仍可在界面操作触发）
     const menuCover = !menuOverlay.classList.contains('hidden');

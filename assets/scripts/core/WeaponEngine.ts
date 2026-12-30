@@ -120,6 +120,10 @@ export function fireBonusWeaponVolley(game: Game, origin: Point, powerMul = 0.5)
   }
 }
 
+// 按主菜下标排列，蒸笼由环绕碰撞单独结算。
+const baseCooldowns = [0.72, 0, 2.08, 0.91, 1.35, 1.42, 1.6, 1.65]
+const evolvedCooldowns = [0.45, 0, 2.2, 1.0, 1.15, 1.35, 1.35, 1.55]
+
 /** 八把主菜的发射与弹道结算（含完整 Lv.3 秘方分支、「秘方全开」双分支共存与超武继承）。 */
 export function stepWeapons(game: Game, dt: number) {
   let cdDiv = weaponCdDiv(game.passives[0] || 0, game.hasHex(40))
@@ -184,20 +188,10 @@ export function stepWeapons(game: Game, dt: number) {
     if (!target && i !== 6) continue
 
     const lvCdMul = up ? 1 : Math.max(0.7, 1 - 0.07 * (l - 1))
-    const cooldowns = [
-      up ? 0.45 : 0.72, // 0 烤串（单体/穿透）
-      0, // 1 蒸笼（AOE护身）
-      up ? 2.2 : 2.08, // 2 火锅（AOE阵地）
-      up ? 1.0 : 0.91, // 3 牛肉丸（弹射）
-      up ? 1.15 : 1.35, // 4 烤冷面（直线穿透）
-      up ? 1.35 : 1.42, // 5 工夫茶（Boss狙击）
-      up ? 1.35 : 1.6, // 6 臭豆腐（AOE易伤+控场）
-      up ? 1.55 : 1.65, // 7 糖画（自动巡猎）
-    ]
     const branchCdMul = i === 4 && hasB2(4) ? 0.82 : i === 5 && up && hasB2(5) ? 0.85 : 1
     const route = game.goldenRoute(i)
     const goldenCdMul = i === 4 && game.flipTime > 0 ? 0.78 : route ? 0.94 : 1
-    game.cool[i] = cooldowns[i] * lvCdMul * branchCdMul * goldenCdMul
+    game.cool[i] = (up ? evolvedCooldowns : baseCooldowns)[i] * lvCdMul * branchCdMul * goldenCdMul
 
     if (i === 6) {
       // 臭豆腐螺蛳粉：真实向外扩散的冲击波（十里飘香加范围强推，浓汤回震向内二次投喂）
@@ -214,12 +208,18 @@ export function stepWeapons(game: Game, dt: number) {
     if (i === 7) {
       // 糖画转盘：同屏上限 [2,2,3,3,4]，超武 3 条金龙；翔叔被动召唤物 +1
       const maxActive = (up ? 3 : [2, 2, 3, 3, 4][Math.min(4, l - 1)]) + (game.characterId === 4 ? 1 : 0)
-      const activeDragons = game.shots.items.filter((s) => s.kind === 7 && s.life > 0)
-      const canSpawn = Math.max(0, maxActive - activeDragons.length)
+      let firstDragon: Thing | undefined
+      let activeDragons = 0
+      for (const s of game.shots.items) {
+        if (s.kind !== 7 || s.life <= 0) continue
+        firstDragon ??= s
+        activeDragons++
+      }
+      const canSpawn = Math.max(0, maxActive - activeDragons)
       const baseAngle = target ? aim(p, target) : rand(TAU)
       const keep = game.linger
-      if (canSpawn === 0 && activeDragons.length > 0) {
-        activeDragons[0].life = (up ? 3.4 : 2.6 + l * 0.2) * keep
+      if (canSpawn === 0 && firstDragon) {
+        firstDragon.life = (up ? 3.4 : 2.6 + l * 0.2) * keep
       }
       for (let j = 0; j < canSpawn; j++) {
         const q = game.shots.add(7, p.x, p.y, (up ? 3.4 : 2.6 + l * 0.2) * keep)
@@ -271,6 +271,12 @@ export function stepWeapons(game: Game, dt: number) {
 
     const bossOrMax = i === 5 && (up || hasB2(5)) ? game.highestHpTarget() ?? target : target
 
+    // 一轮齐射只扫描一次全部弹道。保留原来逐口淘汰的顺序，寿命相同时先淘汰先发的锅。
+    const pots = game.potVolley
+    if (i === 2) {
+      pots.length = 0
+      for (const q of game.shots.items) if (q.kind === 2 && q.life > 0) pots.push(q)
+    }
     for (let j = 0; j < shotCount; j++) {
       const keep = i === 2 || i === 3 || i === 7 ? game.linger : 1
       const life =
@@ -287,19 +293,17 @@ export function stepWeapons(game: Game, dt: number) {
               : 0.95
             : 0.48 + l * 0.05
           : 1.35 * game.range) * keep
-      if (i === 2) {
-        // 同屏最多保留 18 口沸腾火锅池（容纳完整双轮九宫格而不伤超武 DPS，同时防止极速叠锅拖慢性能）
-        let pools = 0
-        let oldestPool: Thing | undefined
-        for (const s of game.shots.items) {
-          if (s.kind === 2 && s.life > 0) {
-            pools++
-            if (!oldestPool || s.life < oldestPool.life) oldestPool = s
-          }
-        }
-        if (pools >= 18 && oldestPool) oldestPool.life = 0
-      }
       const q = game.shots.add(i, p.x, p.y, life)
+      if (i === 2) {
+        if (pots.length >= 18) {
+          let oldest = 0
+          for (let k = 1; k < pots.length; k++) if (pots[k].life < pots[oldest].life) oldest = k
+          pots[oldest].life = 0
+          pots.copyWithin(oldest, oldest + 1)
+          pots.pop()
+        }
+        pots.push(q)
+      }
       const focus = i === 0 && up && game.boss && game.boss.life > 0 ? game.boss : target
       const baseAngle = focus ? aim(p, focus) : rand(TAU)
       if (i === 0) {
@@ -516,8 +520,12 @@ export function stepWeapons(game: Game, dt: number) {
         const ey = p.y + Math.sin(q.angle) * q.r
         const halfW = hasB1(5) ? (up ? 38 : 28) : up ? 28 : 19
         let hitLocked = false
+        // 茶束按原始食客顺序命中，先用线段包围盒排除远处食客。
+        const left = Math.min(p.x, ex) - halfW, right = Math.max(p.x, ex) + halfW
+        const top = Math.min(p.y, ey) - halfW, bottom = Math.max(p.y, ey) + halfW
         for (const e of game.guests.items) {
           if (e.life <= 0 || e.leave > 0) continue
+          if (e.x < left - e.r || e.x > right + e.r || e.y < top - e.r || e.y > bottom + e.r) continue
           if (pointSegDistSq(e.x, e.y, p.x, p.y, ex, ey) <= (halfW + e.r) ** 2) {
             if (hasB2(5) && e === q.lockTarget) {
               hitLocked = true

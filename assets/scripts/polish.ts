@@ -1,3 +1,4 @@
+import { FrameBudget } from '../../web/frame-budget';
 import { drawShard } from '../../web/combat-fx';
 import { EffectKind, SoundEvent, TAU } from './game';
 
@@ -105,7 +106,19 @@ interface Particle {
 
 export class FxPool {
   private list: Particle[] = [];
-  private maxCount = 220;
+  readonly budget = new FrameBudget();
+  private readonly free: Particle[] = [];
+
+  sampleFrame(ms: number) {
+    this.budget.sample(ms);
+    while (this.list.length > this.budget.limit) this.free.push(this.list.pop()!);
+  }
+
+  reset() {
+    this.budget.reset();
+    this.replaceIdx = 0;
+    while (this.list.length) this.free.push(this.list.pop()!);
+  }
   private replaceIdx = 0;
   private texCache = new Map<string, HTMLCanvasElement>();
 
@@ -186,22 +199,28 @@ export class FxPool {
     shape: Shape = 'dot',
     gravity = 0
   ) {
-    if (this.list.length >= this.maxCount) {
-      const slot = this.list[this.replaceIdx % this.list.length];
-      this.replaceIdx = (this.replaceIdx + 1) % this.maxCount;
-      slot.x = x;
-      slot.y = y;
-      slot.vx = vx;
-      slot.vy = vy;
-      slot.life = life;
-      slot.max = life;
-      slot.size = size;
-      slot.color = color;
-      slot.shape = shape;
-      slot.gravity = gravity;
-      return;
+    let slot: Particle;
+    if (this.list.length >= this.budget.limit) {
+      slot = this.list[this.replaceIdx % this.list.length];
+      this.replaceIdx = (this.replaceIdx + 1) % this.list.length;
+    } else {
+      const recycled = this.free.pop();
+      if (!recycled) {
+        this.list.push({ x, y, vx, vy, life, max: life, size, color, shape, gravity });
+        return;
+      }
+      slot = recycled;
+      this.list.push(slot);
     }
-    this.list.push({ x, y, vx, vy, life, max: life, size, color, shape, gravity });
+    slot.x = x;
+    slot.y = y;
+    slot.vx = vx;
+    slot.vy = vy;
+    slot.life = slot.max = life;
+    slot.size = size;
+    slot.color = color;
+    slot.shape = shape;
+    slot.gravity = gravity;
   }
 
   trigger(kind: EffectKind, x: number, y: number, weaponIdx = 0) {
@@ -387,7 +406,10 @@ export class FxPool {
     let n = 0;
     for (const p of this.list) {
       p.life -= dt;
-      if (p.life <= 0) continue;
+      if (p.life <= 0) {
+        this.free.push(p);
+        continue;
+      }
       p.vy += p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -398,10 +420,11 @@ export class FxPool {
     this.list.length = n;
   }
 
-  /** 零 save/restore 粒子绘制：使用预烘焙柔光贴图替代生硬线段圆环，后期满池 240 颗仍零状态栈、并支持视口剔除 */
+  /** 零 save/restore 粒子绘制：使用预烘焙柔光贴图替代生硬线段圆环，按粒子尺寸和拖尾范围剔除 */
   draw(ctx: CanvasRenderingContext2D, left = -Infinity, top = -Infinity, right = Infinity, bottom = Infinity) {
     for (const p of this.list) {
-      if (p.x < left || p.x > right || p.y < top || p.y > bottom) continue;
+      const pad = Math.max(4, p.size * 1.72) + (p.shape === 'spark' ? 0.061 * Math.max(Math.abs(p.vx), Math.abs(p.vy)) : 0);
+      if (p.x < left - pad || p.x > right + pad || p.y < top - pad || p.y > bottom + pad) continue;
       const t = Math.max(0, p.life / p.max);
       if (p.shape === 'ring') {
         const curR = Math.max(4, p.size * (1.18 - t * 0.78));
@@ -442,7 +465,7 @@ export class FxPool {
       } else if (p.shape === 'spark') {
         const r = Math.max(3, p.size * (0.55 + t * 1.15));
         ctx.globalAlpha = Math.min(1, t * 1.15);
-        if (p.vx * p.vx + p.vy * p.vy > 4800) {
+        if (this.budget.scale === 1 && p.vx * p.vx + p.vy * p.vy > 4800) {
           drawShard(ctx, p.x, p.y, p.vx, p.vy, p.size, p.color, t);
           continue;
         }
