@@ -1,4 +1,5 @@
-import { isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
+import { drawTile, makeVignette } from '../web/battle-assets';
+import { placeGuest, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
 /**
  * 局内世界渲染 + 屏外目标箭头 + 首页灯笼：由 web.ts 的 drawScene 移植到微信 Canvas 2D，
  * 复用同一套预烘焙贴图与粒子池（FxPool）。
@@ -6,10 +7,13 @@ import { isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '
 import { dashGesture } from '../web/dash';
 import { Game, TAU } from '../assets/scripts/game';
 import type { FxPool } from '../assets/scripts/polish';
-import { G, getBubbleWidth, getTextSprite } from './gfx';
+import { createCanvas, createOffscreenCanvas } from './env';
+import { G, getTextSprite } from './gfx';
 import { drawBuffGlyph } from '../web/renderer';
 
 const VIEW_W = 750;
+const drawVignette = makeVignette(createOffscreenCanvas);
+const drawBubble = makeBubbleCache(createCanvas);
 
 export interface JoyState {
   active: boolean;
@@ -104,7 +108,7 @@ export function drawWorld(o: SceneOpts) {
   const visB = camY + viewH / 2;
 
   // 0. 西湖湖滨大地图
-  const mapSrc: any = (G.plazaMap && (G.plazaMap.naturalWidth || G.plazaMap.width) > 0 ? G.plazaMap : null);
+  const mapSrc: any = G.plazaBaked ?? (G.plazaMap && (G.plazaMap.naturalWidth || G.plazaMap.width) > 0 ? G.plazaMap : null);
   if (mapSrc) {
     const bx0 = Math.max(-mapHalfW, visL - 80);
     const bx1 = Math.min(mapHalfW, visR + 80);
@@ -115,8 +119,10 @@ export function drawWorld(o: SceneOpts) {
     const sw = ((bx1 - bx0) / (mapHalfW * 2)) * iw;
     const sh = ((by1 - by0) / (mapHalfH * 2)) * ih;
     ctx.drawImage(mapSrc, ((bx0 + mapHalfW) / (mapHalfW * 2)) * iw, ((by0 + mapHalfH) / (mapHalfH * 2)) * ih, sw, sh, bx0, by0, bx1 - bx0, by1 - by0);
-    ctx.fillStyle = 'rgba(14, 10, 22, 0.24)';
-    ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+    if (!G.plazaBaked) {
+      ctx.fillStyle = 'rgba(14, 10, 22, 0.24)';
+      ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+    }
     ctx.drawImage(G.warmGlowTex, game.player.x - 190, game.player.y - 190, 380, 380);
   }
 
@@ -148,7 +154,7 @@ export function drawWorld(o: SceneOpts) {
   }
 
   // 1.9 地面掉落
-  drawShadows(ctx, game, true, visL, visT, visR, visB);
+  drawShadows(ctx, game, true, visL, visT, visR, visB, createCanvas);
   for (const q of game.loot.items) {
     if (q.life <= 0) continue;
     const pad = q.kind > 1 ? 80 : q.wait ? 52 : 30;
@@ -174,7 +180,7 @@ export function drawWorld(o: SceneOpts) {
       const superXp = q.kind === 0 && q.power >= 22;
       const drawSz = superXp ? 40 : big ? 36 : 30;
       const tex = q.kind === 1 ? (big ? G.coinOrbBigTex : G.coinOrbTex) : superXp ? G.xpOrbBigTex : big ? G.xpOrbMidTex : G.xpOrbTex;
-      ctx.drawImage(tex, q.x - drawSz / 2, q.y + bob - drawSz / 2, drawSz, drawSz);
+      drawTile(ctx, tex, q.x - drawSz / 2, q.y + bob - drawSz / 2, drawSz);
       continue;
     }
     ctx.save();
@@ -217,7 +223,7 @@ export function drawWorld(o: SceneOpts) {
   }
 
   // 4. 食客渲染
-  drawShadows(ctx, game, false, visL, visT, visR, visB);
+  drawShadows(ctx, game, false, visL, visT, visR, visB, createCanvas);
   let fedBubblesLeft = 5;
   let tauntBubblesLeft = 4;
   for (const e of game.guests.items) {
@@ -285,19 +291,10 @@ export function drawWorld(o: SceneOpts) {
       if (bubble && (e.kind >= 5 || fedBubblesLeft > 0)) {
         if (e.kind < 5) fedBubblesLeft--;
         const isLg = e.kind >= 5;
-        const tw = getBubbleWidth(ctx, bubble, isLg);
-        ctx.font = isLg ? 'bold 12px "PingFang SC", sans-serif' : 'bold 10.5px "PingFang SC", sans-serif';
         const bubbleY = -e.r * 1.2 - hop - 14 - Math.min(16, elapsed * 26);
         const floatFade = isLg ? 1 : Math.max(0, Math.min(1, (e.leave - (total - 0.52)) / 0.16));
         ctx.globalAlpha = alpha * floatFade;
-        ctx.fillStyle = e.kind === 7 ? 'rgba(255, 224, 102, 0.96)' : 'rgba(255, 250, 240, 0.94)';
-        ctx.strokeStyle = '#2d1814';
-        ctx.lineWidth = 2;
-        rr(ctx, -tw / 2, bubbleY, tw, 19, 9);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#2d1814';
-        ctx.fillText(bubble, 0, bubbleY + 13.5);
+        drawBubble(ctx, bubble, isLg, e.kind === 7, bubbleY);
       }
       ctx.restore();
       continue;
@@ -333,17 +330,14 @@ export function drawWorld(o: SceneOpts) {
     const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
     const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
     ctx.save();
-    ctx.translate(e.x, e.y);
-    ctx.translate(0, -strideLift);
-    if (strideTilt + kbTilt !== 0) ctx.rotate(strideTilt + kbTilt);
     const pack = G.guestPacks[e.kind];
     const sp = G.guestSprites[e.kind];
     const flipX = sp && (sp.naturalWidth || sp.width) > 0 && game.player.x < e.x ? -1 : 1;
-    ctx.scale(scaleX * flipX, scaleY);
+    placeGuest(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY);
     if (sp && (sp.naturalWidth || sp.width) > 0) {
       const size = e.r * 2.55;
       const imgSrc = e.flash > 0 ? (pack && pack.flash) || sp : e.fire > 0 ? (pack && pack.fire) || sp : e.slow > 0 ? (pack && pack.slow) || sp : sp;
-      ctx.drawImage(imgSrc, -size / 2, -size / 2, size, size);
+      drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
     } else {
       ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
       ctx.strokeStyle = '#241218';
@@ -405,21 +399,7 @@ export function drawWorld(o: SceneOpts) {
       ctx.fillText(tag, e.x, e.y - e.r - 19);
     } else if (tauntBubblesLeft > 0 && e.taunt && e.fire <= 0 && (e.x - game.player.x) ** 2 + (e.y - game.player.y) ** 2 < 290 ** 2) {
       tauntBubblesLeft--;
-      ctx.save();
-      const tw = getBubbleWidth(ctx, e.taunt, false);
-      ctx.font = 'bold 11px "PingFang SC", sans-serif';
-      const bx = e.x - tw / 2;
-      const by = e.y - e.r - 36;
-      ctx.fillStyle = 'rgba(255, 250, 240, 0.94)';
-      ctx.strokeStyle = '#2d1814';
-      ctx.lineWidth = 2;
-      rr(ctx, bx, by, tw, 20, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#2d1814';
-      ctx.textAlign = 'center';
-      ctx.fillText(e.taunt, e.x, by + 14);
-      ctx.restore();
+      drawBubble(ctx, e.taunt, false, false, e.y - e.r - 36, e.x, true);
     }
   }
 
@@ -638,7 +618,7 @@ export function drawWorld(o: SceneOpts) {
 
   // 10. 屏外箭头 + 暗角 + 低血/进化/爆发光幕
   drawOffscreenArrows(ctx, game, now, camX, camY, viewH);
-  ctx.drawImage(G.vigTex, 0, 0, VIEW_W, viewH);
+  drawVignette(ctx, G.vigTex, viewH);
   if (game.hp / Math.max(1, game.max) < 0.28) {
     const lowPulse = 0.24 + 0.14 * Math.sin(now * 0.01);
     ctx.globalAlpha = lowPulse;

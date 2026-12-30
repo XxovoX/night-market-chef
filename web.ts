@@ -1,4 +1,5 @@
-import { isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
+import { afterPaint, makeSheet, drawTile, makeVignette, shadeMap, loadCast, webSurface } from './web/battle-assets';
+import { placeGuest, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { makeCombatFx } from './web/combat-fx';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
@@ -223,76 +224,13 @@ export function mountWebGame() {
       window.innerWidth <= 820);
   let inputMode: 'touch' | 'keyboard' = isLikelyTouch ? 'touch' : 'keyboard';
 
-  // 离线预烘贴图状态变体（零运行时 ctx.filter 开销，苹果/安卓手机自带网页均满帧且 100% 还原闪白/喷火/减速/吃饱提亮）
-  type TintMode = 'flash' | 'fire' | 'slow' | 'fed';
-  interface SpritePack {
-    base: HTMLImageElement;
-    flash?: HTMLCanvasElement;
-    fire?: HTMLCanvasElement;
-    slow?: HTMLCanvasElement;
-    fed?: HTMLCanvasElement;
-  }
-
-  function bakeSpriteVariant(img: HTMLImageElement, mode: TintMode): HTMLCanvasElement | undefined {
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
-    if (!w || !h) return undefined;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d');
-    if (!g) return undefined;
-    g.drawImage(img, 0, 0, w, h);
-    try {
-      const data = g.getImageData(0, 0, w, h);
-      const px = data.data;
-      for (let i = 0; i < px.length; i += 4) {
-        if (px[i + 3] < 8) continue;
-        const r = px[i];
-        const gr = px[i + 1];
-        const b = px[i + 2];
-        if (mode === 'flash') {
-          // 锐利暖白受击高亮：保留暗部线条层次同时瞬间闪亮，打击感比滤镜更清晰
-          px[i] = Math.min(255, Math.round(r * 0.42 + 195));
-          px[i + 1] = Math.min(255, Math.round(gr * 0.42 + 188));
-          px[i + 2] = Math.min(255, Math.round(b * 0.42 + 170));
-        } else if (mode === 'fire') {
-          // 吃辣喷火高饱和红橙色调
-          const lum = r * 0.35 + gr * 0.45 + b * 0.2;
-          px[i] = Math.min(255, Math.round(r * 0.85 + lum * 0.42 + 78));
-          px[i + 1] = Math.min(255, Math.round(gr * 0.56 + 22));
-          px[i + 2] = Math.min(255, Math.round(b * 0.24));
-        } else if (mode === 'slow') {
-          // 醋汁/糖丝冰蓝清透减速色调
-          const lum = r * 0.3 + gr * 0.55 + b * 0.15;
-          px[i] = Math.min(255, Math.round(r * 0.38 + 30));
-          px[i + 1] = Math.min(255, Math.round(gr * 0.72 + lum * 0.26 + 38));
-          px[i + 2] = Math.min(255, Math.round(b * 0.75 + lum * 0.42 + 86));
-        } else {
-          // 吃饱开心暖光提亮
-          px[i] = Math.min(255, Math.round(r * 1.32 + 30));
-          px[i + 1] = Math.min(255, Math.round(gr * 1.28 + 26));
-          px[i + 2] = Math.min(255, Math.round(b * 1.2 + 18));
-        }
-      }
-      g.putImageData(data, 0, 0);
-      return c;
-    } catch {
-      return undefined;
-    }
-  }
-
-  function loadSpritePack(src: string, modes: TintMode[]): SpritePack {
+  const { cartPacks, guestPacks, guestSprites, catSprite } = loadCast(webSurface, (src, ready) => {
     const base = new Image();
-    const pack: SpritePack = { base };
-    const bakeAll = () => {
-      for (const m of modes) pack[m] = bakeSpriteVariant(base, m);
-    };
-    base.onload = bakeAll;
+    base.onload = () => ready(base);
     base.src = src;
-    if (base.complete && base.naturalWidth > 0) bakeAll();
-    return pack;
-  }
+    if (base.complete && base.naturalWidth) ready(base);
+    return base;
+  }, CHEF_CARTS, save.chef || 0);
 
   // 预加载手绘美术贴图（离线本地相对路径）
   const loadImg = (src: string) => {
@@ -300,21 +238,12 @@ export function mountWebGame() {
     img.src = src;
     return img;
   };
-  const cartPacks = CHEF_CARTS.map((src) => loadSpritePack(src, ['flash']));
   const plazaMap = loadImg('./sprites/plaza_map.jpg');
   // 预暗化离线大地图：一次性把 24% 夜色压暗烘进离屏画布，每帧省掉一整屏百万像素 alpha fillRect
   let plazaBaked: HTMLCanvasElement | null = null;
   const bakePlazaMap = () => {
     if (plazaBaked || !plazaMap.complete || !plazaMap.naturalWidth) return;
-    const c = document.createElement('canvas');
-    c.width = plazaMap.naturalWidth;
-    c.height = plazaMap.naturalHeight;
-    const g = c.getContext('2d', { alpha: false });
-    if (!g) return;
-    g.drawImage(plazaMap, 0, 0);
-    g.fillStyle = 'rgba(14, 10, 22, 0.24)';
-    g.fillRect(0, 0, c.width, c.height);
-    plazaBaked = c;
+    plazaBaked = shadeMap(plazaMap, webSurface);
   };
   plazaMap.onload = bakePlazaMap;
   if (plazaMap.complete && plazaMap.naturalWidth > 0) bakePlazaMap();
@@ -331,6 +260,7 @@ export function mountWebGame() {
     g.fillRect(0, 0, 160, 280);
     return c;
   }
+  const drawVignette = makeVignette(webSurface);
   const vigTex = makeScreenGlowTex(0.62, [
     [0, 'rgba(14, 9, 8, 0)'],
     [1, 'rgba(14, 9, 8, 0.34)'],
@@ -349,37 +279,15 @@ export function mountWebGame() {
   ]);
 
   const getTextSprite = makeTextCache(() => document.createElement('canvas'));
-  const bubbleWidthCache = new Map<string, number>();
-  function getBubbleWidth(text: string, large: boolean): number {
-    const key = `${large ? 'L' : 'S'}|${text}`;
-    const hit = bubbleWidthCache.get(key);
-    if (hit !== undefined) return hit;
-    ctx.font = large ? 'bold 12px "PingFang SC", sans-serif' : 'bold 11px "PingFang SC", sans-serif';
-    const w = Math.ceil(ctx.measureText(text).width) + 14;
-    if (bubbleWidthCache.size > 160) bubbleWidthCache.clear();
-    bubbleWidthCache.set(key, w);
-    return w;
-  }
+  const drawBubble = makeBubbleCache(() => document.createElement('canvas'));
   const buffSprites: Record<string, HTMLImageElement> = {};
-  for (const [bid, src] of Object.entries(BUFF_ICONS)) buffSprites[bid] = loadImg(src);
-  ['./sprites/ui/card_silver.png', './sprites/ui/card_gold.png', './sprites/ui/card_prism.png', UI_ICONS.stamp].forEach(loadImg);
-  CHEF_ICONS.forEach(loadImg);
-  const dishSprites = DISH_ICONS.map((src) => loadImg(src));
-  const catPack = loadSpritePack('./sprites/guest_cat.png', ['flash', 'fire', 'slow', 'fed']);
-  const catSprite = catPack.base;
-  const guestPacks: (SpritePack | null)[] = [
-    loadSpritePack('./sprites/guest_worker.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('./sprites/guest_student.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('./sprites/guest_selfie.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('./sprites/guest_mild.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('./sprites/guest_rider.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('./sprites/guest_elite.png', ['flash', 'fire', 'slow', 'fed']),
-    catPack,
-    loadSpritePack('./sprites/guest_boss.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('./sprites/prop_barrel.png', ['flash']),
-    loadSpritePack('./sprites/guest_vip.png', ['flash', 'fire', 'slow', 'fed']),
-  ];
-  const guestSprites: (HTMLImageElement | null)[] = guestPacks.map((p) => (p ? p.base : null));
+  const dishSprites: HTMLImageElement[] = [];
+  afterPaint(() => {
+    for (const [bid, src] of Object.entries(BUFF_ICONS)) buffSprites[bid] = loadImg(src);
+    ['./sprites/ui/card_silver.png', './sprites/ui/card_gold.png', './sprites/ui/card_prism.png', UI_ICONS.stamp].forEach(loadImg);
+    CHEF_ICONS.forEach(loadImg);
+    dishSprites.push(...DISH_ICONS.map(loadImg));
+  });
 
   // 预渲染一次性发光贴图：替代后期战斗里每帧成百上千次 createRadialGradient（光晕、红油池、臭豆腐香气波、聚光灯、经验/金币球）
   function makeRadialTex(size: number, stops: [number, string][]): HTMLCanvasElement {
@@ -407,7 +315,14 @@ export function mountWebGame() {
     [0.75, 'rgba(255,92,92,0.32)'],
     [1, 'rgba(255,64,64,0)'],
   ]);
-  const combat = makeCombatFx();
+  let combat: ReturnType<typeof makeCombatFx>;
+  let light: ReturnType<typeof makeBattleLight>;
+  function prepareBattle() {
+    if (combat) return;
+    combat = makeCombatFx();
+    light = makeBattleLight(webSurface);
+  }
+  afterPaint(prepareBattle);
   const buffAuraTex = makeRadialTex(128, [
     [0, 'rgba(255,224,128,0.54)'],
     [0.45, 'rgba(255,176,68,0.24)'],
@@ -535,13 +450,6 @@ export function mountWebGame() {
     return c;
   }
   const chargeLaneTex = makeChargeLaneTex();
-  const light = makeBattleLight((width, height) => {
-    const texture = document.createElement('canvas');
-    texture.width = width;
-    texture.height = height;
-    return texture;
-  });
-
   function makeOrbTex(tier: 'xp_s' | 'xp_m' | 'xp_l' | 'coin_s' | 'coin_l'): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = c.height = 48;
@@ -620,6 +528,7 @@ export function mountWebGame() {
   const xpOrbBigTex = makeOrbTex('xp_l');
   const coinOrbTex = makeOrbTex('coin_s');
   const coinOrbBigTex = makeOrbTex('coin_l');
+  [xpOrbTex, xpOrbMidTex, xpOrbBigTex, coinOrbTex, coinOrbBigTex].forEach(makeSheet(webSurface, 48, 1));
 
   const keys = new Set<string>();
   const joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0 };
@@ -1291,6 +1200,7 @@ export function mountWebGame() {
   }
 
   function startRun() {
+    prepareBattle();
     fx.reset();
     sound.unlock();
     sound.play('ui_tap');
@@ -2664,7 +2574,7 @@ export function mountWebGame() {
               : big
                 ? xpOrbMidTex
                 : xpOrbTex;
-        ctx.drawImage(tex, q.x - drawSz / 2, q.y + bob - drawSz / 2, drawSz, drawSz);
+        drawTile(ctx, tex, q.x - drawSz / 2, q.y + bob - drawSz / 2, drawSz);
         continue;
       }
       ctx.save();
@@ -2783,19 +2693,10 @@ export function mountWebGame() {
         if (bubble && (e.kind >= 5 || fedBubblesLeft > 0)) {
           if (e.kind < 5) fedBubblesLeft--;
           const isLg = e.kind >= 5;
-          const tw = getBubbleWidth(bubble, isLg);
-          ctx.font = isLg ? 'bold 12px "PingFang SC", sans-serif' : 'bold 10.5px "PingFang SC", sans-serif';
           const bubbleY = -e.r * 1.2 - hop - 14 - Math.min(16, elapsed * 26);
           const floatFade = isLg ? 1 : Math.max(0, Math.min(1, (e.leave - (total - 0.52)) / 0.16));
           ctx.globalAlpha = alpha * floatFade;
-          ctx.fillStyle = e.kind === 7 ? 'rgba(255, 224, 102, 0.96)' : 'rgba(255, 250, 240, 0.94)';
-          ctx.strokeStyle = '#2d1814';
-          ctx.lineWidth = 2;
-          drawRoundedRect(-tw / 2, bubbleY, tw, 19, 9);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#2d1814';
-          ctx.fillText(bubble, 0, bubbleY + 13.5);
+          drawBubble(ctx, bubble, isLg, e.kind === 7, bubbleY);
         }
         ctx.restore();
         continue;
@@ -2834,13 +2735,10 @@ export function mountWebGame() {
       const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
       const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
       ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.translate(0, -strideLift);
-      if (strideTilt + kbTilt !== 0) ctx.rotate(strideTilt + kbTilt);
       const pack = guestPacks[e.kind];
       const sp = guestSprites[e.kind];
       const flipX = sp && sp.complete && sp.naturalWidth > 0 && game.player.x < e.x ? -1 : 1;
-      ctx.scale(scaleX * flipX, scaleY);
+      placeGuest(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY);
 
       if (sp && sp.complete && sp.naturalWidth > 0) {
         const size = e.r * 2.55;
@@ -2852,7 +2750,7 @@ export function mountWebGame() {
               : e.slow > 0
                 ? (pack?.slow ?? sp)
                 : sp;
-        ctx.drawImage(imgSrc, -size / 2, -size / 2, size, size);
+        drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
       } else {
         // 橘猫（无贴图回退/手绘风）
         ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
@@ -2930,21 +2828,7 @@ export function mountWebGame() {
         ctx.fillText(tag, e.x, e.y - e.r - 19);
       } else if (tauntBubblesLeft > 0 && e.taunt && e.fire <= 0 && (e.x - game.player.x) ** 2 + (e.y - game.player.y) ** 2 < 290 ** 2) {
         tauntBubblesLeft--;
-        ctx.save();
-        const tw = getBubbleWidth(e.taunt, false);
-        ctx.font = 'bold 11px "PingFang SC", sans-serif';
-        const bx = e.x - tw / 2;
-        const by = e.y - e.r - 36;
-        ctx.fillStyle = 'rgba(255, 250, 240, 0.94)';
-        ctx.strokeStyle = '#2d1814';
-        ctx.lineWidth = 2;
-        drawRoundedRect(bx, by, tw, 20, 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#2d1814';
-        ctx.textAlign = 'center';
-        ctx.fillText(e.taunt, e.x, by + 14);
-        ctx.restore();
+        drawBubble(ctx, e.taunt, false, false, e.y - e.r - 36, e.x, true);
       }
     }
 
@@ -3167,7 +3051,7 @@ export function mountWebGame() {
 
     // 10. 屏外关键目标方向指示箭头 + 预烘焙边缘柔暗角聚焦与爆发/进化光幕
     drawOffscreenArrows(ctx, game, now, camX, camY, viewH);
-    ctx.drawImage(vigTex, 0, 0, VIEW_W, viewH);
+    drawVignette(ctx, vigTex, viewH);
     if (game.hp / Math.max(1, game.max) < 0.28) {
       const lowPulse = 0.24 + 0.14 * Math.sin(now * 0.01);
       ctx.globalAlpha = lowPulse;

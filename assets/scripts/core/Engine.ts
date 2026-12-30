@@ -59,6 +59,23 @@ import {
 } from './types'
 import { isWeaponUnlocked } from '../save/migration'
 
+type Hazard = {
+  kind: 'tofu' | 'sugar' | 'chili' | 'tea' | 'sauce'
+  x: number
+  y: number
+  r: number
+  life: number
+  tick: number
+  power?: number
+}
+
+// 不用末尾换位，保持下一帧命中顺序。倒序更新期间也允许提前结束本帧。
+function recycleAt<T>(items: T[], index: number, free: T[]) {
+  free.push(items[index])
+  for (let i = index + 1; i < items.length; i++) items[i - 1] = items[i]
+  items.pop()
+}
+
 export class Game {
   player = { x: 0, y: 0 }
   facing = 0
@@ -173,7 +190,9 @@ export class Game {
   bulletHurtCd = 0
   flashGlobalCd = 0 // 远程拍客全局开火节拍令牌（参考土豆兄弟/哈迪斯：防多只远程同帧齐射封路）
   // 2.0 地面残留（臭豆腐毒雾 / 糖丝减速带 / 红油火带 / 茶阵 / 冷面灼烧酱痕）
-  hazards: { kind: 'tofu' | 'sugar' | 'chili' | 'tea' | 'sauce'; x: number; y: number; r: number; life: number; tick: number; power?: number }[] = []
+  hazards: Hazard[] = []
+  private readonly freeHazards: Hazard[] = []
+  private readonly freeBullets: IEnemyBullet[] = []
   canPerfectDash = false
   evoFlash = 0
   moveVx = 0
@@ -585,6 +604,41 @@ export class Game {
     }
   }
 
+  addHazard(kind: Hazard['kind'], x: number, y: number, r: number, life: number, tick: number, power?: number) {
+    const h = this.freeHazards.pop()
+    if (!h) {
+      this.hazards.push({ kind, x, y, r, life, tick, power })
+      return
+    }
+    h.kind = kind
+    h.x = x
+    h.y = y
+    h.r = r
+    h.life = life
+    h.tick = tick
+    h.power = power
+    this.hazards.push(h)
+  }
+
+  private fireBullet(e: Point, angle: number, speed: number, r: number, life: number, dmg: number, kind: IEnemyBullet['kind']) {
+    const vx = Math.cos(angle) * speed
+    const vy = Math.sin(angle) * speed
+    const b = this.freeBullets.pop()
+    if (!b) {
+      this.enemyBullets.push({ x: e.x, y: e.y, vx, vy, r, life, dmg, kind })
+      return
+    }
+    b.x = e.x
+    b.y = e.y
+    b.vx = vx
+    b.vy = vy
+    b.r = r
+    b.life = life
+    b.dmg = dmg
+    b.kind = kind
+    this.enemyBullets.push(b)
+  }
+
   dash(ix = 0, iy = 0): boolean {
     if (this.result || this.choices.length || this.dashCd > 0) return false
     const { x: nx, y: ny, a } = this.dashTarget(ix, iy)
@@ -596,14 +650,7 @@ export class Game {
     if ((this.passives[12] || 0) >= 3) this.dashHaste = 2
     if (this.hasHex(82)) {
       this.dashFury = 3
-      this.hazards.push({
-        kind: 'chili',
-        x: (this.player.x + nx) / 2,
-        y: (this.player.y + ny) / 2,
-        r: 56,
-        life: 1.5,
-        tick: 0,
-      })
+      this.addHazard('chili', (this.player.x + nx) / 2, (this.player.y + ny) / 2, 56, 1.5, 0)
     }
     const perfectPad = 1 + 0.14 * (this.passives[12] || 0) + (this.hasHex(81) ? 0.15 : 0)
 
@@ -655,19 +702,12 @@ export class Game {
     if (this.characterId === 1) {
       for (let step = 1; step <= 3; step++) {
         const t = step / 3
-        this.hazards.push({
-          kind: 'chili',
-          x: this.dashStart.x + (nx - this.dashStart.x) * t,
-          y: this.dashStart.y + (ny - this.dashStart.y) * t,
-          r: 64,
-          life: 3,
-          tick: 0,
-        })
+        this.addHazard('chili', this.dashStart.x + (nx - this.dashStart.x) * t, this.dashStart.y + (ny - this.dashStart.y) * t, 64, 3, 0)
       }
     } else if (this.characterId === 2) {
       this.stillTime = 0
       this.stillShieldCd = 1.5
-      this.hazards.push({ kind: 'tea', x: nx, y: ny, r: 110, life: 3, tick: 0 })
+      this.addHazard('tea', nx, ny, 110, 3, 0)
     } else if (this.characterId === 3) {
       const mid = { x: (this.dashStart.x + nx) / 2, y: (this.dashStart.y + ny) / 2 }
       this.grid.around(mid, 86, (e) => {
@@ -1082,7 +1122,7 @@ export class Game {
     this.dashInvuln = 3.0
     this.hurt = 0.5
     this.cameraShot = undefined
-    this.enemyBullets.length = 0
+    while (this.enemyBullets.length) this.freeBullets.push(this.enemyBullets.pop()!)
     this.evoFlash = 0.4
     this.sound('fever')
     this.onEffect('evo', this.player.x, this.player.y)
@@ -2563,7 +2603,7 @@ export class Game {
         if (hz.kind === 'sauce' || hz.kind === 'tofu' || hz.kind === 'sugar') {
           this.garlicBurst(hz, hz.kind === 'sauce' ? 4 : hz.kind === 'tofu' ? 6 : 7, hz.power ?? 1)
         }
-        this.hazards.splice(idx, 1)
+        recycleAt(this.hazards, idx, this.freeHazards)
         continue
       }
       if (hz.kind === 'tofu') {
@@ -2758,16 +2798,7 @@ export class Game {
           const count = this.difficulty === 0 && this.bossPhase === 1 ? 1 : 2
           for (let lane = -count; lane <= count; lane++) {
             const da = lane * (wide ? 0.46 : 0.26)
-            this.enemyBullets.push({
-              x: e.x,
-              y: e.y,
-              vx: Math.cos(ba + da) * 230,
-              vy: Math.sin(ba + da) * 230,
-              r: 14,
-              life: 3.2,
-              dmg: pressure.bullet,
-              kind: 'boss',
-            })
+            this.fireBullet(e, ba + da, 230, 14, 3.2, pressure.bullet, 'boss')
           }
         }
         // 二阶段场边每 10 秒刷 2 个爆香辣油桶
@@ -2793,16 +2824,7 @@ export class Game {
         const ba = aim(e, p)
         for (const da of [-0.24, 0, 0.24]) {
           if (this.enemyBullets.length < 36) {
-            this.enemyBullets.push({
-              x: e.x,
-              y: e.y,
-              vx: Math.cos(ba + da) * 195,
-              vy: Math.sin(ba + da) * 195,
-              r: 12,
-              life: 3.0,
-              dmg: this.difficulty === 2 ? 15 : 11,
-              kind: 'boss',
-            })
+            this.fireBullet(e, ba + da, 195, 12, 3.0, this.difficulty === 2 ? 15 : 11, 'boss')
           }
         }
       }
@@ -2815,16 +2837,7 @@ export class Game {
             const flashCount = this.flashCount()
             if (flashCount < 4) {
               const spd = 205
-              this.enemyBullets.push({
-                x: e.x,
-                y: e.y,
-                vx: Math.cos(e.angle) * spd,
-                vy: Math.sin(e.angle) * spd,
-                r: 11,
-                life: 2.5,
-                dmg: this.difficulty === 2 ? 13 : 9,
-                kind: 'flash',
-              })
+              this.fireBullet(e, e.angle, spd, 11, 2.5, this.difficulty === 2 ? 13 : 9, 'flash')
             }
           }
         } else if (e.age >= (e.next || 1.2) && this.flashGlobalCd <= 0) {
@@ -2908,12 +2921,12 @@ export class Game {
       b.x += b.vx * dt
       b.y += b.vy * dt
       if (b.life <= 0) {
-        this.enemyBullets.splice(idx, 1)
+        recycleAt(this.enemyBullets, idx, this.freeBullets)
         continue
       }
       if (dist(b, p) < (b.r + 24) ** 2) {
         b.life = 0
-        this.enemyBullets.splice(idx, 1)
+        recycleAt(this.enemyBullets, idx, this.freeBullets)
         if (this.dashInvuln <= 0 && this.bulletHurtCd <= 0) {
           this.bulletHurtCd = this.difficulty === 0 ? 0.5 : 0.2
           this.damagePlayer(b.dmg || 10)

@@ -200,7 +200,7 @@ export function stepWeapons(game: Game, dt: number) {
       wave.r = r
       wave.power = up ? 1 : 0
       if (up) {
-        game.hazards.push({ kind: 'tofu', x: p.x, y: p.y, r: r * 0.68, life: 3.0 * game.linger, tick: 0.5 })
+        game.addHazard('tofu', p.x, p.y, r * 0.68, 3.0 * game.linger, 0.5)
       }
       continue
     }
@@ -484,7 +484,7 @@ export function stepWeapons(game: Game, dt: number) {
           q.wait -= dt
           if (q.wait <= 0 && game.hazards.length < 22) {
             q.wait = 0.18
-            game.hazards.push({ kind: 'sauce', x: q.x, y: q.y, r: Math.max(36, q.r * 0.72), life: 2.0 * game.linger, tick: 0.2, power: q.volleyMul })
+            game.addHazard('sauce', q.x, q.y, Math.max(36, q.r * 0.72), 2.0 * game.linger, 0.2, q.volleyMul)
           }
         }
         if (dist(q, p) < 38 ** 2) q.life = 0
@@ -552,7 +552,7 @@ export function stepWeapons(game: Game, dt: number) {
       const sugarSpd = (up ? 560 : 420 + l * 18) * projSpeedMul * (hasB2(7) ? 1.35 : 1) * (route === 2 ? 1.25 : 1)
       move(q, q.angle, dt * sugarSpd)
       if ((up || hasB1(7)) && Math.floor(q.age * 2.5) > Math.floor((q.age - dt) * 2.5) && game.hazards.length < 20) {
-        game.hazards.push({ kind: 'sugar', x: q.x, y: q.y, r: 46 * areaHexMul, life: 2.0 * game.linger, tick: 0 })
+        game.addHazard('sugar', q.x, q.y, 46 * areaHexMul, 2.0 * game.linger, 0)
       }
       if ((q.wait -= dt) <= 0) {
         let touched = false

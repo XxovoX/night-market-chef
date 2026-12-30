@@ -28,8 +28,32 @@ try {
   });
   await page.goto('http://local/');
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  await page.evaluate(() => initGfx());
-  await page.waitForFunction(() => G.guestPacks[0].fed && G.plazaMap.naturalWidth);
+  await page.evaluate(() => {
+    window.reads = 0;
+    const proto = CanvasRenderingContext2D.prototype;
+    const read = proto.getImageData;
+    proto.getImageData = function (...args) {
+      if (!this.canvas.isConnected) window.reads++;
+      return read.apply(this, args);
+    };
+    initGfx(3);
+    if (!G.cartPacks[0] || !G.cartPacks[3] || G.cartPacks[2] || G.combat)
+      throw new Error('首屏只需默认和选中摊车，战斗图集应分帧准备');
+  });
+  await page.waitForFunction(
+    () =>
+      G.plazaBaked &&
+      G.combat &&
+      G.guestPacks.every((p) => p.flash) &&
+      G.cartPacks.length === 6 &&
+      G.cartPacks.every((p) => p.flash) &&
+      G.dishSprites[1]?.naturalWidth,
+  );
+  assert.equal(await page.evaluate(() => window.reads), 16, '每张食客和摊车原图只能读回一次');
+  assert.ok(
+    await page.evaluate(() => G.guestPacks.every((p, i) => i === 8 || (p.fire && p.slow && p.fed))),
+    '分帧预加载后缺少食客变色贴图',
+  );
   for (const ms of [16.67, 34]) {
     const result = await page.evaluate((ms) => {
       let seed = 21;
@@ -83,12 +107,20 @@ try {
           flush.push(end - a);
         }
       }
+      let previous,
+        switches = 0;
       let paths = 0,
         images = 0,
         ops = 0;
       for (const name of [
         'save',
         'restore',
+        'transform',
+        'setTransform',
+        'quadraticCurveTo',
+        'strokeText',
+        'strokeRect',
+        'clearRect',
         'rotate',
         'scale',
         'translate',
@@ -109,7 +141,11 @@ try {
         const old = ctx[name].bind(ctx);
         ctx[name] = (...args) => {
           ops++;
-          if (name === 'drawImage') images++;
+          if (name === 'drawImage') {
+            images++;
+            if (previous !== args[0]) switches++;
+            previous = args[0];
+          }
           if (name === 'beginPath') paths++;
           old(...args);
         };
@@ -123,6 +159,8 @@ try {
       return {
         ms,
         width: c.width,
+        height: c.height,
+        switches,
         ops,
         paths,
         images,
@@ -132,8 +170,15 @@ try {
       };
     }, ms);
     console.log(result);
-    assert.ok(result.ops < (ms > 23 ? 3100 : 4500), '满屏绘制调用超出预算');
-    assert.ok(result.flush[1] < (ms > 23 ? 33.33 : 50), '画布复测超时，请在空闲机器上复测并排查重复绘制');
+    const slow = ms > 23;
+    assert.deepEqual(
+      [result.width, result.height, result.particles],
+      slow ? [410, 887, 72] : [585, 1266, 220],
+      '不得通过降低画布分辨率或减少粒子来满足预算',
+    );
+    assert.ok(result.ops <= (slow ? 2200 : 2500), '满屏绘制调用超出预算，请检查食客变换、阴影与火星路径');
+    assert.ok(result.switches <= 260, '贴图切换过多，请检查食客、掉落和粒子图集');
+    assert.ok(result.flush[1] < (slow ? 20 : 25), '画布复测超时，请在空闲机器上复测并排查重复绘制');
   }
 } finally {
   await browser.close();

@@ -7,16 +7,24 @@ const bundle = await build({
     contents: `export * from './assets/scripts/game'
       export { FxPool } from './assets/scripts/polish'
       export { makeCombatFx } from './web/combat-fx'
-      export { isCharging, guestDrawPadding, drawShadows, makeTextCache } from './web/battle-draw'`,
+      export { isCharging, guestDrawPadding, drawShadows, makeBubbleCache, makeTextCache } from './web/battle-draw'`,
   },
   bundle: true,
   write: false,
   format: 'esm',
   target: 'es2020',
 });
-const { Game, restore, FxPool, makeCombatFx, isCharging, guestDrawPadding, drawShadows, makeTextCache } = await import(
-  'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64')
-);
+const {
+  Game,
+  restore,
+  FxPool,
+  makeCombatFx,
+  isCharging,
+  guestDrawPadding,
+  drawShadows,
+  makeBubbleCache,
+  makeTextCache,
+} = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 
 function seedRandom() {
   let seed = 1230;
@@ -145,6 +153,22 @@ function checkReuse() {
     e.leave = 1;
     assert.equal(isCharging(e), false);
   }
+  const pooled = new Game(restore(null));
+  pooled.addHazard('sauce', 0, 0, 42, 0.001, 0.2, 2);
+  const sauce = pooled.hazards[0];
+  pooled.fireBullet({ x: 500, y: 200 }, 0, 230, 14, 2, 11, 'boss');
+  pooled.fireBullet({ x: 500, y: 200 }, 0, 205, 11, 0.001, 9, 'flash');
+  pooled.fireBullet({ x: 500, y: 200 }, 0, 195, 12, 3, 15, 'boss');
+  const [first, expired, last] = pooled.enemyBullets;
+  pooled.tick(1 / 60, 0, 0);
+  assert.deepEqual(pooled.enemyBullets, [first, last], '移除中间弹幕后不能改变命中顺序');
+  pooled.fireBullet({ x: 100, y: 200 }, 0, 230, 14, 3.2, 17, 'boss');
+  assert.equal(pooled.enemyBullets[2], expired);
+  assert.deepEqual(expired, { x: 100, y: 200, vx: 230, vy: 0, r: 14, life: 3.2, dmg: 17, kind: 'boss' });
+  pooled.addHazard('tea', 20, 30, 110, 3, 0);
+  assert.equal(pooled.hazards[0], sauce);
+  assert.equal(sauce.power, undefined, '残留回收后不可沿用上一轮的伤害倍率');
+  assert.equal(sauce.tick, 0);
   const positions = [0, -1, 120, -120, -1921, 1920];
   const targets = positions.map((x) => g.guests.add(0, x, 0));
   g.grid.rebuild(targets);
@@ -190,6 +214,9 @@ function checkDraws() {
   const cache = makeTextCache(create);
   for (let i = 0; i < 500; i++) cache(String(i), '#fff', 'dmg');
   assert.equal(canvases, 181, '飘字画布应在 180 张以内循环复用，另有一张图集');
+  const bubble = makeBubbleCache(create);
+  for (let i = 0; i < 100; i++) bubble(ctx, '嗝~ 吃饱啦', false, false, i);
+  assert.equal(canvases, 182, '气泡位置变化不能重新创建文字贴图');
   const g = new Game(restore(null));
   g.weapons[0] = g.weapons[2] = 6;
   for (let i = 0; i < 138; i++) g.guests.add(0, i, 0).r = 24;
@@ -207,11 +234,19 @@ function checkDraws() {
   paths = fills = images = 0;
   drawShadows(ctx, g, true, ...view);
   drawShadows(ctx, g, false, ...view);
-  assert.equal(fills, 2, '食客和掉落的阴影各填充一次');
+  assert.equal(fills, 2, '两种阴影只烘焙一次');
+  assert.equal(images, 228, '保留每个食客和掉落的阴影');
+  drawShadows(ctx, g, true, ...view);
+  drawShadows(ctx, g, false, ...view);
+  assert.equal(fills, 2, '第二帧不能重建阴影');
+  combat.ground(ctx, g, ...view, true);
+  const warm = canvases;
+  paths = fills = images = 0;
   combat.ground(ctx, g, ...view, true);
   combat.air(ctx, g, [], ...view, true);
   assert.equal(images, 18 * 2 + 65, '慢帧时每口锅保留范围和汤底，每支烤串一次贴图，屏外抛投不绘制');
-  assert.equal(paths, 2, '降档后不应逐锅或逐支烤串重建装饰路径');
+  assert.equal(canvases, warm, '相同范围不能重新创建火锅画布');
+  assert.equal(paths, 0, '降档后不应逐锅或逐支烤串重建装饰路径');
   far.tx = 0;
   combat.air(ctx, g, [], ...view, true);
   assert.equal(images, 18 * 2 + 65 * 2 + 1, '锅在屏外但落点在屏内时必须保留落点预告');

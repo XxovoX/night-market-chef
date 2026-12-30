@@ -122,6 +122,46 @@ export class FxPool {
   private replaceIdx = 0;
   private texCache = new Map<string, HTMLCanvasElement>();
 
+  // 速度方向按 32 个角度取样，亮心和尖尾合成一次贴图。仅缓存实际用过的颜色和宽高比。
+  private shardSheet?: HTMLCanvasElement;
+  private readonly shards = new Map<string, number>();
+  private drawSpark(ctx: CanvasRenderingContext2D, p: Particle, t: number) {
+    if (typeof document === 'undefined') {
+      drawShard(ctx, p.x, p.y, p.vx, p.vy, p.size, p.color, t);
+      return;
+    }
+    const length = Math.hypot(p.vx, p.vy) * 0.061;
+    const ratio = Math.max(1, Math.min(8, Math.round(p.size * 0.46 * 8 / length)));
+    const direction = Math.round(Math.atan2(p.vy, p.vx) * 32 / TAU) & 31;
+    const key = p.color + '|' + (ratio * 64 + direction + (t > 0.46 ? 0 : 32));
+    let index = this.shards.get(key);
+    if (!this.shardSheet) {
+      this.shardSheet = document.createElement('canvas');
+      this.shardSheet.width = this.shardSheet.height = 768;
+    }
+    // 每格 24×24，仅在首次遇到这个方向、颜色及亮度时画一格。
+    if (index === undefined) {
+      index = this.shards.size;
+      if (index === 1024) {
+        const oldest = this.shards.keys().next().value!;
+        index = this.shards.get(oldest)!;
+        this.shards.delete(oldest);
+      }
+      const g = this.shardSheet.getContext('2d')!;
+      const x = (index % 32) * 24, y = Math.floor(index / 32) * 24;
+      const a = direction * TAU / 32;
+      const life = t > 0.46 ? 1 : 0.4;
+      const speed = 10 / (life * 0.061);
+      g.clearRect(x, y, 24, 24);
+      drawShard(g, x + 12, y + 12, Math.cos(a) * speed, Math.sin(a) * speed,
+        10 * ratio / (8 * 0.46 * life), p.color, life);
+      this.shards.set(key, index);
+    }
+    const r = length * t * 1.2;
+    ctx.drawImage(this.shardSheet, (index % 32) * 24, Math.floor(index / 32) * 24, 24, 24,
+      p.x - r, p.y - r, r * 2, r * 2);
+  }
+
   private getTex(shape: 'ring' | 'smoke' | 'spark' | 'dot', color: string): HTMLCanvasElement | null {
     if (typeof document === 'undefined') return null;
     const key = `${shape}|${color}`;
@@ -466,7 +506,7 @@ export class FxPool {
         const r = Math.max(3, p.size * (0.55 + t * 1.15));
         ctx.globalAlpha = Math.min(1, t * 1.15);
         if (this.budget.scale === 1 && p.vx * p.vx + p.vy * p.vy > 4800) {
-          drawShard(ctx, p.x, p.y, p.vx, p.vy, p.size, p.color, t);
+          this.drawSpark(ctx, p, t);
           continue;
         }
         const tex = this.getTex('spark', p.color);

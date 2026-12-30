@@ -133,9 +133,9 @@ function star(c: Brush, x: number, y: number, r: number, col: string) {
   c.fill();
 }
 
-// 各端共享一张局内图集。每格独立留边，战斗中不新建渐变、画布或路径缓存。
-export function makeCombatFx() {
-  const atlas = document.createElement('canvas');
+// 各端共享一张局内图集。每格独立留边，范围圈按画布尺寸另行缓存。
+export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanvasElement) {
+  const atlas = createSurface ? createSurface(1024, 1024) : document.createElement('canvas');
   atlas.width = 1024;
   atlas.height = 1024;
   const c = atlas.getContext('2d')!;
@@ -284,6 +284,28 @@ export function makeCombatFx() {
     g.fillRect(-5, 0, 10, 19);
     star(g, 70, -65, 32, cream);
   });
+  // 两轮齐射可能有不同的范围加成，红白锅各保留最近两种尺寸。范围圈固定在落点，汤面、泡沫和溅射独立运动。
+  const rims: HTMLCanvasElement[] = [];
+  function drawRim(ctx: Brush, cool: boolean, x: number, y: number, size: number, fade: number) {
+    const index = cool ? 2 : 0;
+    const scale = ctx.canvas?.width / 750 || 1;
+    const pixels = Math.max(1, Math.min(512, Math.round(size * scale)));
+    let rim = rims[index];
+    if (!rim || rim.width !== pixels) {
+      const other = rims[index + 1];
+      rims[index + 1] = rim;
+      rim = rims[index] = other ?? (createSurface ? createSurface(1, 1) : document.createElement('canvas'));
+      if (!other || rim.width !== pixels) {
+        rim.width = rim.height = pixels;
+        const brush = rim.getContext('2d')!;
+        brush.globalAlpha = 0.24;
+        (cool ? mint : gold)(brush, pixels / 2, pixels / 2, pixels);
+      }
+    }
+    ctx.globalAlpha = fade;
+    ctx.drawImage(rim, x - size / 2, y - size / 2, size, size);
+  }
+
   function pool(
     ctx: Brush,
     x: number,
@@ -302,12 +324,9 @@ export function makeCombatFx() {
     const size = 2.56 * (evo ? min(81, r * 0.72) : r) * (1 - 0.32 * Math.pow(1 - impact, 6) + 0.035 * sin(impact * TAU));
     const angle = id * 2.4 + age * (cool ? -0.28 : 0.34);
     ctx.save();
+    if (evo) drawRim(ctx, cool, x, y, 2.44 * r, fade);
     ctx.translate(x, y);
     ctx.rotate(angle);
-    if (evo) {
-      ctx.globalAlpha = fade * 0.24;
-      (cool ? mint : gold)(ctx, 0, 0, 2.44 * r);
-    }
     const wobble = 0.047 * sin(age * 5 + id * 7);
     ctx.scale(1 + wobble, 1 - wobble);
     ctx.globalAlpha = fade * (evo ? 0.69 : 0.88);

@@ -12,7 +12,24 @@ export function guestDrawPadding(e: Thing, charging: boolean) {
   return e.kind < 5 && !e.mark && !e.taunt && !e.leave ? 76 : 170;
 }
 
-// 同层阴影一次填充。每个椭圆单独起笔，避免相邻阴影之间被连成一片。
+// 同一张透明底图保留两种深浅，按实体脚下尺寸缩放。
+const webCanvas = () => document.createElement('canvas');
+let shadows: HTMLCanvasElement | undefined;
+function shadowSheet(create: () => HTMLCanvasElement) {
+  if (shadows) return shadows;
+  const sheet = create();
+  sheet.width = 128;
+  sheet.height = 112;
+  const c = sheet.getContext('2d')!;
+  for (let i = 0; i < 2; i++) {
+    c.fillStyle = i ? 'rgba(0,0,0,0.34)' : 'rgba(0,0,0,0.26)';
+    c.beginPath();
+    c.ellipse(64, 28 + i * 56, 60, 24, 0, 0, TAU);
+    c.fill();
+  }
+  return (shadows = sheet);
+}
+
 export function drawShadows(
   ctx: CanvasRenderingContext2D,
   game: Game,
@@ -21,10 +38,10 @@ export function drawShadows(
   top: number,
   right: number,
   bottom: number,
+  create: () => HTMLCanvasElement = webCanvas,
 ) {
   const items = orbs ? game.loot.items : game.guests.items;
-  ctx.beginPath();
-  let count = 0;
+  const sheet = shadowSheet(create);
   for (const e of items) {
     if (e.life <= 0 || (orbs ? e.kind > 1 : e.leave > 0)) continue;
     if (e.x < left - 60 || e.x > right + 60 || e.y < top - 75 || e.y > bottom + 12) continue;
@@ -34,14 +51,74 @@ export function drawShadows(
     const y = e.y + (orbs ? (big ? 9 : 7) : e.r * 0.84);
     const rx = orbs ? (big ? 10.5 : 8) : radius * 0.85;
     const ry = orbs ? (big ? 4 : 3.2) : radius * 0.34;
-    ctx.moveTo(e.x + rx, y);
-    ctx.ellipse(e.x, y, rx, ry, 0, 0, TAU);
-    count++;
+    ctx.drawImage(sheet, 4, orbs ? 4 : 60, 120, 48, e.x - rx, y - ry, rx * 2, ry * 2);
   }
-  if (count) {
-    ctx.fillStyle = orbs ? 'rgba(0,0,0,0.26)' : 'rgba(0,0,0,0.34)';
-    ctx.fill();
+}
+
+// 一次合并平移、旋转和镜像。兼容只提供基础变换的小游戏画布。
+export function placeGuest(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  sx: number,
+  sy: number,
+) {
+  if (typeof ctx.transform === 'function') {
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    ctx.transform(c * sx, s * sx, -s * sy, c * sy, x, y);
+  } else {
+    ctx.translate(x, y);
+    if (angle) ctx.rotate(angle);
+    ctx.scale(sx, sy);
   }
+}
+
+export function makeBubbleCache(create: () => HTMLCanvasElement) {
+  const cache = new Map<string, HTMLCanvasElement>();
+  return (
+    ctx: CanvasRenderingContext2D,
+    label: string,
+    large: boolean,
+    boss: boolean,
+    y: number,
+    x = 0,
+    taunt = false,
+  ) => {
+    const key = (taunt ? 'T' : boss ? 'B' : large ? 'L' : 'S') + label;
+    let tile = cache.get(key);
+    if (!tile) {
+      if (cache.size >= 48) {
+        const first = cache.keys().next().value!;
+        tile = cache.get(first)!;
+        cache.delete(first);
+      } else tile = create();
+      const g = tile.getContext('2d')!;
+      g.font = large ? 'bold 12px "PingFang SC", sans-serif' : 'bold 11px "PingFang SC", sans-serif';
+      const w = Math.ceil(g.measureText(label).width) + 14;
+      tile.width = (w + 4) * 2;
+      tile.height = taunt ? 48 : 46;
+      g.scale(2, 2);
+      g.fillStyle = boss ? 'rgba(255,224,102,0.96)' : 'rgba(255,250,240,0.94)';
+      g.strokeStyle = '#2d1814';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(2, 2, w, taunt ? 20 : 19, taunt ? 8 : 9);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#2d1814';
+      g.font = large
+        ? 'bold 12px "PingFang SC", sans-serif'
+        : taunt
+          ? 'bold 11px "PingFang SC", sans-serif'
+          : 'bold 10.5px "PingFang SC", sans-serif';
+      g.textAlign = 'center';
+      g.fillText(label, 2 + w / 2, taunt ? 16 : 15.5);
+      cache.set(key, tile);
+    }
+    ctx.drawImage(tile, x - tile.width / 4, y - 2, tile.width / 2, tile.height / 2);
+  };
 }
 
 type Sprite = { canvas: HTMLCanvasElement; w: number; h: number };
@@ -80,7 +157,9 @@ export function makeTextCache(create: () => HTMLCanvasElement) {
     ctx.strokeText(label, w / 2, h / 2);
     ctx.fillStyle = color;
     ctx.fillText(label, w / 2, h / 2);
-    const entry = { canvas, w, h };
+    const entry = sprite ?? { canvas, w, h };
+    entry.w = w;
+    entry.h = h;
     cache.set(key, entry);
     return entry;
   };

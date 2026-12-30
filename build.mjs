@@ -44,6 +44,9 @@ const html = `<!doctype html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <link rel="icon" href="data:," />
+  <link rel="preload" as="image" href="./sprites/home_bg.jpg" />
+  <link rel="preload" as="image" href="./sprites/plaza_map.jpg" />
+  <link rel="preload" as="image" href="./sprites/cart.png" />
   <title>真香幸存者</title>
 </head>
 <body>

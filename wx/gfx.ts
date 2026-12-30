@@ -2,72 +2,12 @@ import { makeTextCache } from '../web/battle-draw';
 import { makeCombatFx } from '../web/combat-fx';
 /**
  * 微信端美术资源与离屏贴图：复用 assets/resources 下的手绘贴图、预烘焙光幕/彗尾/晶石贴图与飘字缓存。
- * 所有离屏 canvas 在 initGfx() 中创建（必须在 initEnv 之后，保证首个小游戏 canvas 是上屏 canvas）。
+ * initEnv 创建主画布后才可初始化贴图。战斗图集延迟到首页绘制后或首次开局。
  */
 import { makeBattleLight } from '../web/renderer';
 import { BUFF_ICONS, CHEF_CARTS, DISH_ICONS, UI_ICONS } from '../assets/scripts/polish';
-import { createCanvas, createImage, createOffscreenCanvas, imageReady } from './env';
-
-export interface SpritePack {
-  base: any;
-  flash?: any;
-  fire?: any;
-  slow?: any;
-  fed?: any;
-}
-
-type TintMode = 'flash' | 'fire' | 'slow' | 'fed';
-
-function bakeSpriteVariant(img: any, mode: TintMode): any {
-  const w = img.naturalWidth || img.width || 0;
-  const h = img.naturalHeight || img.height || 0;
-  if (!w || !h) return undefined;
-  const c = createOffscreenCanvas(w, h);
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  if (!g) return undefined;
-  g.drawImage(img, 0, 0, w, h);
-  try {
-    const data = g.getImageData(0, 0, w, h);
-    const px = data.data;
-    for (let i = 0; i < px.length; i += 4) {
-      if (px[i + 3] < 8) continue;
-      const r = px[i];
-      const gr = px[i + 1];
-      const b = px[i + 2];
-      if (mode === 'flash') {
-        px[i] = Math.min(255, Math.round(r * 0.42 + 195));
-        px[i + 1] = Math.min(255, Math.round(gr * 0.42 + 188));
-        px[i + 2] = Math.min(255, Math.round(b * 0.42 + 170));
-      } else if (mode === 'fire') {
-        const lum = r * 0.35 + gr * 0.45 + b * 0.2;
-        px[i] = Math.min(255, Math.round(r * 0.85 + lum * 0.42 + 78));
-        px[i + 1] = Math.min(255, Math.round(gr * 0.56 + 22));
-        px[i + 2] = Math.min(255, Math.round(b * 0.24));
-      } else if (mode === 'slow') {
-        const lum = r * 0.3 + gr * 0.55 + b * 0.15;
-        px[i] = Math.min(255, Math.round(r * 0.38 + 30));
-        px[i + 1] = Math.min(255, Math.round(gr * 0.72 + lum * 0.26 + 38));
-        px[i + 2] = Math.min(255, Math.round(b * 0.75 + lum * 0.42 + 86));
-      } else {
-        px[i] = Math.min(255, Math.round(r * 1.32 + 30));
-        px[i + 1] = Math.min(255, Math.round(gr * 1.28 + 26));
-        px[i + 2] = Math.min(255, Math.round(b * 1.2 + 18));
-      }
-    }
-    g.putImageData(data, 0, 0);
-    return c;
-  } catch {
-    return undefined;
-  }
-}
-
-function loadSpritePack(src: string, modes: TintMode[]): SpritePack {
-  const pack: SpritePack = { base: null };
-  pack.base = createImage(src, image => {
-    for (const m of modes) pack[m] = bakeSpriteVariant(image, m);
-  });
-  return pack;
-}
+import { afterPaint, makeSheet, shadeMap, loadCast, type SpritePack } from '../web/battle-assets';
+import { createCanvas, createImage, createOffscreenCanvas, sprite } from './env';
 
 export function makeScreenGlowTex(innerRatio: number, stops: [number, string][]): any {
   const c = createOffscreenCanvas(160, 280);
@@ -218,6 +158,7 @@ export const G = {
   ready: false,
   light: null! as ReturnType<typeof makeBattleLight>,
   plazaMap: null as any,
+  plazaBaked: null as HTMLCanvasElement | null,
   cartPacks: [] as SpritePack[],
   guestPacks: [] as (SpritePack | null)[],
   guestSprites: [] as any[],
@@ -260,14 +201,18 @@ export const G = {
   coinOrbBigTex: null as any,
 };
 
-export function initGfx() {
+export function initGfx(selected = 0) {
   if (G.ready) return;
   G.ready = true;
 
-  const loadImg = (src: string) => createImage(src);
-
-  G.cartPacks = CHEF_CARTS.map((src) => loadSpritePack(src, ['flash']));
-  G.plazaMap = loadImg('sprites/plaza_map.jpg');
+  const loadImg = sprite;
+  sprite('sprites/home_bg.jpg');
+  G.ageIcon = loadImg('sprites/ui/age_8_plus.png');
+  for (const [k, src] of Object.entries(UI_ICONS)) G.iconSprites[k] = loadImg(src);
+  G.plazaMap = createImage('sprites/plaza_map.jpg', img => {
+    G.plazaBaked = shadeMap(img, createOffscreenCanvas);
+  });
+  Object.assign(G, loadCast(createOffscreenCanvas, createImage, CHEF_CARTS, selected));
   G.vigTex = makeScreenGlowTex(0.62, [
     [0, 'rgba(14, 9, 8, 0)'],
     [1, 'rgba(14, 9, 8, 0.34)'],
@@ -285,29 +230,13 @@ export function initGfx() {
     [1, 'rgba(232, 54, 42, 0.92)'],
   ]);
 
-  for (const [bid, src] of Object.entries(BUFF_ICONS)) G.buffSprites[bid] = loadImg(src);
-  G.cardSilver = loadImg('sprites/ui/card_silver.png');
-  G.cardGold = loadImg('sprites/ui/card_gold.png');
-  G.cardPrism = loadImg('sprites/ui/card_prism.png');
-  G.ageIcon = loadImg('sprites/ui/age_8_plus.png');
-  G.dishSprites = DISH_ICONS.map((src) => loadImg(src));
-  for (const [k, src] of Object.entries(UI_ICONS)) G.iconSprites[k] = loadImg(src);
-
-  const catPack = loadSpritePack('sprites/guest_cat.png', ['flash', 'fire', 'slow', 'fed']);
-  G.catSprite = catPack.base;
-  G.guestPacks = [
-    loadSpritePack('sprites/guest_worker.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('sprites/guest_student.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('sprites/guest_selfie.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('sprites/guest_mild.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('sprites/guest_rider.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('sprites/guest_elite.png', ['flash', 'fire', 'slow', 'fed']),
-    catPack,
-    loadSpritePack('sprites/guest_boss.png', ['flash', 'fire', 'slow', 'fed']),
-    loadSpritePack('sprites/prop_barrel.png', ['flash']),
-    loadSpritePack('sprites/guest_vip.png', ['flash', 'fire', 'slow', 'fed']),
-  ];
-  G.guestSprites = G.guestPacks.map((p) => (p ? p.base : null));
+  afterPaint(() => {
+    for (const [bid, src] of Object.entries(BUFF_ICONS)) G.buffSprites[bid] = loadImg(src);
+    G.cardSilver = loadImg('sprites/ui/card_silver.png');
+    G.cardGold = loadImg('sprites/ui/card_gold.png');
+    G.cardPrism = loadImg('sprites/ui/card_prism.png');
+    G.dishSprites = DISH_ICONS.map((src) => loadImg(src));
+  });
 
   G.warmGlowTex = makeRadialTex(128, [
     [0, 'rgba(255,206,120,0.42)'],
@@ -323,7 +252,7 @@ export function initGfx() {
     [0.75, 'rgba(255,92,92,0.32)'],
     [1, 'rgba(255,64,64,0)'],
   ]);
-  G.combat = makeCombatFx();
+  afterPaint(prepareBattle);
   G.buffAuraTex = makeRadialTex(128, [
     [0, 'rgba(255,224,128,0.54)'],
     [0.45, 'rgba(255,176,68,0.24)'],
@@ -393,41 +322,20 @@ export function initGfx() {
   G.dashTrailTex = makeCometTex('rgba(255,152,48,0)', 'rgba(255,204,84,0.48)', 'rgba(255,248,210,0.82)');
 
   G.chargeLaneTex = makeChargeLaneTex();
-  G.light = makeBattleLight(createOffscreenCanvas);
   G.xpOrbTex = makeOrbTex('xp_s');
   G.xpOrbMidTex = makeOrbTex('xp_m');
   G.xpOrbBigTex = makeOrbTex('xp_l');
   G.coinOrbTex = makeOrbTex('coin_s');
   G.coinOrbBigTex = makeOrbTex('coin_l');
+  [G.xpOrbTex, G.xpOrbMidTex, G.xpOrbBigTex, G.coinOrbTex, G.coinOrbBigTex].forEach(makeSheet(createOffscreenCanvas, 48, 1));
 }
 
-function attachOnLoad(img: any, cb: () => void) {
-  if (imageReady(img)) {
-    cb();
-    return;
-  }
-  try {
-    const prev = img.onload;
-    img.onload = () => {
-      if (typeof prev === 'function') prev();
-      cb();
-    };
-  } catch {
-    // 忽略
-  }
+export function prepareBattle() {
+  if (G.combat) return;
+  G.combat = makeCombatFx(createOffscreenCanvas);
+  G.light = makeBattleLight(createOffscreenCanvas);
 }
 
 // ===== 飘字离屏贴图缓存 =====
 
 export const getTextSprite = makeTextCache(createCanvas);
-const bubbleWidthCache = new Map<string, number>();
-export function getBubbleWidth(ctx: CanvasRenderingContext2D, str: string, large: boolean): number {
-  const key = `${large ? 'L' : 'S'}|${str}`;
-  const hit = bubbleWidthCache.get(key);
-  if (hit !== undefined) return hit;
-  ctx.font = large ? 'bold 12px "PingFang SC", sans-serif' : 'bold 11px "PingFang SC", sans-serif';
-  const w = Math.ceil(ctx.measureText(str).width) + 14;
-  if (bubbleWidthCache.size > 160) bubbleWidthCache.clear();
-  bubbleWidthCache.set(key, w);
-  return w;
-}

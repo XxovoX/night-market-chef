@@ -9,7 +9,7 @@ import { ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank }
 import { log, renderUpdates, syncFeedback } from './updates';
 import { IS_MINIGAME, IS_TT, IS_WX, miniHost, hapticLight, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
 import { beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
-import { G, initGfx } from './gfx';
+import { initGfx, prepareBattle } from './gfx';
 import { drawWorld, type JoyState } from './render';
 import {
   CHARACTERS,
@@ -170,6 +170,7 @@ function bankBeforeExit() {
   if (earned > 0) toast(`本局 +${earned} 金币已自动入账`);
 }
 function startRun() {
+  prepareBattle();
   fx.reset();
   bankBeforeExit();
   sound.unlock();
@@ -842,12 +843,12 @@ function boot() {
   canvas = env.canvas;
   ctx = env.ctx;
   initUI(ctx);
-  initGfx();
   viewH = logicalHeight();
   resize();
 
   prefs = loadPrefs();
   save = loadSave();
+  initGfx(save.chef || 0);
   fx = new FxPool();
   sound = new SoundEngine();
   sound.muted = prefs.muted;
