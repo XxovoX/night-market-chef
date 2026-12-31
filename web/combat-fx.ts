@@ -838,6 +838,36 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       sh / 2,
     );
   }
+  // 每帧仍按弹道年龄取摆动相位。仅武汉首次发射时准备，普通与进化各占四行。
+  let noodleSheet: HTMLCanvasElement | undefined;
+  function noodles(ctx: Brush, evo: boolean, age: number) {
+    const scale = compact ? 1 : 1.5;
+    const w = 80 * scale, h = 28 * scale;
+    if (!noodleSheet) {
+      const sheet = createSurface ? createSurface(w * 8, h * 8) : document.createElement('canvas');
+      if (!createSurface) { sheet.width = w * 8; sheet.height = h * 8; }
+      const brush = sheet.getContext('2d')!;
+      brush.scale(scale, scale);
+      for (let i = 0; i < 64; i++) {
+        brush.save();
+        brush.translate((i % 8) * 80 + 62, Math.floor(i / 8) * 28 + 14);
+        brush.strokeStyle = i >= 32 ? '#fff4a5' : '#ffb43b';
+        brush.lineWidth = i >= 32 ? 5 : 3;
+        brush.beginPath();
+        for (let j = -1; j <= 1; j++) {
+          const y = j * 6, wobble = sin(i * TAU / 32 + j) * 11;
+          brush.moveTo(-58, y);
+          brush.bezierCurveTo(-44, y + wobble, -25, y - wobble, 6, y);
+        }
+        brush.stroke();
+        if (i >= 32) star(brush, 6, 0, 9, cream);
+        brush.restore();
+      }
+      noodleSheet = sheet;
+    }
+    const frame = (Math.round(age * 28 * 32 / TAU) & 31) + (evo ? 32 : 0);
+    ctx.drawImage(noodleSheet, (frame % 8) * w, Math.floor(frame / 8) * h, w, h, -62, -14, 80, 28);
+  }
   function orbit(
     ctx: Brush,
     x: number,
@@ -847,20 +877,26 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     outer: boolean,
     evo: boolean,
     img: HTMLImageElement,
+    base?: DOMMatrix,
   ) {
-    ctx.save();
-    applyPose(ctx, x, y, angle, 1, outer ? -1 : 1);
+    if (!base) ctx.save();
+    applyPose(ctx, x, y, angle, 1, outer ? -1 : 1, base);
     ctx.globalAlpha = evo ? 0.78 : 0.64;
     orbitArc(ctx, r * 0.47, -r * 0.36, r * 1.28);
     ctx.globalAlpha = 1;
-    ctx.translate(r, 0);
-    if (outer) ctx.scale(1, -1);
-    ctx.rotate(-angle);
+    // 弧线跟随旋转，菜品始终朝上。能读到世界变换时直接定位到圆周上的点。
+    if (base) {
+      ctx.setTransform(base.a, 0, 0, base.d, base.e + base.a * (x + r * cos(angle)), base.f + base.d * (y + r * sin(angle)));
+    } else {
+      ctx.translate(r, 0);
+      if (outer) ctx.scale(1, -1);
+      ctx.rotate(-angle);
+    }
     paint(ctx, 1, -16, -5, evo ? 72 : 54);
     if (img?.naturalWidth || img?.width) ctx.drawImage(img, -25, -25, 50, 50);
     else oval(ctx, cream, 0, 0, 16);
     if (evo) star(ctx, 14, -14, 7, cream);
-    ctx.restore();
+    if (!base) ctx.restore();
   }
   return {
     pool,
@@ -1005,6 +1041,8 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         }
         ctx.restore();
       }
+      const base = worldTransform(ctx);
+      if (base && g.weapons[1]) ctx.save();
       g.orbit((pt, outer) => {
         const dx = pt.x - g.player.x,
           dy = pt.y - g.player.y;
@@ -1017,10 +1055,11 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           outer,
           g.weapons[1] === 6,
           icons[1],
+          base,
         );
       });
+      if (base && g.weapons[1]) ctx.restore();
       // 连续烤串共享一次状态保护。遇到其他弹道先恢复，相对层次不变。
-      const base = worldTransform(ctx);
       let batch = false;
       for (const q of g.shots.items) {
         if (q.life <= 0 || q.kind === 6 || q.kind === 8) continue;
@@ -1043,18 +1082,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         if (q.kind === 0) {
           // 密集齐射时留出车身轮廓。
           ctx.globalAlpha = min(1, 0.24 + q.age * 7);
-          if (g.cityId === 'wuhan') {
-            ctx.strokeStyle = evo ? '#fff4a5' : '#ffb43b';
-            ctx.lineWidth = evo ? 5 : 3;
-            ctx.beginPath();
-            for (let j = -1; j <= 1; j++) {
-              const h = j * 6, wobble = sin(q.age * 28 + j) * 11;
-              ctx.moveTo(-58, h);
-              ctx.bezierCurveTo(-44, h + wobble, -25, h - wobble, 6, h);
-            }
-            ctx.stroke();
-            if (evo) star(ctx, 6, 0, 9, cream);
-          } else skewer(ctx, evo);
+          if (g.cityId === 'wuhan') noodles(ctx, evo, q.age); else skewer(ctx, evo);
         } else if (q.kind === 3 || q.kind === 4) {
           if (q.kind === 3) {
             fire(ctx, -27, 0, 78, 106);

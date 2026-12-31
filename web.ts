@@ -578,6 +578,10 @@ export function mountWebGame() {
   const art = cityArt(() => new Image(), undefined, showToast, () => {
     menuOverlay.style.setProperty('--home-photo', "url('./wuhan/home.jpg')");
   });
+  // 打开选菜、改造等页面时撤回之前的开摊请求。再次点击开摊会在冒泡阶段重新登记。
+  document.addEventListener('click', e => {
+    if (e.target instanceof Element && e.target.closest('button')) art.cancelStart();
+  }, true);
   let homePath = '';
   function refreshArt() {
     const wuhan = save.cityId === 'wuhan';
@@ -2018,6 +2022,7 @@ export function mountWebGame() {
     }
   };
   function hidePage() {
+    art.cancelStart();
     if (hidden) return;
     visit(save,false); persistSave(save);
     hidden = true;

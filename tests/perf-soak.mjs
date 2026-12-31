@@ -1,3 +1,4 @@
+import { prepareCity } from './perf-city.mjs';
 // 重复相同的后期 40 秒，区分负载变化与时间漂移。--live 按实际时间绘制，其余按固定步长加速。
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
@@ -13,9 +14,9 @@ const bundle = await build({
     contents: `
       import {Game,restore} from './assets/scripts/game'
       import {FxPool} from './assets/scripts/polish'
-      import {initGfx,G,prepareBattle,releaseBattle} from './wx/gfx'
+      import {initGfx,G,selectKitchen,prepareBattle,releaseBattle} from './wx/gfx'
       import {drawWorld,clearDrawCaches} from './wx/render'
-      Object.assign(window,{Game,restore,FxPool,initGfx,G,prepareBattle,releaseBattle,drawWorld,clearDrawCaches})
+      Object.assign(window,{Game,restore,FxPool,initGfx,G,selectKitchen,prepareBattle,releaseBattle,drawWorld,clearDrawCaches})
     `,
   },
   bundle: true,
@@ -59,10 +60,11 @@ try {
         !!G.plazaBaked !== low &&
         G.cartPacks.length === 6 &&
         G.cartPacks.every((p) => p.flash) &&
-        G.guestPacks.every((p) => p.flash?.width === (low ? 72 : 144)),
+        G.guestPacks.every((p) => p.flash?.width === Math.round(p.base.naturalWidth * (low ? 0.5 : 1))),
       compact,
       { timeout: 5000 },
     );
+  await prepareCity(page);
   const heap = async () => {
     await session.send('HeapProfiler.collectGarbage');
     return (await session.send('Runtime.getHeapUsage')).usedSize;
@@ -83,7 +85,7 @@ try {
     const row = await page.evaluate(async (live) => {
       let seed = 1230;
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-      const g = new Game(restore(null), undefined, undefined, (...args) => fx.trigger(...args), 0, 2);
+      const g = new Game(battleSave(), undefined, undefined, (...args) => fx.trigger(...args), 0, 2);
       g.time = g.clock = 235;
       g.level = 35;
       g.max = g.hp = 1e6;

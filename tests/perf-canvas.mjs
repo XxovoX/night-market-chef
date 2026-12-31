@@ -1,3 +1,4 @@
+import { prepareCity } from './perf-city.mjs';
 // --hotpot 增加交错和同步落地。默认读回一像素等待绘制完成，--raf 单独测浏览器帧间隔。
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
@@ -10,9 +11,9 @@ const bundle = await build({
 import {HOTPOT_FLIGHT} from './assets/scripts/data/constants'
 import {Game,restore} from './assets/scripts/game'
 import {FxPool} from './assets/scripts/polish'
-import {initGfx,G,prepareBattle} from './wx/gfx'
+import {initGfx,G,selectKitchen,prepareBattle} from './wx/gfx'
 import {drawWorld} from './wx/render'
-Object.assign(window,{HOTPOT_FLIGHT,Game,restore,FxPool,initGfx,G,prepareBattle,drawWorld})
+Object.assign(window,{HOTPOT_FLIGHT,Game,restore,FxPool,initGfx,G,selectKitchen,prepareBattle,drawWorld})
 `,
   },
   bundle: true,
@@ -82,6 +83,7 @@ try {
     await page.evaluate(() => G.guestPacks.every((p, i) => i === 8 || (p.fire && p.slow && p.fed))),
     '分帧预加载后缺少食客变色贴图',
   );
+  await prepareCity(page);
   const results = [];
   // 定位模式只做逐层对照。默认验收场景仍严格核对实体、粒子、像素与调用预算。
   const profile = process.argv.includes('--layers');
@@ -93,12 +95,12 @@ try {
     const ms = scenario === 'compact' ? 34 : 16.67;
     if (ms > 23) {
       await page.evaluate(() => prepareBattle(true));
-      await page.waitForFunction(() => !G.plazaBaked && G.guestPacks.every((p) => p.flash?.width === 72));
+      await page.waitForFunction(() => !G.plazaBaked && G.guestPacks.every((p) => p.flash?.width === Math.round(p.base.naturalWidth / 2)));
     }
     const result = await page.evaluate(async ({ms, scenario, raf}) => {
       let seed = 21;
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-      const g = new Game(restore(null)),
+      const g = new Game(battleSave()),
         fx = new FxPool();
       g.save.market.gifts = 3; // 带荷花车灯执行同一套满屏预算
       g.time = g.clock = 238;

@@ -105,4 +105,52 @@ export async function checkWuhanMap({ Game, restore }) {
   assert.equal(art.home.url, './wuhan/home.jpg');
   art.select(false);
   assert.equal(art.market, undefined);
+
+  // 分包卡住、切城再返回、图片晚到均不可挟持后一次开摊。
+  const timers = [];
+  const original = globalThis.setTimeout;
+  const cancel = globalThis.clearTimeout;
+  try {
+    globalThis.setTimeout = callback => { timers.push(callback); return 1; };
+    globalThis.clearTimeout = () => {};
+    art.select(true);
+    art.waitForMap(start);
+    timers[0]();
+    assert.match(messages.at(-1), /重试/);
+    art.waitForMap(start);
+    assert.equal(packages.length, 5, '分包无回调后必须允许重新下载');
+    packages[3].success();
+    await settle();
+    assert.equal(art.market, undefined);
+    art.select(false);
+    art.select(true);
+    art.waitForMap(start);
+    packages[4].fail();
+    await settle();
+    assert.equal(starts, 1);
+    art.cancelStart();
+    packages[5].success();
+    await settle();
+    assert.equal(starts, 1, '进入选菜页后不能被旧请求带入战斗');
+    assert.equal(art.waitForMap(start), false, '取消开摊应保留已加载的地图');
+
+    const images = [];
+    const slow = cityArt(() => { const image = {}; images.push(image); return image; });
+    slow.select(true);
+    slow.waitForMap(start);
+    await settle();
+    timers.at(-1)();
+    slow.waitForMap(start);
+    await settle();
+    for (const image of images.slice(0, 2)) image.onload();
+    await settle();
+    assert.equal(slow.market, undefined);
+    for (const image of images.slice(2)) image.onload();
+    await settle();
+    assert.equal(starts, 2);
+    assert.equal(slow.market, images[3]);
+  } finally {
+    globalThis.setTimeout = original;
+    globalThis.clearTimeout = cancel;
+  }
 }
