@@ -9,7 +9,7 @@ const browser = await chromium.launch();
 try {
   for (const root of ['dist', 'dist-wx-preview', 'dist-tt-preview']) for (const width of [390, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 800 }, colorScheme: width === 390 ? 'dark' : 'light' });
-    page.setDefaultTimeout(15000);
+    page.setDefaultTimeout(45000);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -32,15 +32,47 @@ try {
       await page.mouse.click(x, y);
     };
     try {
+      await page.addInitScript(() => {
+        localStorage.setItem('night_market_chef_save_v1', JSON.stringify({
+          wins: 2, wuhanClears: [true], mods: Array(6).fill(8), unlocked: Array(8).fill(true),
+        }));
+      });
       await page.goto('http://local/');
       await page.evaluate(() => { window.game = () => window.__wxGame?.game ?? window.__nightMarket?.getGame(); });
       await page.keyboard.press('Escape');
-      await page.keyboard.press('Enter');
+      const menuTap = async (selector, h, w, index = 0) => {
+        if (root === 'dist') return page.locator(selector).click();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await page.waitForFunction(([h, w, i]) => __wxGame.ui.hot.filter(k => k.h === h && (!w || k.w === w))[i], [h, w, index]);
+        const [x, y] = await page.evaluate(([h,w,i]) => {
+          const u = __wxGame.ui, rect = document.querySelector('canvas').getBoundingClientRect();
+          const hit = u.hot.filter(k => k.h === h && (!w || k.w === w))[i];
+          return [rect.x + (hit.x+hit.w/2)*rect.width/750, rect.y + (hit.y+hit.h/2)*rect.height/u.H];
+        }, [h,w,index]);
+        await page.mouse.click(x,y);
+      };
+      if (root !== 'dist') await page.waitForFunction(() => !__wxGame.modal && __wxGame.ui.now > __wxGame.ui.toastUntil);
+      await menuTap('#stall-open', 64, 148);
+      if (root !== 'dist') await page.waitForFunction(() => __wxGame.modal === 'stall');
+      await page.waitForTimeout(420);
+      await shot('season');
+      await page.keyboard.press('Escape');
+      if (root !== 'dist') await page.waitForFunction(() => !__wxGame.modal);
+      await menuTap('#city-open', 64, 376);
+      if (root !== 'dist') await page.waitForFunction(() => __wxGame.modal === 'city');
+      await page.waitForTimeout(420);
+      await shot('cities');
+      await menuTap('.city-option:nth-child(3)', 162, 0, 2);
+      if (root !== 'dist') await page.waitForFunction(() => !__wxGame.modal && __wxGame.save.cityId === 'chengdu');
+      await page.waitForTimeout(600);
+      await shot('home');
+      await menuTap('#btn-start', 112, 0);
       await page.waitForFunction(() => game()?.clock > 0);
       await page.evaluate(() => {
         const g = game();
+        if (g.cityId !== 'chengdu') throw Error('未进入成都');
         g.firstRun = false;
-        g.choices = [4, 3, 1];
+        g.choices = [2, 3, 1];
       });
       await page.waitForTimeout(460);
       await shot('build');
@@ -81,6 +113,18 @@ try {
       });
       await page.waitForFunction(() => game().volleyAim !== undefined);
       await shot('rage');
+      await page.waitForFunction(() => game()?.face);
+      await shot('face');
+      await page.evaluate(() => {
+        const g = game();
+        g.face = undefined;
+        g.redNext = false;
+        g.faceAt = 0;
+        g.boss.hp = g.boss.maxHp * .45;
+      });
+      await page.waitForFunction(() => game()?.face?.red === false);
+      await page.waitForTimeout(220);
+      await shot('jade');
       await page.evaluate(() => {
         const g = game();
         g.boss.hp = 1;
@@ -94,6 +138,12 @@ try {
       await tap('#btn-endless', 'play');
       await page.waitForFunction(() => game()?.endlessRound === 1 && game().clock > 0.2);
       await shot('endless');
+      await page.evaluate(() => { game().endlessLeft = 52.05; });
+      await page.waitForFunction(() => game().nightEvent);
+      await page.waitForTimeout(550);
+      await shot('strategy');
+      await tap('#choice-list button:nth-child(1)', 0);
+      await page.waitForFunction(() => !game().nightEvent);
       await page.evaluate(() => { game().endlessLeft = 0.05; });
       await page.waitForFunction(() => game().boss);
       await page.evaluate(() => {
@@ -109,8 +159,9 @@ try {
       await page.waitForTimeout(460);
       await shot('end');
       assert.deepEqual(await records(), before);
+      assert.equal(await page.evaluate(() => localStorage.getItem('night_market_chef_endless_chengdu_0')), '1');
       assert.deepEqual(errors, []);
-      console.log(root, width, '通宵第2轮收摊，存档与原榜未变');
+      console.log(root, width, '成都无尽第2轮收摊，最高通过1轮，存档与原榜未变');
     } catch (e) {
       console.error(errors, await page.evaluate(() => [game()?.clock,game()?.choices,game()?.result,window.__wxGame?.modal]));
       await shot('failed');

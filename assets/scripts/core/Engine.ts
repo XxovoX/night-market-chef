@@ -16,11 +16,11 @@ import { dailyChef, refreshDay, settleMarket } from '../save/market'
 import { isCharacterUnlocked } from '../data/characters'
 import { pairReaction, type ReactionId } from '../data/reactions'
 import { gambleHexesOpen, isAdvancedSpiceUnlocked, mechanismHexesOpen, nextRunHook, stampId, unlockKeys } from '../data/unlocks'
-import { PATROL_SECONDS, STREAM_SECONDS, STREAM_TARGET, NIGHT_EVENTS, BOSS_PRESSURE, CAMERA_ATTACKS, CAMERA_MOVES, type CameraShot, SELFIE, SWEEP_HALF_WIDTH, sweepAngle, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
+import { PATROL_SECONDS, STREAM_SECONDS, STREAM_TARGET, NIGHT_EVENTS, ENDLESS_EVENTS, BOSS_PRESSURE, CAMERA_ATTACKS, CAMERA_MOVES, type CameraShot, SELFIE, SWEEP_HALF_WIDTH, sweepAngle, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
 import { ARENA_HALF_W, ARENA_MAX_Y, ARENA_MIN_Y, BOSS_MAX_HP, BOSS_SPAWN_TIME, MAX_SLOTS, MAX_WEAPON_LV, TAU, WEAPON_COUNT } from '../data/constants'
 import { selectedCity, cityClears, type ICityChapter } from '../data/chapters'
 import { BARREL_BUFF_CHANCE, BUFF_PICKUP_RATIO, LOOT_BUFF, RIDER_BARREL_BUFF_COUNT } from '../data/buffDrops'
-import { DIFFICULTIES, WUHAN_DIFFICULTIES, ITEM_PICKUP_PER_LEVEL, XP_PICKUP_PER_LEVEL, type IDifficulty } from '../data/meta'
+import { DIFFICULTIES, cityDifficulty, ITEM_PICKUP_PER_LEVEL, XP_PICKUP_PER_LEVEL, type IDifficulty } from '../data/meta'
 import { CHARACTERS, syncCharacterUnlocks } from '../data/characters'
 import { ADV_SPICE_BASE, BRANCH_BASE, MASTERY_BASE } from '../data/recipes'
 import { cityMenu, cityBook } from '../data/cityMenu'
@@ -101,9 +101,9 @@ export class Game {
   gotCat = false
   result = ''
   choices: number[] = []
-  nightEvent?: (typeof NIGHT_EVENTS)[number]
+  nightEvent?: (typeof NIGHT_EVENTS)[number] | (typeof ENDLESS_EVENTS)[number]
   private challenge?: { type: 'patrol' | 'live'; until: number; start: number }
-  private pendingEvent?: (typeof NIGHT_EVENTS)[number]
+  private pendingEvent?: Game['nightEvent']
   private bonds: { label: string; dishes: number[] }[] = []
   bondTime = 0
   get bond() { return this.bonds[0] }
@@ -133,7 +133,14 @@ export class Game {
     if (!action) return
     this.choices = []
     this.nightEvent = undefined
-    if (action === 'patrol') {
+    if (this.endlessRound) {
+      if (action === 'guard') this.shield = Math.min(MAX_SHIELD, this.shield + 20)
+      if (action === 'crowd') { this.spawnQueue(); this.ignite() }
+      if (action === 'rest') this.heal(18)
+      if (action === 'dash') { this.dashCd = 0; this.nightPerk = action }
+      if (action === 'collect') this.collectMagnet()
+      if (action === 'taste') { this.nightPerk = action; this.spawnReviewers() }
+    } else if (action === 'patrol') {
       this.spawn(4, this.facing)
       this.challenge = { type: 'patrol', until: this.clock + PATROL_SECONDS, start: this.damageSerial }
     } else if (action === 'live') {
@@ -167,14 +174,22 @@ export class Game {
     this.sound('hex_reveal_gold')
   }
 
+  private nightPerk?: 'dash' | 'taste'
+  get nightIndex() { return (this.endlessRound - 1) % ENDLESS_EVENTS.length }
+  get nightScale() {
+    const extra = Math.max(0, this.endlessRound - 1)
+    return 1 + extra * 0.12 + extra * extra * 0.015
+  }
+  nightBest = 0
+  onNightRecord?: (cleared: number) => void
   endlessRound = 0
   endlessLeft = 60
   get duration() { return this.endlessRound ? this.clock : this.time + this.overtime }
   get marketTime() { return this.endlessRound ? BOSS_SPAWN_TIME + this.clock : this.time }
-  get incomeText() { return this.endlessRound ? '仅通宵局内有效' : `${this.coins} 金币` }
+  get incomeText() { return this.endlessRound ? '无尽金币不入账' : `${this.coins} 金币` }
 
   get nightHint() {
-    return this.canContinue ? '保留菜单继续通宵 · 金币仅当局有效，不计榜' : ''
+    return this.canContinue ? '保留菜单 · 无尽金币不入账' + (this.nightBest ? ' · 最佳' + this.nightBest + '轮' : ' · 不计榜') : ''
   }
 
   get canContinue() {
@@ -213,16 +228,25 @@ export class Game {
     run.startedService = true
     run.time = BOSS_SPAWN_TIME
     run.endlessRound = 1
-    run.say('通宵第1轮 · 金币仅当局有效，不计榜')
+    run.nightBest = this.nightBest
+    run.onNightRecord = this.onNightRecord
+    run.say('无尽第1轮 · 长龙夜 · 金币仅当局')
     return run
   }
 
   private nextNightRound() {
+    if (this.endlessRound > this.nightBest) {
+      this.nightBest = this.endlessRound
+      this.onNightRecord?.(this.nightBest)
+    }
+    this.nightPerk = undefined
     this.endlessRound++
     this.endlessLeft = 60
     this.boss = undefined
     this.spotlights.length = this.enemyBullets.length = 0
     this.cameraShot = this.volleyAim = undefined
+    this.face = undefined
+    this.redNext = true
     this.enraged = false
     this.cameraCd = 2
     this.volleySide = this.sweepSign = 1
@@ -230,7 +254,7 @@ export class Game {
     this.bossOilNext = 52
     this.overtime = this.cameraTurn = this.bossInvuln = this.bossSecDmg = 0
     this.bossPopDmg = this.bossSpicyHits = this.spotlightDmgCd = 0
-    this.say(`${this.rivalName}说真香！通宵第${this.endlessRound}轮`)
+    this.say(ENDLESS_EVENTS[this.nightIndex].title + ' · 第' + this.endlessRound + '轮')
   }
 
   private nightWave(dt: number) {
@@ -252,8 +276,16 @@ export class Game {
     if (before === 60 && this.endlessRound > 3) {
       this.rush = Math.min(60, (this.endlessRound - 3) * 5)
     }
-    if (this.endlessRound >= 2 && before > 45 && this.endlessLeft <= 45) this.spawnQueue()
-    if (this.endlessRound >= 3 && before > 15 && this.endlessLeft <= 15) this.spawnReviewers()
+    if (before > 52 && this.endlessLeft <= 52) this.pendingEvent = ENDLESS_EVENTS[this.nightIndex]
+    if (before > 40 && this.endlessLeft <= 40) {
+      if (this.nightIndex === 0) this.spawnQueue()
+      if (this.nightIndex === 1) for (const a of [0, Math.PI]) if (this.countKind(4) < 4) this.spawn(4, a)
+      if (this.nightIndex === 2 && !this.reviewLeft) this.spawnReviewers()
+    }
+    if (this.endlessRound >= 4 && before > 15 && this.endlessLeft <= 15) {
+      if (this.nightIndex === 0 && !this.reviewLeft) this.spawnReviewers()
+      else this.spawnQueue()
+    }
   }
 
   firstRun = false
@@ -404,6 +436,7 @@ export class Game {
   volleyAim?: number
   private volleySide = 1
   get phaseLabel() {
+    if (this.cityId === 'chengdu') return this.face ? this.face.red ? '红脸出圈' : '青脸入圈' : this.bossPhase === 2 ? '二阶段变脸' : '一阶段试戏'
     if (this.cityId === 'wuhan') return this.enraged ? '飞面连发' : this.bossPhase === 2 ? '二阶段挑面' : '一阶段试味'
     return this.enraged ? '狂暴连拍' : this.bossPhase === 2 ? '二阶段追光' : '一阶段挑刺'
   }
@@ -463,10 +496,12 @@ export class Game {
   reviewLeft = 0
   goldenHour = false
   firstClearTag = ''
+  seasonBonus = 0
   cityBonus = 0
   get settlementTags() {
     const tags = this.firstClearTag ? [this.firstClearTag] : []
-    if (this.cityBonus) tags.push(`武汉通关 +${this.cityBonus} 金币`)
+    if (this.seasonBonus) tags.push(`赛季 +${this.seasonBonus} 金币`)
+    if (this.cityBonus) tags.push(`${this.city.city}通关 +${this.cityBonus} 金币`)
     return tags
   }
   hookLine = ''
@@ -495,11 +530,55 @@ export class Game {
   readonly menu: ReturnType<typeof cityMenu>
   readonly city: ICityChapter
   get cityId() { return this.city.id }
-  get rivalName() { return this.cityId === 'wuhan' ? this.city.bossName : '毒舌博主' }
+  get rivalName() { return this.cityId !== 'hangzhou' ? this.city.bossName : '毒舌博主' }
 
   readonly dailyTrial: boolean
   private savedOnce = false
   readonly marketMap?: WuhanMarket
+  readonly teaTables = [{ x: -212, y: 116, label: '红锅' }, { x: 212, y: 116, label: '盖碗茶' }]
+  tableReady = 0
+  private atTable = false
+  face?: { x: number; y: number; r: number; red: boolean; left: number }
+  private faceAt = 0
+  private redNext = true
+
+  private visitTable() {
+    const staying = this.atTable
+    this.atTable = false
+    for (let i = 0; i < this.teaTables.length; i++) {
+      if (dist(this.player, this.teaTables[i]) > 54 ** 2) continue
+      this.atTable = true
+      if (staying || this.clock < this.tableReady) return
+      if (i === 0 ? this.fever > 0 : this.hp >= this.max) return
+      if (i === 0) this.addHeat(24)
+      else this.heal(12)
+      this.tableReady = this.clock + 25
+      this.popup(this.player, i ? '盖碗茶 · 回耐心' : '红锅 · 添锅气', '#ffd784')
+      this.sound('pickup_coin')
+      return
+    }
+  }
+
+  // 红脸锁住脚下，青脸的安全区最多移向班主 210，避免贴边时无处可走。
+  private changeFace(dt: number, boss: Thing) {
+    if (!this.face && this.clock >= this.faceAt) {
+      const red = this.redNext
+      this.redNext = !red
+      const p = this.player
+      const ratio = red ? 0 : Math.min(1, 210 / Math.max(1, Math.sqrt(dist(p, boss))))
+      this.face = { red, x: p.x + (boss.x - p.x) * ratio, y: p.y + (boss.y - p.y) * ratio,
+        r: red ? 118 : 136, left: 1.6 }
+      this.say(red ? '红脸！快跑出红圈' : '青脸！躲进青圈')
+      this.sound('boss_phase')
+    }
+    const f = this.face
+    if (!f || (f.left -= dt) > 0) return
+    this.face = undefined
+    this.faceAt = this.clock + (this.enraged ? 2 : 3)
+    this.onEffect('boom', f.x, f.y, f.red ? 2 : 5)
+    if ((dist(this.player, f) <= f.r ** 2) === f.red) this.damagePlayer(14 + 3 * this.difficulty)
+    else this.addHeat(10)
+  }
   private magnetHaste = 0
   onMoment?: (event: 'perfect' | 'blast' | 'evolution' | 'prism' | 'hurt' | 'victory' | 'golden') => void
   // 复用少量反应记录，目标离场后仍能画完，避免对象池复用时尾迹跳到新食客。
@@ -645,7 +724,7 @@ export class Game {
   }
 
   get diffCfg(): IDifficulty {
-    return (this.cityId === 'wuhan' ? WUHAN_DIFFICULTIES : DIFFICULTIES)[this.difficulty] ?? DIFFICULTIES[0]
+    return cityDifficulty[this.cityId][this.difficulty] ?? DIFFICULTIES[0]
   }
 
   get heatThreshold(): number {
@@ -678,7 +757,7 @@ export class Game {
   }
 
   get dashMaxCd(): number {
-    let cd = 4.0
+    let cd = this.nightPerk === 'dash' ? 3 : 4
     if (this.passives[4] >= 3) cd *= 0.8
     if (this.hasHex(39)) cd *= 0.75 // 铁锅热得快
     if (this.hasHex(102)) cd *= 0.6 // 猛火颠锅大师
@@ -1470,7 +1549,7 @@ export class Game {
     if (this.maxCombo >= 30) this.unlockWeapon(3) // 手打牛肉丸
     if (this.elitesFed >= 1) this.unlockWeapon(5) // 长嘴壶工夫茶
     if (this.save.totalFed + this.fed >= 200) this.unlockWeapon(6) // 臭豆腐螺蛳粉
-    if (this.save.book.some(Boolean) || this.save.wuhanBook.some(Boolean)) this.unlockWeapon(7) // 糖画转盘
+    if (this.save.book.some(Boolean) || this.save.wuhanBook.some(Boolean) || this.save.chengduBook.some(Boolean)) this.unlockWeapon(7) // 糖画转盘
   }
 
   grantAdReroll(): boolean {
@@ -1488,6 +1567,8 @@ export class Game {
     this.hp = this.max
     this.dashInvuln = 3.0
     this.hurt = 0.5
+    this.face = undefined
+    this.faceAt = this.clock + 3
     this.cameraShot = undefined
     while (this.enemyBullets.length) this.freeBullets.push(this.enemyBullets.pop()!)
     this.evoFlash = 0.4
@@ -1546,7 +1627,7 @@ export class Game {
       this.fed = 0
       this.bursts = 0
     }
-    if (banked || hadUnlockProgress || this.perfectCount || this.riderHits || this.cameraHits) this.persist()
+    if (this.seasonBonus || banked || hadUnlockProgress || this.perfectCount || this.riderHits || this.cameraHits) this.persist()
     return earned
   }
 
@@ -1718,11 +1799,11 @@ export class Game {
     if (this.result) return
     this.result = reason
     if (this.endlessRound) {
-      this.hookLine = '通关奖励已入账 · 通宵成绩不计榜'
+      this.hookLine = `无尽通过 ${this.endlessRound - 1} 轮 · 本城同档最佳 ${this.nightBest} 轮`
       this.sound('finish')
       return
     }
-    const history = this.save.market.history[this.difficulty + (this.cityId === 'wuhan' ? DIFFICULTIES.length : 0)]
+    const history = this.save.market.history[this.difficulty + (this.city.order - 1) * DIFFICULTIES.length]
     if (history.length) {
       const lower = history.filter(n => n < this.fed).length
       this.percentile = '本机同档近 ' + history.length + ' 局 · 喂饱人数超越 ' + Math.floor(lower * 100 / history.length) + '%'
@@ -1746,10 +1827,10 @@ export class Game {
       this.save.wins++
       const clears = cityClears(this.save, this.cityId)
       if (!clears[this.difficulty]) {
-        const opensCity = this.cityId === 'hangzhou' && !clears.some(Boolean)
+        const opensCity = !clears.some(Boolean) && (this.cityId === 'hangzhou' ? '武汉' : this.cityId === 'wuhan' ? '成都' : '')
         const next = DIFFICULTIES[this.difficulty + 1]
         this.firstClearTag = `首通${this.diffCfg.badge}` + (next ? ` · 已解锁${next.badge}` : '档')
-        if (opensCity) this.firstClearTag += '和武汉站'
+        if (opensCity) this.firstClearTag += '和' + opensCity + '站'
         clears[this.difficulty] = true
       }
       const stamp = stampId(this.characterId, this.cityId)
@@ -1778,7 +1859,7 @@ export class Game {
     const p = this.player
     const e = this.guests.add(k, p.x, p.y)
     this.placeOnViewportRing(e, a, offset, radialOffset)
-    const diffHp = k === 6 || k === 8 ? 1 : this.diffCfg.hpMul * (k === 7 && this.difficulty === 2 ? 1.08 : 1)
+    const diffHp = k === 6 || k === 8 ? 1 : this.diffCfg.hpMul * this.nightScale * (k === 7 && this.difficulty === 2 ? 1.08 : 1)
     e.hp = e.maxHp = Math.round(ENEMY_STATS[k][0] * layeredHpScale(this.time / 60, k) * diffHp)
     e.r = ENEMY_STATS[k][5]
     e.angle = aim(e, p)
@@ -1830,7 +1911,7 @@ export class Game {
   }
 
   private spawnReviewers() {
-    const glut = ENEMY_STATS[5][0] * layeredHpScale(this.time / 60, 5) * this.diffCfg.hpMul
+    const glut = ENEMY_STATS[5][0] * layeredHpScale(this.time / 60, 5) * this.diffCfg.hpMul * this.nightScale
     const hp = Math.max(40, Math.round(glut * 0.35))
     const specs = [
       { kind: 1, mark: 2 },
@@ -2192,6 +2273,16 @@ export class Game {
     const p = this.player
     const tgt = this.nearest(p)
     const baseA = tgt ? aim(p, tgt) : this.facing
+    if (this.cityId === 'chengdu') {
+      for (let j = -2; j <= 2; j++) {
+        const n = this.shots.add(j === 0 ? 3 : 0, p.x, p.y, 1.6)
+        n.angle = baseA + j * 0.21
+        n.r = 18 * this.range
+        n.hp = 5
+      }
+      this.popup(p, '川味三样 · 擂鼓出餐！', '#ffe066')
+      return
+    }
     for (let j = 0; j < 2; j++) {
       const n = this.shots.add(4, p.x, p.y, 1.5)
       n.angle = baseA + (j === 0 ? -0.25 : 0.25)
@@ -2359,6 +2450,7 @@ export class Game {
       for (let w = 0; w < WEAPON_COUNT; w++) if (this.weapons[w] === 6) evoBonus += 0.1
     }
     const general =
+      (this.nightPerk === 'taste' ? 0.2 : 0) +
       0.12 * this.passives[2] +
       stoveFeedBonus(this.save.mods[0] || 0, this.level) +
       bookFeedBonus(this.bookCount) +
@@ -2504,7 +2596,7 @@ export class Game {
       }
     }
 
-    // 连锁爆香可能已在内层完成通关结算或进入通宵下一轮。
+    // 连锁爆香可能已在内层完成通关结算或进入无尽下一轮。
     if (this.result || (this.endlessRound && e.kind === 7 && e.leave > 0)) return
     if (e.hp > 0) {
       // 棱彩「全街辣味传染」(37)：精英与首领吃辣每满 5 次引爆高额「辣火灼心」，解决决战白板
@@ -2668,7 +2760,7 @@ export class Game {
         return
       }
       // 喂服关底 Boss 发放通关营业额赏金（替代 Boss 战拖延刷小怪金币）
-      if (this.cityId === 'wuhan') this.cityBonus = WUHAN_DIFFICULTIES[this.difficulty].bonus
+      if (this.cityId !== 'hangzhou') this.cityBonus = cityDifficulty[this.cityId][this.difficulty].bonus
       const clearBonus = this.scaleCoins(80) + this.cityBonus
       this.coins += clearBonus
       if (this.coins > (this.save.bestCoins || 0)) this.save.bestCoins = this.coins
@@ -3050,6 +3142,13 @@ export class Game {
           this.applySlow(e, 1.5)
           if (d > 150 * 150) this.knockback(e, aim(e, this.player), 32)
         }
+      } else if (this.cityId === 'chengdu') {
+        this.mixRadius = this.synergyLevel('street') === 3 ? 360 : 210
+        this.mixTime = 0.55
+        for (let i = this.enemyBullets.length - 1; i >= 0; i--)
+          if (dist(this.enemyBullets[i], this.player) <= this.mixRadius ** 2) recycleAt(this.enemyBullets, i, this.freeBullets)
+        this.popup(this.player, '钵钵鸡 · 清弹！', '#ffcf62')
+        this.sound('hit_0')
       } else if (this.hp < this.max) {
         this.heal(this.city.dishHeal)
         this.popup(this.player, `${this.city.dish} · 回甘 +${this.city.dishHeal}`, '#86efac')
@@ -3121,6 +3220,7 @@ export class Game {
     p.x = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, p.x + x * s))
     p.y = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, p.y + y * s))
     this.marketMap?.visit(this)
+    if (this.cityId === 'chengdu') this.visitTable()
     const mLen = Math.hypot(x, y) || 1
     this.moveVx = x !== 0 || y !== 0 ? x / mLen : 0
     this.moveVy = x !== 0 || y !== 0 ? y / mLen : 0
@@ -3196,7 +3296,7 @@ export class Game {
     const lateDiffSpd = this.time >= 150 ? (this.difficulty === 2 ? 1.08 : this.difficulty === 1 ? 1.04 : 1) : 1
     const waveSpeedScale =
       (1 + Math.min(0.32, Math.floor(this.time / 60) * 0.08)) *
-      this.diffCfg.spdMul *
+      this.diffCfg.spdMul * (1 + Math.min(0.22, Math.max(0, this.endlessRound - 1) * 0.025)) *
       lateDiffSpd *
       openingSpeedScale *
       (this.hasHex(84) ? 1.15 : 1)
@@ -3305,8 +3405,9 @@ export class Game {
           this.pulse(3.2)
           this.bossInvuln = 1.5 // 1.5 秒狂暴转场无敌保护，防止高爆发直接蒸发跳过二阶段演出
           this.rivalSay(this.city.bossTauntPhase2)
-          this.say(this.cityId === 'wuhan' ? '挑面连拍！从亮线间穿过' : this.rivalName + '二阶段！躲聚光灯打辣油桶')
-          this.spotlights = [
+          this.faceAt = this.clock + 0.9
+          this.say(this.cityId === 'chengdu' ? '班主变脸！看准地上的圈' : this.cityId === 'wuhan' ? '挑面连拍！从亮线间穿过' : this.rivalName + '二阶段！躲聚光灯打辣油桶')
+          this.spotlights = this.cityId === 'chengdu' ? [] : [
             { x: e.x - 160, y: e.y, r: 68 },
             { x: e.x + 160, y: e.y, r: 68 },
           ]
@@ -3486,6 +3587,10 @@ export class Game {
       }
     }
 
+    if (this.cityId === 'chengdu' && this.boss && this.bossPhase === 2) {
+      this.changeFace(dt, this.boss)
+      if (this.result || this.pendingRevive) return
+    }
     // 更新 Boss 二阶段追踪聚光灯
     for (const sp of this.spotlights) {
       const a = aim(sp, p)

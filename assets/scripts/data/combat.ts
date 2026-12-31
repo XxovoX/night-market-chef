@@ -102,3 +102,19 @@ export const NIGHT_EVENTS = [
     { id: 110, action: 'close', title: '现在收摊', icon: 'coin', badge: '提前打烊', desc: '保留本局收入\n不算通关' },
   ] },
 ] as const
+
+// 无尽每轮先看客流再选对策，使用独立编号，避免进入普通发牌池。
+export const ENDLESS_EVENTS = [
+  { title: '无尽 · 长龙夜', cards: [
+    { id: 111, action: 'guard', title: '扎稳摊位', icon: 'cart', badge: '护住摊车', desc: '护盾 +20\n最高 50' },
+    { id: 112, action: 'crowd', title: '敞开接单', icon: 'fire', badge: '再来一队', desc: '加一队长龙\n立刻锅气爆发' },
+  ] },
+  { title: '无尽 · 骑手夜', cards: [
+    { id: 113, action: 'rest', title: '歇脚喝茶', icon: 'book', badge: '休整', desc: '回复 18 耐心' },
+    { id: 114, action: 'dash', title: '穿街送餐', icon: 'wheel', badge: '走位', desc: '颠勺立即可用\n本轮冷却缩短 25%' },
+  ] },
+  { title: '无尽 · 评审夜', cards: [
+    { id: 115, action: 'collect', title: '收齐小费', icon: 'coin', badge: '清场', desc: '收回全场\n经验和金币' },
+    { id: 116, action: 'taste', title: '加开试吃', icon: 'fire', badge: '再请评审', desc: '加一组评审\n本轮投喂 +20%' },
+  ] },
+] as const

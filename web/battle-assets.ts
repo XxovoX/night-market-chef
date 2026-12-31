@@ -1,4 +1,4 @@
-import type { Game, Thing } from '../assets/scripts/game';
+import type { CityId, Game, Thing } from '../assets/scripts/game';
 import { guestPose, walkStep, worldTransform } from './battle-draw';
 import { makeCombatFx } from './combat-fx';
 import { makeBattleLight } from './renderer';
@@ -318,13 +318,13 @@ export function makeBattleAssets(
     art = image;
     combat?.loadArt(image);
   }));
-  let useWuhan = false;
-  const lake = load('./sprites/plaza_map.jpg', img => { if (!useWuhan) bakeMap(img); });
+  let useCityMap = false;
+  const lake = load('./sprites/plaza_map.jpg', img => { if (!useCityMap) bakeMap(img); });
   let plazaMap = lake;
-  function setPlaza(wuhan?: HTMLImageElement) {
-    const image = wuhan ?? lake;
+  function setPlaza(localMap?: HTMLImageElement) {
+    const image = localMap ?? lake;
     if (image === plazaMap) return;
-    useWuhan = !!wuhan;
+    useCityMap = !!localMap;
     plazaMap = image;
     plazaBaked = null;
     bakeMap(image);
@@ -338,26 +338,33 @@ export function makeBattleAssets(
     });
   });
   const guests = [
-    'guest_worker',
-    'guest_student',
-    'guest_selfie',
-    'guest_mild',
-    'guest_rider',
-    'guest_elite',
-    'guest_cat',
-    'guest_boss',
-    'prop_barrel',
-    'guest_vip',
+    './sprites/guest_worker.png',
+    './sprites/guest_student.png',
+    './sprites/guest_selfie.png',
+    './sprites/guest_mild.png',
+    './sprites/guest_rider.png',
+    './sprites/guest_elite.png',
+    './sprites/guest_cat.png',
+    './sprites/guest_boss.png',
+    './sprites/prop_barrel.png',
+    './sprites/guest_vip.png',
   ];
   const guestPacks: SpritePack[] = [];
   for (const [i, name] of guests.entries()) {
-    guestPacks.push(loadSpritePack('./sprites/' + name + '.png', i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i));
+    guestPacks.push(loadSpritePack(name, i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i));
   }
   const guestSprites = guestPacks.map((pack) => pack.base);
   const original = guestPacks.slice();
   let local: SpritePack[] | undefined;
-  function selectGuests(wuhan: boolean) {
-    if (wuhan === (guestPacks[0] !== original[0])) return;
+  let actor: SpritePack | undefined;
+  let jade: HTMLImageElement | undefined;
+  let selectedCity: CityId = 'hangzhou';
+  function selectGuests(cityId: CityId) {
+    if (cityId === selectedCity) return;
+    selectedCity = cityId;
+    const wuhan = cityId === 'wuhan';
+    if (cityId === 'chengdu') jade ??= load('./sprites/cd_jade.png', image => { jade = image; });
+    if (cityId === 'chengdu') actor ??= loadSpritePack('./sprites/cd_master.png', ['flash','fire','slow','fed'], 7);
     // 旧画面可能仍在烘焙。先撤销离屏任务，再给当前城市的食客分配同一组图集槽位。
     const resume = active;
     if (resume) release();
@@ -368,7 +375,7 @@ export function makeBattleAssets(
       local[7] = loadSpritePack('./sprites/wh_master.png', ['flash','fire','slow','fed'], 7);
     }
     for (const i of [0,1,7]) {
-      guestPacks[i] = wuhan ? local![i] : original[i];
+      guestPacks[i] = cityId === 'chengdu' && i === 7 ? actor! : wuhan ? local![i] : original[i];
       guestSprites[i] = guestPacks[i].base;
     }
     if (resume) prepare(compact);
@@ -445,6 +452,7 @@ export function makeBattleAssets(
     guestPacks,
     selectGuests,
     guestSprites,
+    get jade() { return jade && (jade.naturalWidth || jade.width) ? jade : undefined; },
     drawWalker,
     catSprite: guestSprites[6],
     setPlaza,

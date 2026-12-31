@@ -1,9 +1,10 @@
 import { cityArt } from './web/city-art';
+import { drawChengdu, drawFace } from './web/chengdu';
 import { drawWuhan } from './web/wuhan';
 import { cityBook } from './assets/scripts/game';
 import { menuView } from './web/meta';
 import { Steamer, drawStallDetails, lotus } from './web/steamer';
-import { cityRows, stallLabel, stallRows } from './web/market';
+import { connectNightBest, cityRows, stallLabel, stallRows } from './web/market';
 import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
 import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { lowEndDevice } from './web/frame-budget';
@@ -13,7 +14,7 @@ import {
   BOSS_SPAWN_TIME,
   BRANCH_BASE,
   BUFF_DROPS,
-  selectedCity, cityClears, selectCity, WUHAN_DIFFICULTIES,
+  selectedCity, cityClears, selectCity, cityDifficulty,
   DIFFICULTIES,
   CHARACTERS,
   Game,
@@ -292,7 +293,7 @@ export function mountWebGame() {
     const icons = menuView(source).icons;
     if (activeIcons === icons) return;
     activeIcons = icons;
-    battle.selectGuests(source.cityId === 'wuhan');
+    battle.selectGuests(source.cityId);
     dishSprites = icons.map(loadImg);
   }
   afterPaint(() => {
@@ -576,7 +577,7 @@ export function mountWebGame() {
   const buffTextNodes = new Map<string, HTMLElement>();
   const menuOverlay = $('menu-overlay');
   const art = cityArt(() => new Image(), undefined, showToast, () => {
-    menuOverlay.style.setProperty('--home-photo', "url('./wuhan/home.jpg')");
+    menuOverlay.style.setProperty('--home-photo', "url('" + art.path + "')");
   });
   // 打开选菜、改造等页面时撤回之前的开摊请求。再次点击开摊会在冒泡阶段重新登记。
   document.addEventListener('click', e => {
@@ -584,14 +585,13 @@ export function mountWebGame() {
   }, true);
   let homePath = '';
   function refreshArt() {
-    const wuhan = save.cityId === 'wuhan';
-    art.select(wuhan);
-    if (!wuhan) battle.setPlaza();
-    const path = wuhan ? './wuhan/home.jpg' : './sprites/home_bg.jpg';
+    art.select(save.cityId);
+    if (save.cityId === 'hangzhou') battle.setPlaza();
+    const path = art.path;
     if (homePath === path) return;
     homePath = path;
     menuOverlay.style.removeProperty('--home-photo');
-    if (wuhan) return;
+    if (save.cityId !== 'hangzhou') return;
     requestImage(new Image(), path, () => {
       if (homePath === path) menuOverlay.style.setProperty('--home-photo', "url('" + path + "')");
     }, () => { if (homePath === path) homePath = ''; });
@@ -809,7 +809,7 @@ export function mountWebGame() {
     const settleBtn = $('btn-settle-pause');
     const canReceipt = game.fed > 0 || game.coins > 0 || game.time >= 10;
     settleBtn.classList.toggle('hidden', !canReceipt);
-    settleBtn.textContent = game.endlessRound ? '结束通宵挑战' : game.coins > 0 ? `提前收摊看小票（${game.coins} 金币）` : '提前收摊看小票';
+    settleBtn.textContent = game.endlessRound ? '结束无尽模式' : game.coins > 0 ? `提前收摊看小票（${game.coins} 金币）` : '提前收摊看小票';
 
     const wEl = $('ps-weapons');
     wEl.innerHTML = '';
@@ -1034,7 +1034,7 @@ export function mountWebGame() {
       btn.className = `diff-tab${difficultyIdx === d.id ? ' on' : ''}`;
       const subTxt = cityClears(save)[d.id] ? `${info.sub} · 已通` : info.sub;
       btn.innerHTML = `<span class="diff-label">${info.label}${difficultyIdx === d.id ? " · " + info.threat : ""}</span><i>${subTxt}</i>`;
-      btn.title = `${d.name}：${city.id === 'wuhan' ? WUHAN_DIFFICULTIES[d.id].desc : d.desc}`;
+      btn.title = `${d.name}：${cityDifficulty[city.id][d.id].desc}`;
       btn.onclick = () => {
         difficultyIdx = d.id;
         prefs.difficultyIdx = d.id;
@@ -1346,7 +1346,7 @@ export function mountWebGame() {
       isDifficultyUnlocked(save, difficultyIdx) ? difficultyIdx : 0,
       save.chef || 0
     );
-    battle.setPlaza(game.marketMap ? art.market : undefined);
+    battle.setPlaza(art.market);
     steamer.reset();
     selectArt(game);
     $('rival-name').textContent = game.rivalName;
@@ -1354,7 +1354,7 @@ export function mountWebGame() {
     game.onMoment = event => {
       if (prefs.haptics !== false) platform.haptic(event);
     };
-    if (!next) game.beginService();
+    if (!next) { connectNightBest(game); game.beginService(); }
     game.height = viewH;
     // 小红书小工具暂未接入激励广告：不提供广告额外刷新与免费复活，避免“免费次数”误导玩家
     if (platform.isXhsMiniTool() || platform.rewardMode('revive') === 'unavailable') {
@@ -2200,7 +2200,7 @@ export function mountWebGame() {
       const fedRatio = Math.max(0, Math.min(1, 1 - game.boss.hp / Math.max(1, game.boss.maxHp)));
       lastBossScale = setBarScale(barBoss, lastBossScale, fedRatio);
       const phaseTag = game.phaseLabel;
-      setText(txtBoss, `${game.cityId === 'wuhan' ? game.rivalName : '500万粉博主'} (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`);
+      setText(txtBoss, `${game.cityId !== 'hangzhou' ? game.rivalName : '500万粉博主'} (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`);
     } else {
       bossWrap.classList.add('hidden');
     }
@@ -2671,6 +2671,7 @@ export function mountWebGame() {
 
     if (plazaBaked || (plazaMap.complete && plazaMap.naturalWidth > 0)) {
       drawPlaza(ctx, plazaBaked, plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
+      if (game.cityId === 'chengdu') drawChengdu(ctx, game);
       if (game.marketMap) drawWuhan(ctx, game, plazaMap, visL, visR, visT);
       combat.kitchen(ctx, game, warmGlowTex);
     }
@@ -2919,7 +2920,7 @@ export function mountWebGame() {
               : e.slow > 0
                 ? (pack?.slow ?? sp)
                 : sp;
-        drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
+        drawTile(ctx, e.kind === 7 && game.face?.red === false ? (battle.jade ?? imgSrc) : imgSrc, -size / 2, -size / 2, size);
       } else if (!ready) {
         // 橘猫（无贴图回退/手绘风）
         ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
@@ -3185,6 +3186,7 @@ export function mountWebGame() {
     }
 
     drawPopups(ctx, game.texts.items, getTextSprite, visL, visT, visR, visB);
+    if (game.face) drawFace(ctx, game);
 
     light.drawCameraShot(ctx, game.cameraShot);
     dashGesture.draw(ctx, game);

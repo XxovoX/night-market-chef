@@ -1,3 +1,4 @@
+import { seasonCounts, advanceSeason, settleSeason } from './season'
 import type { Save } from '../core/types'
 import { CITY_CHAPTERS } from '../data/chapters'
 import { DIFFICULTIES, MEDAL_BUDGET } from '../data/meta'
@@ -33,6 +34,7 @@ export function readMarket(raw: unknown, fresh: boolean) {
     starter: fresh || m.starter === true,
     started: m.started === true,
     day: n(m.day),
+    season: seasonCounts(n(m.day), m.season),
     seen: n(m.seen),
     offline: n(m.offline, 240 * unit),
     collected: n(m.collected, 240),
@@ -80,6 +82,7 @@ export function refreshDay(s: Save, now = Date.now()) {
   const m = s.market
   const day = marketDay(now)
   if (day <= m.day) return false
+  advanceSeason(m, day)
   m.day = day
   m.collected = m.tickets = 0
   m.sidebar = false
@@ -128,6 +131,7 @@ export function settleMarket(g: Game) {
   const s = g.save,
     m = s.market
   refreshDay(s)
+  g.seasonBonus = settleSeason(g)
   const list = orders(s)
   const before = m.counts.every((v, i) => v >= list[i][2])
   list.forEach(([key, , target, reward], i) => {

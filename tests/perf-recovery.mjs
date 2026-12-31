@@ -19,7 +19,7 @@ try {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.route('http://local/**', (r) => {
         const path = new URL(r.request().url()).pathname;
-        const file = path.split('/').pop();
+        const file = path.split('/').pop().replace(/\.webp$/, '.png');
         const n = (counts[file] = (counts[file] ?? 0) + 1);
         if (
           file === 'guest_vip.png' ||
@@ -68,7 +68,7 @@ try {
             else maps.add(this.canvas);
           }
           if (this.canvas.isConnected && img.src?.endsWith('/cart.png')) window.cartDrawn = true;
-          if (img.src?.endsWith('guest_worker.png')) window.worker = true;
+          if (/guest_worker\.(png|webp)$/.test(img.src)) window.worker = true;
         };
       }, low);
       await page.goto('http://local/');

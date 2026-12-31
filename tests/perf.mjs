@@ -45,7 +45,7 @@ function stress(cityId, weapons, frameMs, smooth = false) {
   const fx = new FxPool();
   fx.budget.configure(smooth, false);
   const g = new Game(
-    restore(cityId === 'wuhan' ? JSON.stringify({ wins: 1, cityId }) : null),
+    restore(JSON.stringify({ wins: 1, wuhanClears:[true], cityId })),
     undefined,
     undefined,
     (k, x, y, w) => fx.trigger(k, x, y, w),
@@ -119,7 +119,7 @@ function stress(cityId, weapons, frameMs, smooth = false) {
   const p95 = samples[2279],
     p99 = samples[2375];
   console.log(
-    g.cityId === 'wuhan' ? '武汉后期' : '杭州后期',
+    g.city.city + '后期',
     weapons.join('/'),
     '输入帧间隔',
     frameMs,
@@ -451,7 +451,7 @@ try {
   checkLowMemory();
   checkRetry();
   checkReuse();
-  for (const cityId of ['hangzhou', 'wuhan']) for (const weapons of [
+  for (const cityId of ['hangzhou', 'wuhan', 'chengdu']) for (const weapons of [
     [0, 1, 2, 5],
     [3, 4, 6, 7],
   ]) {

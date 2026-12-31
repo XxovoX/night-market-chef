@@ -4,7 +4,7 @@
  */
 import type { Save } from '../core/types'
 
-export type CityId = 'hangzhou' | 'wuhan'
+export type CityId = 'hangzhou' | 'wuhan' | 'chengdu'
 export interface ICityChapter {
   id: CityId
   order: number
@@ -82,12 +82,26 @@ export const CITY_CHAPTERS: ICityChapter[] = [
     culture: ['江汉路', '户部巷', '黄鹤楼', '长江大桥', '汉口江滩'],
     lore: '江风吹进江汉路，面摊边的竹篓上下翻飞。芝麻酱刚浇下去，等着搭末班渡轮的人也停了脚。有人问，这算宵夜，还是明天第一顿过早？',
   },
+  {
+    id: 'chengdu', order: 3, station: '第三站', city: '成都', mapName: '锦里戏台',
+    hashtag: '#成都夜宵#', menuHook: '戏台上锣鼓一响，台下的串串就得起锅。',
+    introLine: '锦里开市！到红锅攒锅气，去茶座回耐心',
+    dish: '钵钵鸡', dishEffect: '每18秒清弹，川味三样扩大范围',
+    dishInterval: 18, dishHeal: 0, bossName: '变脸班主',
+    bossIntroLine: '压轴好戏！变脸班主来吃夜宵了！',
+    bossTauntStart: '唱完这出戏，我来尝尝！', bossTauntWave: '台下的，给我留把串串！',
+    bossTauntSpawn: '锣鼓响了，看清我的脸！', bossTauntPhase2: '红脸躲远，青脸贴近！',
+    bossFeedPopup: '巴适！再给我烫一把！', victoryTitle: '成都站 · 今夜销冠！',
+    victorySub: '班主卸了妆，还在数碗里的竹签。',
+    culture: ['锦里', '武侯祠', '盖碗茶', '川剧变脸'],
+    lore: '锣鼓点从檐下传过来，茶客把盖碗往旁边挪了挪，给刚出锅的串串让座。红锅和茶座每次只能选一处，等下一轮再来。班主变红脸时躲出圈，变青脸时贴近他。',
+  },
 ]
 
 export const CURRENT_CITY = CITY_CHAPTERS[0]
 
 export function isCityUnlocked(s: Save, id: unknown): boolean {
-  return id === 'hangzhou' || (id === 'wuhan' && s.clears.some(Boolean))
+  return id === 'hangzhou' || (s.clears.some(Boolean) && (id === 'wuhan' || (id === 'chengdu' && s.wuhanClears.some(Boolean))))
 }
 
 export function selectedCity(s: Save): ICityChapter {
@@ -101,5 +115,5 @@ export function selectCity(s: Save, id: CityId) {
 }
 
 export function cityClears(s: Save, id = s.cityId) {
-  return id === 'wuhan' ? s.wuhanClears : s.clears
+  return id === 'chengdu' ? s.chengduClears : id === 'wuhan' ? s.wuhanClears : s.clears
 }
