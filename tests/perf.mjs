@@ -333,6 +333,24 @@ function checkDraws() {
     assert.equal(images, 9 + 2, '双汤预警每帧仅旋转两次，九个落点全部保留');
     assert.equal(canvases, warm + 2, '连续抛投不可逐帧新建画布');
   }
+  const wh = new Game(restore('{"wins":1,"cityId":"wuhan"}'));
+  for (let i = 0; i < 65; i++) wh.shots.add(0, i, 0).age = i / 60;
+  const frames = [];
+  const target = new Proxy(ctx, {
+    get(o, key) { return key === 'drawImage' ? (_, x, y) => frames.push(x + ',' + y) : o[key]; },
+  });
+  for (const level of [1, 6]) {
+    wh.weapons[0] = level;
+    combat.air(target, wh, [], ...view);
+    assert.equal(canvases, warm + 3, '武汉普通和进化面束应复用一张图集');
+    paths = 0;
+    frames.length = 0;
+    combat.air(target, wh, [], ...view);
+    assert.equal(paths, 0, '热干面齐射不可逐束重画曲线或星芒');
+    assert.equal(frames.length, 65, '齐射时每束热干面都应保留');
+    assert.ok(new Set(frames).size > 16, '热干面的摆动应随弹道年龄变化');
+    assert.ok(frames.every(f => (Number(f.split(',')[1]) >= 168) === (level === 6)), '进化前后不能混用普通和星芒面束');
+  }
 }
 
 function checkLowMemory() {

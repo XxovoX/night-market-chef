@@ -152,6 +152,50 @@ try {
     }
   }
 
+  // 武汉地图慢于用户操作。打开选菜页后旧开摊请求应作废，已下载的地图仍可用于下一次开摊。
+  for (const root of ['dist', 'dist-wx-preview', 'dist-tt-preview']) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    let downloads = 0;
+    await page.route('http://local/**', async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/wuhan/market.jpg') {
+        downloads++;
+        await gate;
+      }
+      await route.fulfill({ path: resolve(root, path === '/' ? 'index.html' : '.' + path) });
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem('night_market_chef_save_v1', JSON.stringify({ wins: 1, cityId: 'wuhan' }));
+      window.game = () => window.__wxGame?.game ?? window.__nightMarket?.getGame();
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {
+        ...src, set(url) {
+          if (url.endsWith('/wuhan/market.jpg')) this.addEventListener('load', () => { window.mapReady = true; });
+          src.set.call(this, url);
+        },
+      });
+    });
+    await page.goto('http://local/', { waitUntil: 'domcontentloaded' });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    if (root === 'dist') await page.click('#btn-starter-pick');
+    else await page.evaluate(() => __wxGame.openModal('starter'));
+    release();
+    await page.waitForFunction(() => window.mapReady);
+    assert.ok(await page.evaluate(() => !game() && (window.__wxGame
+      ? __wxGame.modal === 'starter'
+      : !document.querySelector('#starter-overlay').classList.contains('hidden'))),
+      root + ' 地图加载完成不能打断选菜');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => game()?.marketMap && game().clock > 0);
+    assert.equal(downloads, 1, '取消开摊不能重复下载武汉地图');
+    await page.close();
+    console.log(root, '慢加载选菜与重新开摊通过');
+  }
+
   // 直接运行打包的小游戏入口，模拟宿主回调。画布仍使用浏览器实现。
   for (const host of ['wx', 'tt']) {
     const page = await browser.newPage();

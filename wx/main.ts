@@ -283,6 +283,7 @@ function goHome(openShopAfter = false) {
 }
 
 function openModal(m: Modal) {
+  art.cancelStart();
   if (m !== 'receiptPreview' && m !== 'revive') {
     paused = m === 'pause';
   }
@@ -501,6 +502,7 @@ const api: Api = {
   goHome: (openShopAfter) => goHome(openShopAfter),
   openModal: (m) => openModal(m),
   closeModal: () => {
+    art.cancelStart();
     if (modal === 'updates') log.dismiss();
     if (modal === 'rank') hideRank();
     if (modal === 'pause') {
@@ -962,6 +964,7 @@ function boot() {
     cancel: resetInput,
   });
   function pauseForBackground() {
+    art.cancelStart();
     resetInput();
     bgm.tick(0, sound.ctx, false, sound.muted, false);
     if (game && !paused && !game.result && !game.choices.length && !game.pendingRevive && victoryPhase !== 'playing') {
