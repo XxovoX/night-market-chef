@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { build } from 'esbuild';
 import { runInNewContext } from 'node:vm';
+import '../taptap/check-settlement.mjs';
 
 // 1. 编译 game.ts 为内存 ESM 模块进行核心玩法全量测试
 const built = await build({

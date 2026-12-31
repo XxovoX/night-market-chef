@@ -2273,6 +2273,8 @@ export class Game {
       }
     }
 
+    // 连锁爆香可能已在内层完成通关结算。
+    if (this.result) return
     if (e.hp > 0) {
       // 棱彩「全街辣味传染」(37)：精英与首领吃辣每满 5 次引爆高额「辣火灼心」，解决决战白板
       if (!isSecondary && spicy && this.hasHex(37) && (e.kind === 5 || e.kind === 7)) {
@@ -3235,6 +3237,7 @@ export class Game {
     }
 
     this.attack(dt)
+    if (this.result) return
 
     // 2.5 实时检测「完美颠勺」高光预警（让玩家自然捕捉完美颠勺时机）
     this.canPerfectDash = false
@@ -3267,6 +3270,7 @@ export class Game {
       (this.goldenHour ? 1.35 : 1)
 
     for (const q of this.loot.items) {
+      if (this.result) return
       // 掉落物初始弹跳滑行衰减
       if (q.vx !== 0 || q.vy !== 0) {
         q.x += q.vx * dt
