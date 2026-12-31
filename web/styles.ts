@@ -169,6 +169,22 @@ dialog .modal-box{max-height:84vh;max-height:84dvh}
 .menu-bar-right{display:flex;align-items:center;gap:8px}
 @keyframes coinBump{0%{transform:scale(1)}40%{transform:scale(1.08)}100%{transform:scale(1)}}
 .menu-chip{position:relative;height:32px;background:transparent;border:none;border-radius:0;padding:0 12px 0 0;font-size:15px;font-weight:600;color:#ffe29a;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 2px 8px rgba(0,0,0,.95)}
+#steamer{z-index:50;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+#jar::before{content:'';width:12px;height:12px;background:linear-gradient(#ffd677 18%,#c96b27 20% 36%,#ffc261 38% 70%,#b94e23 75%);border-radius:8px;box-shadow:0 -4px 0 -2px #ffe4a0}
+#stall-list{gap:0}
+.stall-row{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;padding:8px 0;font-size:13px;line-height:1.5;color:#f6f1ea}
+.stall-row span{color:#cbb7a5;font-size:12px}
+.stall-row.done,.stall-row.done span{color:#83dba5}
+.stall-row.head{font-size:16px;font-weight:600;color:#ffd889;padding:20px 0 8px}
+.stall-row.head:first-child{padding-top:4px}
+button.stall-row{border:none;background:#42281a;border-radius:12px;padding:12px}
+button.stall-row span,#formula summary{color:#ffcc70}
+#formula{font-size:14px;line-height:1.8}
+#formula summary{cursor:pointer}
+.choice-badge.link{color:#a5f5c2;white-space:nowrap;padding:4px}
+.choice-recommended{position:absolute;top:20%;left:12%;font-size:11px;font-weight:700;color:#35180a;background:#ffe37f;padding:4px 8px;border-radius:8px;z-index:3}
+#btn-dash.teach{animation:teach .5s infinite alternate}
+@keyframes teach{to{box-shadow:0 0 24px 8px #ffca50}}
 .menu-chip.bump{animation:coinBump .4s ease}
 .menu-coin-val{letter-spacing:.02em}
 .menu-link{min-height:44px;height:40px;background:transparent;border:none;color:#ffffff;font-size:14px;font-weight:500;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;transition:color .15s,transform .12s;border-radius:0}
@@ -241,7 +257,7 @@ dialog .modal-box{max-height:84vh;max-height:84dvh}
 .starter-card-role{font-size:12px;font-weight:400;color:var(--ink-muted);line-height:1.4;max-width:100%}
 .starter-card-trait{font-size:12px;font-weight:600;color:var(--accent-ink);line-height:1.3}
 .starter-card-tag{position:absolute;right:12px;top:12px;padding:4px 8px;border-radius:8px;background:var(--accent);color:#ffffff;font-size:11px;font-weight:600;line-height:1.1}
-.menu-goal{padding-left:20px;font-size:11px;font-weight:400;line-height:1.4;color:rgba(255,238,214,.62);text-align:left;text-shadow:0 1px 6px rgba(0,0,0,.95);font-variant-numeric:tabular-nums}
+.menu-goal{background:none;border:none;padding:4px 0 4px 20px;font-size:11px;font-weight:400;line-height:1.4;color:rgba(255,238,214,.62);text-align:left;text-shadow:0 1px 6px rgba(0,0,0,.95);font-variant-numeric:tabular-nums}
 /* 按钮体系（首页主行动为独立大作无框亮金文字 + 菱形火标；弹层主按钮得意黑 18px） */
 .btn{width:100%;min-height:48px;border:none;border-radius:14px;padding:12px 16px;font-size:15px;font-weight:600;letter-spacing:.02em;cursor:pointer;transition:transform .12s,background .15s,opacity .15s;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .btn:active{transform:scale(.97)}

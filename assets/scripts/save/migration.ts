@@ -1,12 +1,15 @@
-import { syncCharacterUnlocks } from '../data/characters'
+import { isCharacterUnlocked, syncCharacterUnlocks } from '../data/characters'
 import { MAX_MOD_LEVEL, WEAPON_COUNT } from '../data/constants'
 import { CHARACTER_IDS, DIFF_IDS, MILESTONE_IDS, MOD_IDS, WEAPON_IDS } from '../data/ids'
-import { MILESTONES, MOD_COSTS, mods } from '../data/meta'
+import { MEDAL_BUDGET, MILESTONES, MOD_COSTS, mods } from '../data/meta'
 import { DEFAULT_UNLOCKED_WEAPONS } from '../data/weapons'
 import type { Save } from '../core/types'
 
+import { readMarket } from './market'
+
 function emptySave(): Save {
   return {
+    market: readMarket(null,false), tipsSeen: 0,
     coins: 0,
     wins: 0,
     totalFed: 0,
@@ -74,6 +77,8 @@ export function restore(raw: string | null): Save {
       (i === 7 && book.some(Boolean))
   )
   const save = emptySave()
+  save.market = readMarket(data.market, !raw)
+  save.tipsSeen = num(data.tipsSeen) & 15
   save.coins = num(data.coins)
   save.wins = num(data.wins)
   save.totalFed = totalFed
@@ -100,7 +105,7 @@ export function restore(raw: string | null): Save {
     save.chef = Math.min(CHARACTER_IDS.length - 1, chefRaw | 0)
   }
   syncCharacterUnlocks(save)
-  if (!save.chefs[save.chef]) save.chef = 0
+  if (!isCharacterUnlocked(save, save.chef)) save.chef = 0
   return save
 }
 
@@ -121,6 +126,7 @@ export function serializeSave(s: Save): string {
   for (let i = 0; i < CHARACTER_IDS.length; i++) if (s.chefs[i]) chefs.push(CHARACTER_IDS[i])
   return JSON.stringify({
     version: 2,
+    market: s.market, tipsSeen: s.tipsSeen,
     coins: s.coins,
     wins: s.wins,
     totalFed: s.totalFed,
@@ -176,6 +182,8 @@ export function isDifficultyUnlocked(s: Save, diffId: number): boolean {
 export function claimMilestone(s: Save, i: number) {
   const m = MILESTONES[i]
   if (!m || s.claimed[i] || m.progress(s) < m.target) return false
+  if (s.market.paid + m.reward > MEDAL_BUDGET) return false
+  s.market.paid += m.reward
   s.claimed[i] = true
   s.coins += m.reward
   return true

@@ -6,7 +6,7 @@
 import { CHARACTERS, CURRENT_CITY, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
 import { DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
 import { FONTS, createOffscreenCanvas } from './env';
-import { formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
+import { receiptStory, formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
 
 function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   if (w <= 0) return;
@@ -27,6 +27,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   const dmgReport = game.getDamageReport();
   const dmgRows = dmgReport.filter((r) => r.damage > 0);
   const showDiff = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id)).length > 1 || game.difficulty > 0;
+  const story = receiptStory(game);
   const rows: [string, string][] = [];
   const chef = CHARACTERS[game.characterId] || CHARACTERS[0];
   if (showDiff) rows.push(['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`]);
@@ -37,12 +38,12 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   rows.push(['最高连喂', `${game.maxCombo} 连`]);
   if (game.perfectCount > 0) rows.push(['完美颠勺', `${game.perfectCount} 次`]);
   if (game.bursts > 0) rows.push(['锅气爆发', `${game.bursts} 次`]);
-  rows.push(['王牌菜品', game.ace]);
+  rows.push(['王牌菜品', game.totalDamage ? game.ace : '暂无'],...story.build);
   rows.push(['本局收入', `${game.coins} 金币`]);
 
-  const tableTop = 186 + rows.length * 46;
+  const tableTop = 218 + rows.length * 46;
   const tableEnd = tableTop + 72 + Math.max(1, dmgRows.length) * 32 + 10;
-  const canvasHeight = Math.max(820, tableEnd + 224);
+  const canvasHeight = Math.max(820, tableEnd + 254);
   const c = createOffscreenCanvas(560, canvasHeight);
   c.width = 560;
   c.height = canvasHeight;
@@ -88,13 +89,14 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   g.lineWidth = 2;
   g.setLineDash([8, 6]);
   g.beginPath();
-  g.moveTo(54, 146);
-  g.lineTo(506, 146);
+  g.fillText(story.line, 280, 150, 452);
+  g.moveTo(54, 178);
+  g.lineTo(506, 178);
   g.stroke();
   g.setLineDash([]);
 
   rows.forEach(([k, v], idx) => {
-    const y = 194 + idx * 46;
+    const y = 226 + idx * 46;
     g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
     g.font = `400 20px ${sans}`;
     g.textAlign = 'left';
@@ -102,7 +104,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
     g.fillStyle = isBlackGold ? '#fff4d6' : '#181818';
     g.font = `600 20px ${sans}`;
     g.textAlign = 'right';
-    g.fillText(v, 502, y);
+    g.fillText(v, 502, y, 330);
   });
 
   g.strokeStyle = isBlackGold ? '#8a6d3b' : 'rgba(24,24,24,0.18)';
@@ -121,7 +123,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
     g.fillStyle = isBlackGold ? '#f5dca0' : '#6a6a6a';
     g.textAlign = 'center';
     g.font = `500 15px ${sans}`;
-    g.fillText(`本局阵容：${loadout}`, 280, tableTop + 30);
+    g.fillText(`本局阵容：${loadout}`, 280, tableTop + 30, 452);
   }
 
   const detailHeadY = tableTop + 60;
@@ -165,7 +167,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   g.fillStyle = isBlackGold ? '#ffd65a' : '#c9372c';
   g.textAlign = 'center';
   g.font = `400 30px ${display}`;
-  g.fillText(game.title, 0, 10);
+  g.fillText(story.stamp, 0, 10);
   g.restore();
 
   // 底部条形码
@@ -181,7 +183,8 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
   g.textAlign = 'center';
   g.font = `400 16px ${sans}`;
-  g.fillText(game.hookLine || `${GAME_TITLE} · 欢迎明天继续来吃`, 280, barTop + 72);
+  g.fillText(story.challenge,280,barTop+64);
+  g.fillText(game.hookLine || `${GAME_TITLE} · 欢迎明天继续来吃`, 280, barTop + 96, 452);
 
   return { canvas: c, filename: `${heading}-${Date.now()}.png` };
 }

@@ -7,6 +7,15 @@ interface Release {
 
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
+  const market = {
+    date: '2026-12-31', revision: 2,
+    lines: [
+      '打烊后也有小费。每天完成三单委托能领重随券，新摊主还有七日开摊礼。',
+      '夜市勋章增至 30 枚。点首页目标查看进度，稀有勋章还能盖在小票上。',
+      '首局更早遇到辣油桶。选菜能看搭配，大胃王礼盒有机会连选三次。',
+      '收摊小票记下王牌秘方和关键绝活，也能和这台设备上同档的往绩比一比。',
+    ],
+  };
   const carts = {
     date: '2026-12-31', revision: 1,
     lines: [
@@ -53,8 +62,8 @@ export function releases(edition: Edition): Release[] {
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
   return edition === 'web'
-    ? [carts, xhsReward, latest, lastNight, previous[edition]]
-    : [carts, latest, lastNight, previous[edition]];
+    ? [market, carts, xhsReward, latest, lastNight, previous[edition]]
+    : [market, carts, latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {

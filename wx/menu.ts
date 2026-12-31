@@ -1,3 +1,4 @@
+import { stallLabel, stallRows } from '../web/market';
 /**
  * 主菜单与局外弹窗：摊主/主菜选择、难度、小吃车改造（含备菜台禁选/无损退回）、
  * 夜市图鉴（招牌菜谱 + 城市风物 + 打卡印章）、销冠榜、适龄提示。
@@ -10,7 +11,7 @@ import {
   DIFFICULTIES,
   MAX_MOD_LEVEL,
   MAX_WEAPON_LV,
-  MILESTONES,
+  MILESTONES, closestMedal, jar, collect, gift, refreshDay,
   WEAPON_COUNT,
   WEAPON_UNLOCK_HINTS,
   advancedSpices,
@@ -153,6 +154,23 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   drawImg(G.iconSprites.coin, 36, topY + 6, 32, 32);
   text(String(save.coins), 80, topY + 23, { size: 30, weight: 600, color: '#ffe29a', shadow: true });
 
+  const jx = Math.max(176, 128 + measure(String(save.coins), 30, 600));
+  const value = jar(save);
+  fillRR(jx - 32, topY + 12, 24, 24, 10, '#e88836');
+  fillRR(jx - 28, topY + 8, 16, 6, 3, '#ffe4a0');
+  fillRR(jx - 32, topY + 20, 24, 8, 4, '#ffcd67');
+  text(value ? '小费 +' + value : '小费罐', jx, topY + 23, { size: 24, weight: 600, color: C.gold, shadow: true });
+  hot(jx - 36, topY - 10, 160, 64, () => {
+    const info = collect(save);
+    if (!info) return openStall(a);
+    a.play('pickup_coin');
+    a.persistSave();
+    a.refreshMenu();
+    toast(info);
+  });
+  text(stallLabel(save), jx + 136, topY + 23, { size: 24, weight: 600, color: C.gold, shadow: true });
+  hot(jx + 128, topY - 10, 148, 64, () => openStall(a));
+
   // 中上方：电影级海报大标题（干脆利落三层，中腹完整留给西湖全景与摊车）
   const compact = H < 1420;
   const kickerY = topY + (compact ? 64 : 84);
@@ -185,7 +203,7 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   // 左侧无框电影级文字主菜单（稳稳落在左侧空旷湖面与青石板上，绝不挡右侧摊车与橘猫）
   const unlockedDiffs = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id));
   const showDiff = unlockedDiffs.length > 1;
-  const nextIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx]);
+  const nextIdx = closestMedal(save);
   const nextM = nextIdx >= 0 ? MILESTONES[nextIdx] : null;
   const menuLinkH = compact ? 64 : 74;
   const diffH = showDiff ? 48 : 0;
@@ -302,7 +320,8 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   // 5. 极轻里程碑提示（有未完成目标时淡显一行）
   if (nextM) {
     const cur = Math.min(nextM.target, Math.max(0, nextM.progress(save)));
-    text(`下个里程碑：${nextM.title}（${cur}/${nextM.target}）`, indentX, cy + 16, { size: 21, weight: 400, color: 'rgba(255,238,214,0.62)', shadow: true });
+    hot(indentX,cy,512,40,()=>openStall(a,true));
+    text(`勋章 · ${nextM.title}（${cur}/${nextM.target}）`, indentX, cy + 16, { size: 21, weight: 400, color: 'rgba(255,238,214,0.62)', shadow: true });
   }
 
   // 底部第一行：左下 8+ 官方适龄标识 + 右下贴底工具栏（音效 / 更新日志 / 意见反馈 / 抖音侧边栏）
@@ -445,7 +464,7 @@ export function renderChefPicker(a: Api) {
       icon: CHEF_ICONS[i],
       cart: i,
       name: chef.name,
-      line1: unlocked ? `${chef.title} · ${chef.active}` : chef.unlock,
+      line1: i===3 && unlocked && !save.chefs[i] ? `体验剩 ${save.market.trials} 局` : unlocked ? `${chef.title} · ${chef.active}` : chef.unlock,
       line2: chef.blurb,
       selected,
       locked: !unlocked,
@@ -1073,4 +1092,76 @@ export function renderAge(a: Api) {
     cy += para(p, c.x + 4, cy, c.w - 8, { size: 25, weight: 500, color: '#e6d9ca', lineH: 40 }) + 18;
   }
   button({ x: box.x + (box.w - 300) / 2, y: box.y + box.h - 28 - 84, w: 300, h: 84, label: '返回', kind: 'secondary', size: 30, onTap: close });
+}
+
+let showMedals = false;
+function openStall(a: Api, medals = false) {
+  refreshDay(a.save);
+  scrollTop('stall');
+  showMedals = medals;
+  a.openModal('stall');
+}
+
+export function renderStall(a: Api) {
+  const s = a.save;
+  const close = () => a.closeModal();
+  drawDim(close);
+  const box = centeredBox(704, ui.H - 96);
+  const c = modalFrame({ ...box, title: '今日营业', meta: '金币 ' + s.coins, onClose: close });
+  const rows = stallRows(s);
+  const height = (r: (typeof rows)[number]) => (r.head || r.choose !== undefined ? 80 : 60);
+  if (showMedals) {
+    showMedals = false;
+    ui.scrollContent.stall = rows.reduce((n, r) => n + height(r), 0);
+    ui.scrollOff.stall = rows
+      .slice(
+        0,
+        rows.findIndex((r) => r.title === '夜市勋章'),
+      )
+      .reduce((n, r) => n + height(r), 0);
+  }
+  const offset = beginScroll('stall', c.x, c.y, c.w, c.h);
+  let y = c.y;
+  for (const row of rows) {
+    const h = height(row),
+      tap = row.choose !== undefined;
+    if (y + h >= c.y + offset && y < c.y + offset + c.h) {
+      if (tap) fillRR(c.x, y, c.w, h - 4, 16, '#42281a');
+      const color = row.done ? '#83dba5' : row.head ? C.gold : C.ink;
+      text(row.title, c.x + 12, y + h / 2, {
+        size: row.head ? 30 : 25,
+        weight: row.head ? 700 : 500,
+        color,
+        maxWidth: c.w - 48 - measure(row.value, 23, 500),
+      });
+      text(row.value, c.x + c.w - 12, y + h / 2, {
+        size: 23,
+        weight: 500,
+        color: tap ? C.gold : row.done ? color : C.muted,
+        align: 'right',
+      });
+      if (tap)
+        hot(c.x, y, c.w, h, () => {
+          const message = gift(s, row.choose);
+          if (message) {
+            a.play('pickup_chest');
+            a.persistSave();
+            a.refreshMenu();
+            toast(message);
+          }
+        });
+    }
+    y += h;
+  }
+  endScroll('stall', y - c.y);
+  button({
+    x: box.x + (box.w - 300) / 2,
+    y: box.y + box.h - 108,
+    w: 300,
+    h: 80,
+    label: '返回',
+    kind: 'secondary',
+    size: 30,
+    onTap: close,
+  });
 }

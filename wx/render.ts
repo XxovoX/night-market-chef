@@ -1,3 +1,4 @@
+import { drawStallDetails, lotus } from '../web/steamer';
 import { drawTile, drawPlaza, makeVignette } from '../web/battle-assets';
 import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
 /**
@@ -466,6 +467,7 @@ export function drawWorld(o: SceneOpts) {
   // 6. 玩家小吃车
   ctx.save();
   ctx.translate(game.player.x, game.player.y);
+  if (game.guideBarrel) drawStallDetails(ctx,game);
   if (game.canPerfectDash) {
     const pPulse = 0.5 + 0.5 * Math.sin(now * 0.018);
     const pr = 68 + pPulse * 6;
@@ -530,6 +532,7 @@ export function drawWorld(o: SceneOpts) {
   if (activeCartSprite && (activeCartSprite.naturalWidth || activeCartSprite.width) > 0) {
     const cartImg = game.hurt > 0.12 ? (activeCartPack.flash as any) || activeCartSprite : activeCartSprite;
     ctx.drawImage(cartImg, -58, -58, 116, 116);
+    if (game.save.market.gifts >= 3) lotus(ctx,createOffscreenCanvas);
   } else {
     ctx.fillStyle = game.hurt > 0.12 ? '#ffffff' : '#fff3db';
     ctx.strokeStyle = '#241218';

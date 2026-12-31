@@ -45,6 +45,9 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── assets/scripts/data/unlocks.ts
   ├── assets/scripts/data/meta.ts
   ├── assets/scripts/data/combat.ts
+  ├── assets/scripts/save/market.ts        离线小费、委托、开摊礼与勋章统计
+  ├── web/market.ts                        各端营业与勋章列表
+  ├── web/steamer.ts                       礼盒转盘、首桶引导与荷花车灯
   ├── assets/scripts/save/migration.ts     restore / serializeSave（v2 字符串 ID）
   ├── assets/scripts/polish.ts    粒子池 FxPool、离线采样+合成 SoundEngine、NightMarketBGM、资源路径映射
   ├── assets/scripts/updates.ts   各端更新内容、日期和已读进度
@@ -109,7 +112,7 @@ assets/resources/
 2. **零 GC 基础结构**：`Thing`（通用实体）、`Pool`（对象池）、`SpatialGrid`（空间网格碰撞，替代物理引擎）。
 3. **局外存档与解锁**：`restore`、`isWeaponUnlocked`、`isDifficultyUnlocked`、`claimMilestone`、`buy`、`spentModCoins`、`refundMods`。
 4. **单局引擎 `Game`**：
-   - 主循环：`tick`（移动、边界、地面残留、食客 AI/吃饱离场、碰撞、增益走近拾取）→ `schedule`（波次/最低同屏配额/15 秒辣油桶/Boss 300s 登场）→ `attack`（交给 `stepWeapons`）→ `hit`（三乘区、口味暴击、菜品化学反应、连击、吃饱离场与掉落）。
+   - 主循环：`tick`（移动、边界、地面残留、食客 AI/吃饱离场、碰撞、增益走近拾取）→ `schedule`（波次/最低同屏配额/新档首局 6 秒、常规 15 秒首桶/Boss 300s 登场）→ `attack`（交给 `stepWeapons`）→ `hit`（三乘区、口味暴击、菜品化学反应、连击、吃饱离场与掉落）。
    - 构筑与交互：`offer`（三选一发牌）、`choose` / `reroll`、`dash`（颠勺滑步 + 震碎弹幕 + 完美颠勺）、`ignite`（锅气爆发）。
    - 结算与激励闭环：`revive` / `declineRevive`、`grantAdReroll`、`finish`、`bankRunProgress`、`claimDoubleCoins`、`getDamageReport`。
 

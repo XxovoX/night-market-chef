@@ -29,8 +29,8 @@ import {
 } from '../assets/scripts/game';
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { platform } from '../assets/scripts/platform';
-import { CHEF_ACTIVE_SHORT, CHOICE_META, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
-import { formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
+import { CHEF_ACTIVE_SHORT, CHOICE_META, choiceMark, recommend, reactionRows, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
+import { receiptStory, formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
 import { getMetrics, IS_TT, sprite } from './env';
 import { G } from './gfx';
@@ -41,6 +41,7 @@ export const hudState = {
   movedInRun: false,
   dashedInRun: false,
   hintDismissed: false,
+  formulas:false,
   choiceUnlockAt: 0,
   lastChoicesKey: '',
   pickedCid: -1,
@@ -58,6 +59,7 @@ export const hudState = {
 export function resetHudState() {
   hudState.movedInRun = false;
   hudState.dashedInRun = false;
+  hudState.formulas=false;
   hudState.hintDismissed = false;
   hudState.choiceUnlockAt = 0;
   hudState.lastChoicesKey = '';
@@ -331,7 +333,7 @@ export function renderHud(a: Api) {
 
   // 6. 固定单一消息位
   const msgY = belowY + 22;
-  if (g.tauntTime > 0 && g.tauntBanner) {
+  if (!g.hintText && g.time>=g.pulseUntil && g.tauntTime > 0 && g.tauntBanner) {
     const maxW = W - 72;
     const lines = wrapLines(g.tauntBanner, maxW - 120, 22, 600, 'sans').slice(0, 1);
     const msg = `毒舌博主：${lines[0] || ''}`;
@@ -342,7 +344,9 @@ export function renderHud(a: Api) {
     text(msg, x + 50, msgY + 1, { size: 22, weight: 600, color: '#ffd0c2', maxWidth: tw - 64 });
   } else {
     let noticeText = '';
-    if (g.messageTime > 0 && g.notice) noticeText = g.notice;
+    if (g.time<g.pulseUntil) noticeText='冲刺躲开可触发完美颠勺';
+    else if (g.hintText) noticeText=g.hintText;
+    else if (g.messageTime > 0 && g.notice) noticeText = g.notice;
     else if (g.goldenHour) noticeText = `夜市黄金档 · 经验×1.35 增益×1.5 · 剩 ${Math.max(1, Math.ceil(200 - g.time))}s`;
     else if (g.rush > 0) noticeText = `夜宵高峰 · 剩 ${Math.ceil(g.rush)}s`;
     if (noticeText) {
@@ -367,7 +371,7 @@ export function renderHud(a: Api) {
   }
 
   // 7. 开局触屏引导（前 6 秒）
-  const guideVisible = !hudState.dashedInRun && g.time <= 6 && !hudState.hintDismissed && !g.choices.length && !g.result;
+  const guideVisible = g.firstRun && !hudState.dashedInRun && g.time <= 6 && !hudState.hintDismissed && !g.choices.length && !g.result;
   if (guideVisible) {
     const fade = clamp((6 - g.time) / 0.8, 0, 1);
     ctx.save();
@@ -406,6 +410,7 @@ export function renderHud(a: Api) {
 
   // 8. 颠勺按钮（右下角）
   const { r, x: dcx, y: dcy } = dashButton(W, ui.H);
+  if(g.time<g.pulseUntil) dashCircle(dcx,dcy,r+16+8*Math.sin(ui.now*.014),'#ffe690',6);
   const dashName = CHEF_ACTIVE_SHORT[g.characterId] || '颠勺';
   const cooling = g.dashCd > 0;
   const perfect = !cooling && g.canPerfectDash;
@@ -463,7 +468,7 @@ export function renderChoiceOverlay(a: Api) {
 
   const hasBranch = g.choices.some((c) => c >= BRANCH_BASE && c < BRANCH_BASE + WEAPON_COUNT * 2);
   const hexTitle = g.hexTier === 'prism' ? '三棱彩绝活' : g.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
-  const title = g.hexRound ? hexTitle : g.freeDishRound ? '多加一口灶 · 免费添菜' : g.chest ? '大胃王赏菜' : hasBranch ? '秘方二选一' : '添菜上新';
+  const title = g.hexRound ? hexTitle : g.freeDishRound ? '多加一口灶 · 免费添菜' : g.chest ? g.giftTitle : hasBranch ? '秘方二选一' : '添菜上新';
 
   const safeTop = ui.safeTop;
   const titleY = safeTop + 44;
@@ -511,6 +516,7 @@ export function renderChoiceOverlay(a: Api) {
   const cardsY = cardsTop + Math.max(0, (availH - cardH) / 2);
 
   const locked = ui.now < hudState.choiceUnlockAt;
+  const best = recommend(g);
   g.choices.forEach((cid, idx) => {
     const m = CHOICE_META(g, cid);
     const x = startX + idx * (cardW + gap);
@@ -540,13 +546,19 @@ export function renderChoiceOverlay(a: Api) {
     const innerW = cardW * 0.77;
     let ty = y + cardH * 0.245;
     // 徽标
+    const mark=choiceMark(g,cid);
+    const badge=mark||m.badge;
+    if(best===cid) {
+      fillRR(innerX,y+cardH*.14,76,36,12,C.gold);
+      text('推荐',innerX+38,y+cardH*.14+18,{size:22,weight:700,color:'#35180a',align:'center'});
+    }
     const badgeSize = 21;
-    const badgeTw = measure(m.badge, badgeSize, 600);
+    const badgeTw = measure(badge, badgeSize, 600);
     const badgeW = Math.min(innerW, badgeTw + 24);
     const badgeBg = m.tier === 'gold' ? 'rgba(255,196,64,0.26)' : m.tier === 'prism' ? 'rgba(140,120,255,0.34)' : 'rgba(164,212,238,0.20)';
-    const badgeFg = m.tier === 'gold' ? '#ffe9a8' : C.ink;
+    const badgeFg = mark ? '#a5f5c2' : m.tier === 'gold' ? '#ffe9a8' : C.ink;
     fillRR(x + cardW / 2 - badgeW / 2, ty, badgeW, 38, 12, badgeBg);
-    text(m.badge, x + cardW / 2, ty + 20, { size: badgeSize, weight: 600, color: badgeFg, align: 'center', maxWidth: badgeW - 12 });
+    text(badge, x + cardW / 2, ty + 20, { size: badgeSize, weight: 600, color: badgeFg, align: 'center', maxWidth: badgeW - 12 });
     ty += 94;
     // 图标
     ctx.fillStyle = m.tier === 'gold' ? 'rgba(28,16,10,0.55)' : m.tier === 'prism' ? 'rgba(24,14,44,0.55)' : 'rgba(12,18,24,0.55)';
@@ -586,11 +598,11 @@ export function renderChoiceOverlay(a: Api) {
   });
 
   // 刷新按钮
-  const rerollCount = g.rerolls > 0 ? g.rerolls : g.adRerollsLeft;
+  const rerollCount = g.rerolls > 0 ? g.rerolls : g.save.market.tickets || g.adRerollsLeft;
   if (rerollCount > 0) {
     const mode = platform.rewardMode('reroll');
-    const label = g.rerolls > 0 ? '换一批' : mode === 'ad' ? '看短片再换' : '再换一批';
-    const adStyle = g.rerolls <= 0;
+    const label = g.rerolls > 0 ? '换一批' : g.save.market.tickets ? '用重随券' : mode === 'ad' ? '看短片再换' : '再换一批';
+    const adStyle = g.rerolls <= 0 && !g.save.market.tickets;
     const tw = measure(label, 28, 700);
     const bw = tw + 132;
     const bx = (W - bw) / 2;
@@ -709,6 +721,15 @@ export function renderPause(a: Api) {
   });
   cy += 110;
 
+  text(hudState.formulas?'收起味觉反应':'查看味觉反应',x+w-8,cy+16,{size:25,weight:600,color:C.gold,align:'right'});
+  hot(x+w-240,cy-8,240,48,()=>{hudState.formulas=!hudState.formulas;});
+  if(hudState.formulas) {
+    cy+=40;
+    for(const row of reactionRows(g)) {
+      text(row,x+8,cy+20,{size:25,weight:500,color:row.startsWith('已')?'#83dba5':C.muted});
+      cy+=44;
+    }
+  }
   // 已备主菜
   text('已备主菜', x + 4, cy + 16, { size: 27, weight: 700, color: C.accentInk });
   cy += 42;
@@ -1102,6 +1123,7 @@ export function renderReceipt(a: Api) {
   const cxMid = sheetX + sheetW / 2;
 
   // 标题 + 等级徽章
+  const story = receiptStory(g);
   const heading = receiptHeading(g.result);
   text(`${heading}`, cxMid, cy + 10, { size: 44, weight: 700, family: 'display', color: ink, align: 'center' });
   // 等级徽章
@@ -1112,6 +1134,8 @@ export function renderReceipt(a: Api) {
   text(`营业时刻 ${formatNightClock(g.time)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, cxMid, cy, { size: 21, weight: 500, family: 'mono', color: muted, align: 'center', maxWidth: viewW });
   cy += 40; // 下方 0.37 further
 
+  text(story.line,cxMid,cy,{size:25,weight:600,color:accent,align:'center',maxWidth:viewW});
+  cy+=40;
   // 喜报徽章
   if (hudState.bonusTags.length) {
     let bx = viewX;
@@ -1158,7 +1182,7 @@ export function renderReceipt(a: Api) {
   rows.push(['最高连喂', `${g.maxCombo} 连`]);
   if (g.perfectCount > 0) rows.push(['完美颠勺', `${g.perfectCount} 次`]);
   if (g.bursts > 0) rows.push(['锅气爆发', `${g.bursts} 次`]);
-  rows.push(['王牌菜品', g.ace]);
+  rows.push(['王牌菜品', g.totalDamage ? g.ace : '暂无'],...story.build);
   rows.push(['本局收入', `${g.coins} 金币`]);
   for (const [k, v] of rows) {
     text(k, viewX, cy + 18, { size: 25, weight: 500, color: muted });
@@ -1267,7 +1291,7 @@ export function renderReceipt(a: Api) {
   ui.ctx.strokeStyle = accent;
   ui.ctx.lineWidth = 5;
   ui.ctx.strokeRect(-168, -42, 336, 84);
-  text(g.title, 0, 2, { size: 40, weight: 700, family: 'display', color: accent, align: 'center' });
+  text(story.stamp, 0, 2, { size: 40, weight: 700, family: 'display', color: accent, align: 'center' });
   ui.ctx.restore();
   cy = stampY + 62;
 
@@ -1280,6 +1304,8 @@ export function renderReceipt(a: Api) {
   });
   cy += 60;
 
+  text(story.challenge,cxMid,cy+8,{size:24,weight:600,color:ink,align:'center'});
+  cy+=36;
   // 结语
   const allBook = save.book.every(Boolean);
   const foot = g.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');

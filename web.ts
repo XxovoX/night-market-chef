@@ -1,3 +1,6 @@
+import { receiptStory } from './web/receipt';
+import { Steamer, drawStallDetails, lotus } from './web/steamer';
+import { stallLabel, stallRows } from './web/market';
 import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
 import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { lowEndDevice } from './web/frame-budget';
@@ -16,7 +19,7 @@ import {
   MAX_MOD_LEVEL,
   MAX_SLOTS,
   MAX_WEAPON_LV,
-  MILESTONES,
+  MILESTONES, visit, collect, refreshDay, gift, jar, closestMedal,
   SYNERGY_INFO,
   Save,
   SynergyId,
@@ -69,7 +72,7 @@ import { drawBuffGlyph } from './web/renderer';
 import { ico, gameShell } from './web/modals';
 import {
   CHEF_ACTIVE_SHORT,
-  CHOICE_META,
+  choiceMark, recommend, reactionRows, CHOICE_META,
   recipeLabel,
   DIFF_SHORT,
   DISH_CARD_ROLES,
@@ -180,6 +183,8 @@ export function mountWebGame() {
   const bgm = new NightMarketBGM();
 
   let save = loadSave();
+  visit(save,true);
+  persistSave(save);
   const prefs = loadPrefs();
   const lowEnd = lowEndDevice();
   fx.budget.configure(!!prefs.smooth, lowEnd);
@@ -193,6 +198,8 @@ export function mountWebGame() {
   // 动态渲染清晰度（1 = 设备物理像素对齐，上限 1.5x；持续慢帧时最低降到 0.7）
   let renderQuality = 1;
   let lanternGlowGrad: CanvasGradient | null = null;
+  const steamer = new Steamer();
+  let nextVisit = 60000;
   let lastChoicesKey = '';
   let lastSlotKey = '';
   let lastSynHtml = '';
@@ -746,6 +753,8 @@ export function mountWebGame() {
     joy.active = false;
     joy.dx = 0;
     joy.dy = 0;
+    ($('formula') as HTMLDetailsElement).open=false;
+    $('formula-list').innerHTML=reactionRows(game).join('<br>');
     renderPauseBuild();
     pauseOverlay.classList.remove('hidden');
   }
@@ -856,7 +865,57 @@ export function mountWebGame() {
     });
   }
 
+  const stall = $('stall') as HTMLDialogElement;
+  const stallList = $('stall-list');
+  function renderStall() {
+    const offset = stallList.scrollTop;
+    $('stall-coins').textContent = '金币 ' + save.coins;
+    stallList.innerHTML = '';
+    for (const row of stallRows(save)) {
+      const el = document.createElement(row.choose === undefined ? 'div' : 'button');
+      el.className = 'stall-row' + (row.head ? ' head' : '') + (row.done ? ' done' : '');
+      el.textContent = row.title;
+      const value = document.createElement('span');
+      value.textContent = row.value;
+      el.append(value);
+      if (row.choose !== undefined)
+        el.onclick = () => {
+          const info = gift(save, row.choose);
+          if (!info) return;
+          sound.play('pickup_chest');
+          persistSave(save);
+          refreshMenu();
+        };
+      stallList.append(el);
+    }
+    stallList.scrollTop = offset;
+  }
+  function openStall(medals = false) {
+    refreshDay(save);
+    stall.showModal();
+    renderStall();
+    stallList.scrollTop = 0;
+    if (medals)
+      Array.from(stallList.children)
+        .find((el) => el.textContent?.startsWith('夜市勋章'))
+        ?.scrollIntoView();
+  }
+  $('stall-close').onclick = () => stall.close();
+  $('stall-open').onclick = () => openStall();
+  $('menu-goal').onclick = () => openStall(true);
+  $('jar').onclick = () => {
+    const info = collect(save);
+    if (!info) return openStall();
+    sound.play('pickup_coin');
+    persistSave(save);
+    refreshMenu();
+    showToast(info);
+  };
+
   function refreshMenu() {
+    refreshDay(save);
+    $('jar').textContent = jar(save) ? '收小费 +'+jar(save) : '小费罐';
+    $('stall-open').textContent = stallLabel(save);
     // 小红书容器展示官方分享与赞赏入口（赞赏需客户端 9.53.3+）
     $('btn-share-app').classList.toggle('hidden', !platform.hasXhsShare());
     syncXhsRewardEntry();
@@ -871,7 +930,7 @@ export function mountWebGame() {
     const coinChip = $('menu-coins');
     if (autoReward > 0) {
       persistSave(save);
-      showToast(`里程碑达成 · 自动入账 +${autoReward} 金币`);
+      showToast(`勋章达成 · 自动入账 +${autoReward} 金币`);
       coinChip.classList.remove('bump');
       void coinChip.offsetWidth;
       coinChip.classList.add('bump');
@@ -888,11 +947,12 @@ export function mountWebGame() {
 
     // 平时只保留一行低对比里程碑进度；没有可做的事时整行隐藏
     const goalEl = $('menu-goal');
-    const nextIdx = MILESTONES.findIndex((m, idx) => !save.claimed[idx]);
+    if (stall.open) renderStall();
+    const nextIdx = closestMedal(save);
     if (nextIdx >= 0) {
       const m = MILESTONES[nextIdx];
       const cur = Math.min(m.target, Math.max(0, m.progress(save)));
-      goalEl.textContent = `下个里程碑：${m.title}（${cur}/${m.target}）`;
+      goalEl.textContent = `勋章 · ${m.title}（${cur}/${m.target}）`;
       goalEl.classList.remove('hidden');
     } else {
       goalEl.textContent = '';
@@ -995,7 +1055,7 @@ export function mountWebGame() {
       btn.disabled = !unlocked;
       btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
       btn.setAttribute('aria-label', unlocked ? `${selected ? '当前摊主 ' : '选择摊主 '}${chef.name}：${chef.blurb}` : `${chef.name}未解锁：${chef.unlock}。${chef.blurb}`);
-      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img class="chef-portrait" src="${CHEF_CARTS[i]}" alt="" /></span><span class="starter-card-body"><span class="starter-card-name">${chef.name}</span><span class="starter-card-role">${unlocked ? `${chef.title} · ${chef.active}` : chef.unlock}</span><span class="starter-card-trait">${chef.blurb}</span></span>`;
+      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img class="chef-portrait" src="${CHEF_CARTS[i]}" alt="" /></span><span class="starter-card-body"><span class="starter-card-name">${chef.name}</span><span class="starter-card-role">${i===3 && !save.chefs[i] && unlocked ? `体验剩 ${save.market.trials} 局` : unlocked ? `${chef.title} · ${chef.active}` : chef.unlock}</span><span class="starter-card-trait">${chef.blurb}</span></span>`;
       btn.onclick = () => {
         if (!unlocked) return;
         sound.play('ui_tap');
@@ -1210,6 +1270,8 @@ export function mountWebGame() {
       difficultyIdx,
       save.chef || 0
     );
+    steamer.reset();
+    game.beginService();
     game.height = viewH;
     // 小红书小工具暂未接入激励广告：不提供广告额外刷新与免费复活，避免“免费次数”误导玩家
     if (platform.isXhsMiniTool() || platform.rewardMode('revive') === 'unavailable') {
@@ -1534,7 +1596,7 @@ export function mountWebGame() {
   $('btn-save-receipt').onclick = () => {
     sound.play('ui_tap');
     if (game && platform.isWechat()) {
-      platform.shareResult(`我在《${GAME_TITLE}》荣获「${game.title}」(${game.grade})，一局喂饱 ${game.fed} 人！`);
+      platform.shareResult(receiptStory(game).share);
     }
     if (inputMode === 'keyboard' && !platform.isWechat()) {
       const built = buildReceiptDataUrl(game, save);
@@ -1556,9 +1618,8 @@ export function mountWebGame() {
   };
   $('btn-post-note').onclick = async () => {
     sound.play('ui_tap');
-    const runChef = game ? CHARACTERS[game.characterId] || CHARACTERS[0] : CHARACTERS[0];
-    const title = `${GAME_TITLE}·${game?.grade || 'S'} 级战绩`;
-    const content = `我在《${GAME_TITLE}》用${runChef.name}喂饱 ${game?.fed || 0} 位食客，营业额 ${game?.coins || 0} 金币！来试试你能冲到第几名～`;
+    if (!game) return;
+    const {title,content}=receiptStory(game);
     const ok = await platform.xhsPostNote(title, content, lastReceiptDataUrl);
     showToast(ok ? '已打开笔记发布页' : '当前环境暂不支持发笔记');
   };
@@ -1699,7 +1760,7 @@ export function mountWebGame() {
       lastChoicesKey = '';
       updateHud();
     };
-    if (game.rerolls > 0) {
+    if (game.rerolls > 0 || save.market.tickets > 0) {
       if (game.reroll()) afterReroll();
       return;
     }
@@ -1776,7 +1837,8 @@ export function mountWebGame() {
   dashBtnEl.addEventListener('lostpointercapture', e => dashGesture.cancel(e.pointerId));
 
   window.addEventListener('keydown', (e) => {
-    if (updatesVisible()) return;
+    if (updatesVisible() || stall.open) return;
+    if (steamer.active) { steamer.skip(); return; }
     const k = e.key.toLowerCase();
     setInputMode('keyboard');
     keys.add(k);
@@ -1789,7 +1851,7 @@ export function mountWebGame() {
       if (k === '1' || k === '2' || k === '3') {
         const choice = game.choices[Number(k) - 1];
         if (choice !== undefined) commitChoice(choice);
-      } else if (k === 'r' && (game.rerolls > 0 || game.adRerollsLeft > 0)) {
+      } else if (k === 'r' && (game.rerolls > 0 || save.market.tickets > 0 || game.adRerollsLeft > 0)) {
         doReroll();
       }
       return;
@@ -1858,6 +1920,7 @@ export function mountWebGame() {
   };
   function hidePage() {
     if (hidden) return;
+    visit(save,false); persistSave(save);
     hidden = true;
     cancelAnimationFrame(frameId);
     autoPauseIfPlaying();
@@ -1866,6 +1929,8 @@ export function mountWebGame() {
   }
   function showPage() {
     if (!hidden || document.hidden) return;
+    visit(save,true); persistSave(save);
+    if (!game) refreshMenu();
     hidden = false;
     frameId = requestAnimationFrame(loop);
     autoPauseIfPlaying();
@@ -2155,7 +2220,7 @@ export function mountWebGame() {
     }
 
     // 开局单条顺序引导（触屏）：先滑动走位，再指向右下角颠勺冲刺；完成或 6 秒后自动淡出
-    if (inputMode === 'touch' && !game.choices.length && !game.result) {
+    if (game.firstRun && inputMode === 'touch' && !game.choices.length && !game.result) {
       if (dashedInRun || game.time > 6 || hintDismissed) {
         hintDismissed = true;
         touchGuideEl.classList.add('fade-out');
@@ -2196,14 +2261,18 @@ export function mountWebGame() {
 
     // 顶部固定单一消息位：博主挑衅 > 经营播报 > Boss 二阶段弹幕，同一时刻只显示一条
     let noticeText = '';
-    if (game.messageTime > 0 && game.notice) {
+    const pulse = game.time < game.pulseUntil;
+    dashBtnEl.classList.toggle('teach',pulse);
+    if (pulse) noticeText='冲刺躲开可触发完美颠勺';
+    else if (game.hintText) noticeText=game.hintText;
+    else if (game.messageTime > 0 && game.notice) {
       noticeText = game.notice;
     } else if (game.goldenHour) {
       noticeText = `夜市黄金档 · 经验×1.35 增益×1.5 · 剩 ${Math.max(1, Math.ceil(200 - game.time))}s`;
     } else if (game.rush > 0) {
       noticeText = `夜宵高峰 · 剩 ${Math.ceil(game.rush)}s`;
     }
-    if (game.tauntTime > 0 && game.tauntBanner) {
+    if (!pulse && !game.hintText && game.tauntTime > 0 && game.tauntBanner) {
       setText(rivalTextEl, game.tauntBanner);
       rivalBannerEl.classList.remove('hidden');
       hudNoticeEl.classList.add('hidden');
@@ -2234,13 +2303,13 @@ export function mountWebGame() {
       }
     }
 
-    const choicesKey = `${game.choices.join(',')}|${game.rerolls}|${game.adRerollsLeft}|${inputMode}`;
+    const choicesKey = `${game.level}|${game.freeDishRound}|${game.giftSerial}|${game.giftIndex}|${save.market.tickets}|${game.choices.join(',')}|${game.rerolls}|${game.adRerollsLeft}|${inputMode}`;
     if (choicesKey !== lastChoicesKey) {
       const wasHidden = levelOverlay.classList.contains('hidden');
       lastChoicesKey = choicesKey;
       if (game.choices.length) {
         hideEquipTip();
-        if (wasHidden) choiceUnlockAt = performance.now() + 260;
+        if (wasHidden || game.chest) choiceUnlockAt = performance.now() + 260;
         const hasBranchChoice = game.choices.some((c) => c >= BRANCH_BASE && c < BRANCH_BASE + WEAPON_COUNT * 2);
         const hexTitle =
           game.hexTier === 'prism' ? '三棱彩绝活' : game.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
@@ -2249,7 +2318,7 @@ export function mountWebGame() {
           : game.freeDishRound
             ? '多加一口灶 · 免费添菜'
             : game.chest
-              ? '大胃王赏菜'
+              ? game.giftTitle
               : hasBranchChoice
                 ? '秘方二选一'
                 : '添菜上新';
@@ -2260,10 +2329,10 @@ export function mountWebGame() {
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>';
         const rerollBtn = $('btn-reroll') as HTMLButtonElement;
         const rKeyHint = inputMode === 'keyboard' ? '<span class="key-cap">R</span>' : '';
-        if (game.rerolls > 0) {
+        if (game.rerolls > 0 || save.market.tickets > 0) {
           rerollBtn.classList.remove('hidden', 'ad-reroll');
-          rerollBtn.innerHTML = `${rerollSvg}<span>换一批</span><span class="reroll-count">${game.rerolls}</span>${rKeyHint}`;
-          rerollBtn.setAttribute('aria-label', `换一批菜牌，剩余 ${game.rerolls} 次`);
+          rerollBtn.innerHTML = `${rerollSvg}<span>${game.rerolls ? "换一批" : "用重随券"}</span><span class="reroll-count">${game.rerolls || save.market.tickets}</span>${rKeyHint}`;
+          rerollBtn.setAttribute('aria-label', `换一批菜牌，剩余 ${game.rerolls || save.market.tickets} 次`);
         } else if (game.adRerollsLeft > 0) {
           const rMode = platform.rewardMode('reroll');
           const rLabel = rMode === 'ad' ? '看短片再换' : '再换一批';
@@ -2278,7 +2347,9 @@ export function mountWebGame() {
 
         const list = $('choice-list');
         list.innerHTML = '';
+        const best = recommend(game);
         game.choices.forEach((cid, idx) => {
+          const mark = choiceMark(game!, cid);
           const m = CHOICE_META(game!, cid);
           const card = document.createElement('button');
           card.type = 'button';
@@ -2287,7 +2358,8 @@ export function mountWebGame() {
           card.innerHTML = `
             <span class="card-sheen" aria-hidden="true"></span>
             ${keyHint}
-            <div class="choice-badge">${m.badge}</div>
+            ${cid===best?'<div class="choice-recommended">推荐</div>':''}
+            <div class="choice-badge ${mark?'link':''}">${mark||m.badge}</div>
             <div class="choice-ico-wrap"><div class="choice-ico">${ico(m.icon, 'ico-lg')}</div></div>
             <div class="choice-name">${m.title}</div>
             <div class="choice-desc">${m.desc}</div>
@@ -2363,9 +2435,13 @@ export function mountWebGame() {
       $('rc-combo').textContent = `${game.maxCombo} 连`;
       $('rc-perfect').textContent = `${game.perfectCount} 次`;
       $('rc-fever').textContent = `${game.bursts} 次`;
-      $('rc-ace').textContent = game.ace;
+      const story=receiptStory(game);
+      $('rc-line').textContent=story.line;
+      $('rc-challenge').textContent=story.challenge;
+      $('rc-build').innerHTML=story.build.map(([key,value])=>`<div class="r-row"><span>${key}</span><span>${value}</span></div>`).join('');
+      $('rc-ace').textContent = game.totalDamage ? game.ace : '暂无';
       $('rc-coins').textContent = `${game.coins} 金币`;
-      $('rc-title').textContent = game.title;
+      $('rc-title').textContent = story.stamp;
 
       // 本局出摊阵容回显（主菜 + 调料）
       const loadoutEl = $('rc-loadout');
@@ -2908,6 +2984,7 @@ export function mountWebGame() {
     // 6. 玩家手绘小吃车
     ctx.save();
     ctx.translate(game.player.x, game.player.y);
+    if (game.guideBarrel) drawStallDetails(ctx,game);
     if (game.canPerfectDash) {
       const pPulse = 0.5 + 0.5 * Math.sin(now * 0.018);
       const pr = 68 + pPulse * 6;
@@ -2974,6 +3051,7 @@ export function mountWebGame() {
     if (activeCartSprite.complete && activeCartSprite.naturalWidth > 0) {
       const cartImg: CanvasImageSource = game.hurt > 0.12 ? (activeCartPack.flash ?? activeCartSprite) : activeCartSprite;
       ctx.drawImage(cartImg, -58, -58, 116, 116);
+      if (game.save.market.gifts >= 3) lotus(ctx,webSurface);
     } else {
       ctx.fillStyle = game.hurt > 0.12 ? '#ffffff' : '#fff3db';
       ctx.strokeStyle = '#241218';
@@ -3123,12 +3201,21 @@ export function mountWebGame() {
   if (document.hidden) hidePage();
   let hudAccum = 0;
 
+  const lid = $('steamer');
+  lid.onclick = () => steamer.skip();
   function loop(now: number) {
     if (hidden) return;
     if (!last) last = now;
     const rawDt = (now - last) / 1000;
     last = now;
     const dt = Math.min(0.05, Math.max(0, rawDt));
+    if (now >= nextVisit) {
+      nextVisit = now + 60000;
+      const changed = refreshDay(save);
+      visit(save,false);
+      persistSave(save);
+      if (changed && !game) refreshMenu();
+    }
 
     const playing = !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive);
     if (playing) fx.sampleFrame(rawDt * 1000);
@@ -3212,7 +3299,7 @@ export function mountWebGame() {
     bgm.tick(dt, sound.ctx, playing && !paused, sound.muted, !!(game && game.fever > 0), sound.getSample('bgm'));
 
     // 仅战斗与关底烟花演出逐帧重绘；暂停、三选一、弹窗、结算与首页时把画布刷新降到 10fps / 跳过
-    const activeScene = playing || victoryPhase === 'playing';
+    const activeScene = playing || victoryPhase === 'playing' || steamer.active;
     if (!menuCover) {
       if (activeScene) {
         idleSceneAccum = 0;
@@ -3226,6 +3313,17 @@ export function mountWebGame() {
       }
     }
     hudAccum += dt;
+    if (game?.choices.length && game.chest && game.giftIndex === 1 && !game.freeDishRound) {
+      if (steamer.draw(game, ctx, now, VIEW_W, viewH)) {
+        lid.classList.remove('hidden');
+        levelOverlay.classList.add('hidden');
+        choiceUnlockAt = performance.now() + 260;
+        lastChoicesKey = '';
+        frameId = requestAnimationFrame(loop);
+        return;
+      }
+    }
+    if (!lid.classList.contains('hidden')) { lid.classList.add('hidden'); drawScene(now); }
     if (game && (hudAccum >= 0.095 || game.choices.length > 0 || !!game.result || game.pendingRevive)) {
       hudAccum = 0;
       updateHud();

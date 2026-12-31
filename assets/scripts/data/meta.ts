@@ -36,7 +36,10 @@ export const DIFFICULTIES: IDifficulty[] = [
   { id: 2, name: '网红不夜城', desc: '食客胃口 1.55x · 移速 1.15x · 金币 1.8x', hpMul: 1.55, spdMul: 1.15, coinMul: 1.8, badge: '地狱' },
 ]
 
+export const MEDAL_BUDGET = 800
+export const medalGroups = ['新手开摊','经营成长','操作影帝','风味宗师']
 export interface IMilestone {
+  stamp?: string
   id: number
   title: string
   reward: number
@@ -49,4 +52,40 @@ export const MILESTONES: IMilestone[] = [
   { id: 1, title: '累计触发 2 次锅气爆发', reward: 80, target: 2, progress: (s) => s.totalBursts },
   { id: 2, title: '合成点亮 1 道招牌套餐', reward: 120, target: 1, progress: (s) => s.book.filter(Boolean).length },
   { id: 3, title: '喂服 500 万粉毒舌博主', reward: 200, target: 1, progress: (s) => s.wins },
+  { id: 4, title: '累计喂饱 500 人', target: 500, reward: 80, progress: (s) => s.totalFed },
+  { id: 5, title: '累计喂饱 2000 人', target: 2000, reward: 100, progress: (s) => s.totalFed },
+  { id: 6, title: '累计喂饱 10000 人', target: 10000, reward: 150, progress: (s) => s.totalFed },
+  { id: 7, title: '累计锅气爆发 10 次', target: 10, reward: 100, progress: (s) => s.totalBursts },
+  { id: 8, title: '累计锅气爆发 30 次', target: 30, reward: 100, progress: (s) => s.totalBursts },
+  { id: 9, title: '点亮 4 道招牌套餐', target: 4, reward: 120, progress: (s) => s.book.filter(Boolean).length },
+  { id: 10, title: '点亮 8 道招牌套餐', target: 8, reward: 120, progress: (s) => s.book.filter(Boolean).length },
+  { id: 11, title: '解锁 6 位摊主', target: 6, reward: 120, progress: (s) => s.chefs.filter(Boolean).length },
+  { id: 12, title: '通关进阶档', target: 1, reward: 180, progress: (s) => +s.clears[1] },
+  { id: 13, title: '通关地狱档', target: 1, reward: 240, progress: (s) => +s.clears[2], stamp: '不夜城销冠' },
+  { id: 14, title: '单局完美颠勺 5 次', target: 5, reward: 100, progress: (s) => s.market.best[0] },
+  { id: 15, title: '单局骑手撞桶 3 次', target: 3, reward: 200, progress: (s) => s.market.best[1], stamp: '骑手克星' },
+  { id: 16, title: '单局诱使博主入镜 2 次', target: 2, reward: 180, progress: (s) => s.market.best[2], stamp: '镜头大师' },
+  { id: 17, title: '单局 150 连喂', target: 150, reward: 100, progress: (s) => s.market.best[3] },
+  { id: 18, title: '大胃王出场至喂饱无伤', target: 1, reward: 150, progress: (s) => s.market.best[4] },
+  { id: 19, title: '单局 500 连喂', target: 500, reward: 150, progress: (s) => s.market.best[3] },
+  { id: 20, title: '单局完美颠勺 10 次', target: 10, reward: 180, progress: (s) => s.market.best[0], stamp: '颠勺影帝' },
+  { id: 21, title: '骑手撞桶 1 次', target: 1, reward: 80, progress: (s) => s.market.best[1] },
+  { id: 22, title: '单局触发 3 种反应', target: 3, reward: 140, progress: (s) => s.market.best[5] },
+  { id: 23, title: '单局进化 3 道招牌', target: 3, reward: 160, progress: (s) => s.market.best[6], stamp: '西湖满汉全席' },
+  { id: 24, title: '单局点亮 2 个黄金配方', target: 2, reward: 160, progress: (s) => s.market.best[7], stamp: '黄金大厨' },
+  { id: 25, title: '用 2 位摊主通关杭州', target: 2, reward: 100, progress: (s) => s.stamps.filter(x => x.endsWith('@hangzhou')).length },
+  { id: 26, title: '用 4 位摊主通关杭州', target: 4, reward: 200, progress: (s) => s.stamps.filter(x => x.endsWith('@hangzhou')).length },
+  { id: 27, title: '用 6 位摊主通关杭州', target: 6, reward: 300, progress: (s) => s.stamps.filter(x => x.endsWith('@hangzhou')).length, stamp: '六味传奇' },
+  { id: 28, title: '累计触发 100 次反应', target: 100, reward: 120, progress: (s) => s.tasteReactions },
+  { id: 29, title: '累计触发 1000 次反应', target: 1000, reward: 120, progress: (s) => s.tasteReactions },
 ]
+
+export function closestMedal(s: Save) {
+  let best = -1, ratio = -1
+  for (const m of MILESTONES) {
+    if (s.claimed[m.id]) continue
+    const value = Math.min(1,m.progress(s)/m.target)
+    if (value > ratio) { best = m.id; ratio = value }
+  }
+  return best
+}

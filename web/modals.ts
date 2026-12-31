@@ -80,6 +80,8 @@ export function gameShell(): string {
         <div class="menu-top">
           <div class="menu-bar">
             <div class="menu-chip" id="menu-coins" aria-label="当前金币">${ico(UI_ICONS.coin, 'ico-sm')}<span class="menu-coin-val">0</span></div>
+            <button type="button" class="menu-chip" id="jar">小费罐</button>
+            <button type="button" class="menu-chip" id="stall-open">今日委托</button>
           </div>
           <div class="menu-hero" id="menu-city">
             <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
@@ -120,7 +122,7 @@ export function gameShell(): string {
                 <span class="starter-pick-go" id="starter-pick-go"><i class="starter-chev" aria-hidden="true">›</i></span>
               </button>
             </div>
-            <div class="menu-goal hidden" id="menu-goal"></div>
+            <button type="button" class="menu-goal hidden" id="menu-goal"></button>
           </div>
           <div class="menu-footer" id="menu-footer">
             <div class="menu-foot-row">
@@ -139,6 +141,13 @@ export function gameShell(): string {
         </div>
       </div>
 
+      <dialog id="stall" aria-labelledby="stall-title">
+        <div class="modal-box">
+          <div class="modal-head"><h2 class="modal-title" id="stall-title">今日营业</h2><span class="modal-meta" id="stall-coins"></span><button class="modal-close" type="button" aria-label="关闭今日营业" id="stall-close">×</button></div>
+          <div class="modal-body" id="stall-list"></div>
+        </div>
+      </dialog>
+      <div class="overlay hidden" id="steamer"></div>
       <dialog id="updates" aria-labelledby="updates-title">
         <div class="modal-box">
           <div class="modal-head"><h2 class="modal-title" id="updates-title">更新日志</h2><button class="modal-close" type="button" aria-label="关闭更新日志" data-close>×</button></div>
@@ -231,6 +240,7 @@ export function gameShell(): string {
               <div class="pause-stat"><div class="pause-stat-v" id="ps-fed">0 人</div><div class="pause-stat-k">已喂饱</div></div>
               <div class="pause-stat"><div class="pause-stat-v" id="ps-coins">0 金币</div><div class="pause-stat-k">本局收入</div></div>
             </div>
+            <details id="formula"><summary>味觉反应</summary><div id="formula-list"></div></details>
             <div class="pause-section-title">已备主菜</div>
             <div class="build-list" id="ps-weapons"></div>
             <div class="pause-section-title hidden" id="ps-spices-title">已备调料</div>
@@ -264,6 +274,7 @@ export function gameShell(): string {
           <div class="receipt-scroll">
             <div class="receipt" id="receipt-card">
               <h2><span id="rc-heading">夜市销冠小票</span><span class="grade-badge" id="rc-grade">S</span></h2>
+              <div class="sub" id="rc-line"></div>
               <div class="sub" id="rc-sub">营业时刻 19:00 · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
               <div class="r-bonuses hidden" id="rc-bonuses"></div>
               <div class="sep"></div>
@@ -276,6 +287,7 @@ export function gameShell(): string {
               <div class="r-row" id="rc-row-perfect"><span>完美颠勺</span><span id="rc-perfect">0 次</span></div>
               <div class="r-row" id="rc-row-fever"><span>锅气爆发</span><span id="rc-fever">0 次</span></div>
               <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
+              <div id="rc-build"></div>
               <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
               <div class="sep"></div>
               <div class="r-loadout" id="rc-loadout"></div>
@@ -285,7 +297,7 @@ export function gameShell(): string {
               </button>
               <div class="r-dmg-panel hidden" id="rc-damage-panel"></div>
               <div class="stamp" id="rc-title">夜市新锐摊主</div>
-              <div class="barcode"></div>
+              <div class="barcode"></div><div class="sub" id="rc-challenge"></div>
               <div class="sub" id="rc-foot" style="margin-bottom:0">感谢光临 · 欢迎明天继续来吃</div>
             </div>
           </div>

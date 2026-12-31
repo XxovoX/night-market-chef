@@ -1,5 +1,5 @@
-import { CHARACTERS, CURRENT_CITY, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
-import { DISH_SHORT_NAMES, GAME_TITLE } from './meta';
+import { pairReaction, SYNERGY_INFO, MILESTONES, HEX_AUGMENTS, CHARACTERS, CURRENT_CITY, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
+import { formulas, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from './meta';
 
 export function formatNightClock(sec: number): string {
   const totalMin = 19 * 60 + Math.floor(sec);
@@ -39,6 +39,7 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   const dmgReport = game.getDamageReport();
   const dmgRows = dmgReport.filter((r) => r.damage > 0);
   const showDiff = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id)).length > 1 || game.difficulty > 0;
+  const story = receiptStory(game);
   const rows: [string, string][] = [];
   const chef = CHARACTERS[game.characterId] || CHARACTERS[0];
   if (showDiff) rows.push(['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`]);
@@ -49,12 +50,12 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   rows.push(['最高连喂', `${game.maxCombo} 连`]);
   if (game.perfectCount > 0) rows.push(['完美颠勺', `${game.perfectCount} 次`]);
   if (game.bursts > 0) rows.push(['锅气爆发', `${game.bursts} 次`]);
-  rows.push(['王牌菜品', game.ace]);
+  rows.push(['王牌菜品', game.totalDamage ? game.ace : '暂无'],...story.build);
   rows.push(['本局收入', `${game.coins} 金币`]);
 
-  const tableTop = 186 + rows.length * 46;
+  const tableTop = 218 + rows.length * 46;
   const tableEnd = tableTop + 72 + Math.max(1, dmgRows.length) * 32 + 10;
-  const canvasHeight = Math.max(820, tableEnd + 224);
+  const canvasHeight = Math.max(820, tableEnd + 254);
   const c = document.createElement('canvas');
   c.width = 560;
   c.height = canvasHeight;
@@ -98,13 +99,14 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   g.lineWidth = 2;
   g.setLineDash([8, 6]);
   g.beginPath();
-  g.moveTo(54, 146);
-  g.lineTo(506, 146);
+  g.fillText(story.line, 280, 150, 452);
+  g.moveTo(54, 178);
+  g.lineTo(506, 178);
   g.stroke();
 
   g.setLineDash([]);
   rows.forEach(([k, v], idx) => {
-    const y = 194 + idx * 46;
+    const y = 226 + idx * 46;
     g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
     g.font = '400 20px "Geist", "PingFang SC", sans-serif';
     g.textAlign = 'left';
@@ -112,7 +114,7 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
     g.fillStyle = isBlackGold ? '#fff4d6' : '#181818';
     g.font = '600 20px "Geist", "PingFang SC", sans-serif';
     g.textAlign = 'right';
-    g.fillText(v, 502, y);
+    g.fillText(v, 502, y, 330);
   });
 
   // 各菜品投喂输出明细（数值 + 占比 + 比例条）：完整导出到晒单小票，和结算页可展开面板一致
@@ -132,7 +134,7 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
     g.fillStyle = isBlackGold ? '#f5dca0' : '#6a6a6a';
     g.textAlign = 'center';
     g.font = '500 15px "Geist", "PingFang SC", sans-serif';
-    g.fillText(`本局阵容：${loadout}`, 280, tableTop + 30);
+    g.fillText(`本局阵容：${loadout}`, 280, tableTop + 30, 452);
   }
 
   const detailHeadY = tableTop + 60;
@@ -177,7 +179,7 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   g.fillStyle = isBlackGold ? '#ffd65a' : '#c9372c';
   g.textAlign = 'center';
   g.font = '400 30px "Smiley Sans", "PingFang SC", sans-serif';
-  g.fillText(game.title, 0, 10);
+  g.fillText(story.stamp, 0, 10);
   g.restore();
 
   // 底部条形码
@@ -193,7 +195,8 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
   g.textAlign = 'center';
   g.font = '400 16px "Geist", "PingFang SC", sans-serif';
-  g.fillText(game.hookLine || `${GAME_TITLE} · 欢迎明天继续来吃`, 280, barTop + 72);
+  g.fillText(story.challenge,280,barTop+64);
+  g.fillText(game.hookLine || `${GAME_TITLE} · 欢迎明天继续来吃`, 280, barTop + 96, 452);
 
   return {
     dataUrl: c.toDataURL('image/png'),
@@ -201,3 +204,69 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   };
 }
 
+
+// 各端展示与导出共用同一份战绩。只和本人同档历史比较，不把本地前八榜当作全服分布。
+const stories = new WeakMap<Game, ReturnType<typeof makeStory>>();
+export function receiptStory(game: Game) {
+  const known = stories.get(game);
+  if (known) return known;
+  const story = makeStory(game);
+  if (game.result) stories.set(game, story);
+  return story;
+}
+function makeStory(game: Game) {
+  const won = game.result === '夜市销冠';
+  const ace = game.getDamageReport().find((r) => r.isAce);
+  const lead = ace ? DISH_SHORT_NAMES[ace.id] : DISH_SHORT_NAMES[game.starterWeapon];
+  const branch = ace && recipeLabel(game, ace.id);
+  const skills = HEX_AUGMENTS.filter((h, i) => game.hexes[i] && h.tier !== 'silver')
+    .sort((a, b) => Number(b.tier === 'prism') - Number(a.tier === 'prism'))
+    .slice(0, 2);
+  const build: [string, string][] = [];
+  const traits: string[] = [];
+  for (const tag of ['spicy', 'fresh', 'street'] as const) {
+    const lv = game.synergyLevel(tag);
+    if (lv) traits.push(SYNERGY_INFO[tag].name.slice(0, 2) + lv + '件');
+  }
+  for (const [a, b, , name] of formulas) {
+    const reaction = pairReaction(a, b);
+    if (reaction && game.flavours.has(reaction)) traits.push(name);
+  }
+  if (traits.length) build.push(['本局流派', traits.slice(0, 2).join(' · ')]);
+  if (branch) build.push(['王牌秘方', branch]);
+  if (skills.length) build.push(['关键绝活', skills.map((h) => h.name).join(' · ')]);
+  const earned = MILESTONES.filter((m) => m.stamp && m.progress(game.save) >= m.target);
+  const stamp = earned.find((m) => !game.save.claimed[m.id])?.stamp || earned.pop()?.stamp || game.title;
+  const line =
+    game.percentile ||
+    (won
+      ? game.revived
+        ? '续摊逆转，博主也说真香'
+        : '一命喂服毒舌博主'
+      : game.maxCombo > 1
+        ? '最高连喂 ' + game.maxCombo + ' 人'
+        : '西湖夜市 · 喂饱 ' + game.fed + ' 人');
+  const score = ace ? ace.name + ' 扛了 ' + ace.share + '% 的投喂量。' : '';
+  const headline = won
+    ? [lead + '让毒舌博主改口了', '西湖夜市，靠' + lead + '拿下销冠', '谁说杭州是美食荒漠？'][
+        (ace?.id ?? game.starterWeapon) % 3
+      ]
+    : game.result === '提前打烊'
+      ? '今天的西湖夜市就摆到这儿'
+      : game.maxCombo >= 50
+        ? '连喂 ' + game.maxCombo + ' 人还是忙翻了'
+        : lead + '摊主忙到打烊';
+  const challenge = '来挑战 · 喂饱 ' + (game.fed + 1) + ' 人';
+  const title = headline.slice(0, 20);
+  const content =
+    '我用' +
+    CHARACTERS[game.characterId].name +
+    '在西湖边喂饱了 ' +
+    game.fed +
+    ' 人，' +
+    (won ? '博主终于说真香！' : game.result === '提前打烊' ? '提前收摊，晒晒菜单。' : '最后还是忙不过来了。') +
+    score +
+    build.map(([k, v]) => (k === '本局流派' ? '这局打出了' : k + '选了') + v + '。').join('') +
+    '换你摆摊，能超过我吗？\n#杭州美食荒漠 #真香幸存者 #摸鱼小游戏 #西湖夜市';
+  return { line, build, stamp, title, content, challenge, share: title + '｜《真香幸存者》' + challenge };
+}

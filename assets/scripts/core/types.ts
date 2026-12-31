@@ -268,6 +268,8 @@ export class SpatialGrid {
 }
 
 export interface Save {
+  market: ReturnType<typeof import('../save/market').readMarket>
+  tipsSeen: number
   coins: number
   wins: number
   totalFed: number

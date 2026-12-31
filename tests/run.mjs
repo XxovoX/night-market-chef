@@ -1669,19 +1669,31 @@ for (let w = 0; w < WEAPON_COUNT; w++) {
   assert.equal(e.hp, 710, '易伤合计不得突破 65% 上限');
 }
 assert.deepEqual(mod.HEX_ROUND_LEVELS, [2, 7, 12]);
-for (const lv of [7, 12]) {
+for (const lv of [7, 12]) for (const [roll, count] of [[0.2, 1], [0.9, 2], [0.99, 3]]) {
   const g = new Game(restore(null));
   g.weapons[0] = 5; g.passives[0] = 1;
   g.level = lv - 1; g.xp = g.need; g.offer();
   assert.ok(g.choices.includes(16));
   assert.ok(!g.hexRound);
-  g.boxes = 1; g.choose(16);
+  const original = Math.random;
+  try {
+    Math.random = () => { Math.random = original; return roll; };
+    g.boxes = 1; g.choose(16);
+  } finally {
+    Math.random = original;
+  }
+  assert.equal(g.giftCount, count);
   assert.ok(g.chest && !g.hexRound);
   const shown = g.choices.filter(id => mod.HEX_INDEX[id] !== undefined);
   assert.equal(shown.length, 1);
   assert.deepEqual([...g.seenHexes], shown, '只给实际展示过的宝箱卡降权');
   g.choose(shown[0]);
   if (g.freeDishRound) g.choose(g.choices[0]);
+  for (let n = 2; n <= count; n++) {
+    assert.ok(g.chest && g.giftIndex === n && !g.hexRound);
+    g.choose(g.choices.find(id => id !== 98));
+  }
+  assert.equal(g.choices.length, 0);
   g.xp = g.need; g.offer();
   assert.ok(g.hexRound && g.level === lv + 1, '进化和宝箱不能吞专场');
   if (lv === 12) assert.notEqual(g.hexTier, 'silver');
@@ -2389,7 +2401,202 @@ gBossEcon.hit(gBossEcon.boss, 0, 999999);
 assert.equal(gBossEcon.result, '夜市销冠');
 assert.ok(gBossEcon.coins >= coinsBeforeKillBoss + 80, '喂服关底 Boss 应发放通关营业额赏金');
 const maxMilestones = MILESTONES.reduce((sum, m) => sum + m.reward, 0);
-assert.ok(maxMilestones < singleMaxCost * 0.15, '里程碑一次性金币不得直接冲垮局外成长曲线');
+assert.ok(maxMilestones < singleMaxCost * mod.mods.length * 0.15, '全部勋章奖励须低于全车改造成本的15%');
+assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不得直接冲垮局外成长曲线');
+
+// 摊位进度只在本地存档生效，老档原四项不能重领。
+{
+  const { visit, collect, jar, gift, orders, refreshDay, closestMedal, MILESTONE_IDS } = mod;
+  assert.equal(MILESTONES.length, 30);
+  assert.equal(new Set(MILESTONE_IDS).size, 30);
+  const old = restore(JSON.stringify({ version: 2, claimed: MILESTONE_IDS.slice(0, 4), totalFed: 10000 }));
+  assert.equal(old.market.starter, false);
+  assert.equal(gift(old), '');
+  assert.equal(closestMedal(old), 4);
+  assert.deepEqual(restore(serializeSave(old)).claimed, old.claimed);
+  const rich = restore(serializeSave(old));
+  Object.assign(rich, { wins: 30, totalBursts: 100, tasteReactions: 5000 });
+  rich.book.fill(true);
+  rich.clears.fill(true);
+  rich.chefs.fill(true);
+  rich.market.best.fill(500);
+  rich.stamps = mod.CHARACTER_IDS.map((id) => id + '@hangzhou');
+  for (let n = 0; n < 8; n++) {
+    const start = rich.coins;
+    for (const medal of MILESTONES) claimMilestone(rich, medal.id);
+    assert.ok(rich.coins - start <= mod.MEDAL_BUDGET, '一次自动入账不能突破单局上限');
+    const run = new Game(rich);
+    run.fed = 10;
+    run.finish('提前打烊');
+  }
+  assert.ok(rich.claimed.every(Boolean), '30 枚勋章都必须可获且可领');
+  const s = restore(null);
+  const hour = 3600000,
+    day = 24 * hour,
+    now = new Date(2026, 0, 2, 1).getTime();
+  visit(s, true, now);
+  visit(s, false, now + hour);
+  assert.equal(jar(s), 0);
+  visit(s, true, now + 2 * hour);
+  assert.equal(jar(s), 20);
+  visit(s, true, now + hour);
+  assert.equal(jar(s), 20);
+  visit(s, true, now + 18 * hour);
+  assert.equal(jar(s), 240);
+  assert.ok(collect(s, true, now + 18 * hour));
+  assert.equal(collect(s, true, now + 18 * hour), '');
+  assert.equal(s.coins, 480);
+  assert.equal(s.market.tickets, 1);
+  assert.equal(collect(s, false, now + 18 * hour), '');
+  assert.ok(gift(s, -1, now + 18 * hour));
+  assert.equal(gift(s, -1, now + 18 * hour), '');
+  assert.equal(gift(s, -1, now), '');
+  for (let i = 1; i < 6; i++) assert.ok(gift(s, -1, now + i * day));
+  assert.equal(s.market.tickets, 0);
+  assert.equal(gift(s, 0, now + 6 * day), '');
+  assert.ok(gift(s, 5, now + 6 * day));
+  assert.ok(s.chefs[5]);
+  assert.equal(gift(s, 2, now + 7 * day), '');
+  s.chef = 3;
+  for (let i = 1; i >= 0; i--) {
+    const trial = new Game(s);
+    trial.beginService();
+    trial.beginService();
+    assert.equal(trial.characterId, 3);
+    assert.equal(s.market.trials, i);
+    assert.equal(s.chefs[3], false);
+  }
+  assert.equal(new Game(restore(serializeSave(s))).characterId, 0);
+  const nowSave = restore(null);
+  refreshDay(nowSave);
+  const list = orders(nowSave);
+  assert.equal(new Set(list.map((t) => t[0])).size, 3);
+  assert.deepEqual(list, orders(restore(serializeSave(nowSave))));
+  for (let i = 0; i < 2; i++) {
+    const run = new Game(nowSave);
+    for (const [key, , goal] of list) run[key] = goal;
+    run.finish('提前打烊');
+    run.bankRunProgress();
+  }
+  assert.equal(nowSave.coins, 240);
+  assert.equal(nowSave.market.tickets, 1);
+  const draw = new Game(nowSave);
+  draw.choices = [0, 1, 4];
+  draw.rerolls = 0;
+  assert.ok(draw.reroll());
+  assert.equal(nowSave.market.tickets, 0);
+  assert.equal(draw.adRerollsLeft, 2);
+  refreshDay(nowSave, Date.now() + 2 * day);
+  assert.deepEqual(nowSave.market.counts, [0, 0, 0]);
+}
+{
+  const util = await build({
+    stdin: { contents: "export * from './web/meta';export * from './web/receipt'", resolveDir: process.cwd() },
+    bundle: true,
+    format: 'esm',
+    write: false,
+  });
+  const { choiceMark, reactionRows, recommend, receiptStory } = await import(
+    'data:text/javascript;base64,' + Buffer.from(util.outputFiles[0].text).toString('base64')
+  );
+  const s = restore(null);
+  const run = new Game(s);
+  assert.equal(run.nextBarrel, 15);
+  run.beginService();
+  run.facing = Math.PI / 2;
+  run.time = 6;
+  run.schedule(0.02);
+  assert.equal(run.nextBarrel, 39);
+  assert.equal(run.guideBarrel.y, run.player.y + 170);
+  assert.equal(
+    run.guests.items.filter((e) => e.kind === 0 && Math.hypot(e.x - run.guideBarrel.x, e.y - run.guideBarrel.y) < 56)
+      .length,
+    4,
+  );
+  run.grid.rebuild(run.guests.items);
+  run.time = 8;
+  run.schedule(0.02);
+  assert.ok(run.loot.items.some((item) => item.label === 'buff_chili_oil'));
+  run.time = 12;
+  run.schedule(0.02);
+  run.offer();
+  assert.equal(run.level, 2);
+  assert.ok(run.choices.includes(recommend(run)));
+  run.time = 25;
+  run.schedule(0.02);
+  assert.ok(run.guests.items.some((e) => e.kind === 4 && e.wait > 0));
+  assert.equal(run.pulseUntil, 27);
+  run.time = 28;
+  for (const bit of [1, 2, 4, 8]) {
+    run.hint(bit);
+    run.stepHints(3);
+    assert.ok(run.hintText);
+  }
+  const replay = new Game(restore(serializeSave(s)));
+  replay.beginService();
+  assert.equal(replay.nextBarrel, 15);
+  for (const bit of [1, 2, 4, 8]) replay.hint(bit);
+  replay.stepHints(1);
+  assert.equal(replay.hintText, '');
+  assert.match(choiceMark(run, 1), /蒸汽/);
+  assert.match(choiceMark(run, 4), /重辣/);
+  run.weapons[0] = 4;
+  for (const id of [10, 62]) assert.match(choiceMark(run, id), /烤串进化/);
+  run.weapons[1] = 1;
+  assert.equal(reactionRows(run).filter((row) => row.startsWith('已')).length, 1);
+  assert.equal(choiceMark(run, 3).includes('蒸汽'), false);
+  assert.equal(run.output[2], 0, '首桶不能让未上场的火锅变成王牌');
+  run.flavours.add('steam');
+  run.output[0] = 40;
+  run.output[1] = 60;
+  run.weaponBranch[1] = 1;
+  run.hexes[14] = true;
+  run.fed = 50;
+  s.market.history[0] = [10, 50, 40, 60];
+  run.finish('提前打烊');
+  const story = receiptStory(run);
+  assert.match(story.line, /50%/);
+  assert.match(story.content, /60%/);
+  assert.match(story.content, /滚烫蒸汽/);
+  assert.ok(story.content.includes(mod.BRANCH_NAME[1][0]) && story.content.includes(HEX_AUGMENTS[14].name));
+  assert.deepEqual(receiptStory(run), story);
+  assert.equal(s.market.history[0].length, 5);
+  const original = Math.random;
+  try {
+    for (const [roll, count] of [
+      [0.2, 1],
+      [0.9, 2],
+      [0.99, 3],
+      [0.149, 3],
+    ]) {
+      const g = new Game(restore(null));
+      g.hp = 30;
+      g.boxes = 1;
+      g.xp = g.need;
+      let first = true;
+      Math.random = () => {
+        if (!first) return original();
+        first = false;
+        return roll;
+      };
+      g.offer();
+      const hp = count === 3 ? 55 : 30;
+      assert.equal(g.giftCount, count);
+      assert.equal(g.hp, hp);
+      g.reroll();
+      for (let i = 1; i <= count; i++) {
+        assert.equal(g.giftIndex, i);
+        assert.equal(g.giftSerial, 1);
+        assert.equal(g.level, 1);
+        g.choose(g.choices.find((c) => c < 16) ?? g.choices[0]);
+      }
+      assert.equal(g.level, 2, '礼盒发完还要结算经验升级');
+      assert.equal(g.chest, false);
+    }
+  } finally {
+    Math.random = original;
+  }
+}
 
 // 30. 更新日志与已读状态守卫：三端各自独立、日期倒序、关闭后不再重复弹出且旧版不覆盖新版
 for (const f of ['assets/scripts/updates.ts', 'web/updates.ts', 'wx/updates.ts']) {

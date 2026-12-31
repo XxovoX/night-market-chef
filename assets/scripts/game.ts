@@ -17,3 +17,5 @@ export * from './core/types'
 export * from './core/WeaponEngine'
 export * from './save/migration'
 export { Game } from './core/Engine'
+
+export * from './save/market'

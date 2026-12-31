@@ -126,5 +126,5 @@ export function syncCharacterUnlocks(save: Save) {
 }
 
 export function isCharacterUnlocked(save: Save, index: number): boolean {
-  return index >= 0 && index < CHARACTER_COUNT && save.chefs[index] === true
+  return index >= 0 && index < CHARACTER_COUNT && (save.chefs[index] === true || (index === 3 && save.market.trials > 0))
 }

@@ -11,6 +11,8 @@ import {
   type HexOfferContext,
   type HexTier,
 } from '../data/augments'
+import { refreshDay, settleMarket } from '../save/market'
+import { isCharacterUnlocked } from '../data/characters'
 import { pairReaction, type ReactionId } from '../data/reactions'
 import { gambleHexesOpen, isAdvancedSpiceUnlocked, mechanismHexesOpen, nextRunHook, stampId, unlockKeys } from '../data/unlocks'
 import { BOSS_PRESSURE, CAMERA_ATTACKS, CAMERA_MOVES, type CameraShot, SELFIE, SWEEP_HALF_WIDTH, sweepAngle, ENEMY_STATS, PRAISES, TAUNTS, WAVE_TABLE } from '../data/combat'
@@ -97,6 +99,24 @@ export class Game {
   gotCat = false
   result = ''
   choices: number[] = []
+  firstRun = false
+  guideBarrel?: Thing
+  pulseUntil = 0
+  private queuedHints = 0
+  private hintLeft = 0
+  hintText = ''
+  riderHits = 0
+  cameraHits = 0
+  cleanElite = false
+  private damageSerial = 0
+  flavours = new Set<ReactionId>()
+  percentile = ''
+  revived = false
+  giftCount = 0
+  giftIndex = 0
+  giftSerial = 0
+  private openingTier?: HexTier
+  private startedService = false
   boxes = 0
   chest = false
   notice = ''
@@ -287,7 +307,7 @@ export class Game {
     this.waveShape = this.difficulty && rand(1) < 0.5 ? 'arc' : 'flank'
     this.firstCombo = this.difficulty && rand(1) < 0.5 ? 'sweep' : 'burst'
     const requested = characterId < 0 ? save.chef || 0 : characterId | 0
-    const cid = save.chefs && save.chefs[requested] ? requested : 0
+    const cid = isCharacterUnlocked(save,requested) ? requested : 0
     this.characterId = Math.max(0, Math.min(CHARACTERS.length - 1, cid))
     this.max = this.hp = 100 + 15 * (save.mods[3] || 0) + (sw === 1 ? 30 : 0)
     const kit = CHARACTERS[this.characterId]
@@ -302,6 +322,50 @@ export class Game {
     this.weapons = Array.from({ length: WEAPON_COUNT }, (_, i) => (i === sw ? 1 : 0))
     this.unlockSnap = new Set(unlockKeys(this.save))
     this.say(CURRENT_CITY.introLine)
+  }
+
+  // 只有玩家确认出摊才消耗体验次数和新档首局，构建预览及数值模拟不消耗。
+  beginService() {
+    if (this.startedService) return
+    this.startedService = true
+    const m = this.save.market
+    refreshDay(this.save)
+    this.firstRun = m.starter && !m.started && !this.save.totalFed && !this.difficulty
+    if (this.firstRun) this.nextBarrel = 6
+    m.started = true
+    if (this.characterId === 3 && !this.save.chefs[3] && m.trials) m.trials--
+    this.persist()
+  }
+
+  hint(bit: number) {
+    if (!(this.save.tipsSeen & bit)) this.queuedHints |= bit
+  }
+
+  private stepHints(dt: number) {
+    if (this.time < this.pulseUntil) return
+    this.hintLeft -= dt
+    if (this.hintLeft > 0) return
+    this.hintText = ''
+    if (!this.queuedHints || this.tauntTime > 0) return
+    const bit = this.queuedHints & -this.queuedHints
+    this.queuedHints ^= bit
+    this.save.tipsSeen |= bit
+    this.hintText =
+      bit === 1
+        ? '增益要走近捡，磁铁吸不到'
+        : bit === 2
+          ? '不同口味联手，触发味觉反应'
+          : bit === 4
+            ? '配同味调料，主菜满级可进化'
+            : '引博主入镜，再躲开，投喂更强'
+    this.hintLeft = 2.5
+    this.persist()
+  }
+
+  get giftTitle() {
+    return this.giftCount < 2
+      ? '大胃王赏菜'
+      : (this.giftCount === 3 ? '满汉全席' : '双黄蛋') + ' · ' + this.giftIndex + '/' + this.giftCount
   }
 
   hasHex(id: number): boolean {
@@ -547,8 +611,7 @@ export class Game {
     return this.passives.filter((lv) => lv > 0).length
   }
   get ace() {
-    const i = this.output.indexOf(Math.max(...this.output))
-    return this.weapons[i] > 5 ? packageNames[i] : dishes[i]
+    return this.getDamageReport()[0]?.name || dishes[this.starterWeapon]
   }
   get totalDamage() {
     let sum = 0
@@ -912,7 +975,7 @@ export class Game {
     if (this.heat >= this.heatThreshold) this.ignite()
   }
 
-  private hasSpiceOfTaste(taste: string): boolean {
+  hasSpiceOfTaste(taste: string): boolean {
     for (let i = 0; i < WEAPON_COUNT; i++) {
       if (WEAPON_TASTE[i] !== taste) continue
       if ((this.passives[i] || 0) > 0 || (this.passives[WEAPON_COUNT + i] || 0) > 0) return true
@@ -1047,7 +1110,7 @@ export class Game {
 
     // 精英宝箱附带 1 张海克斯（85% 黄金 / 15% 棱彩，保持棱彩的稀缺惊喜感）
     if (this.chest && !this.freeDishRound && out.length < 3) {
-      const chestTier: HexTier = rand(1) < 0.15 ? 'prism' : 'gold'
+      const chestTier: HexTier = this.openingTier ?? (rand(1) < 0.15 ? 'prism' : 'gold')
       const id = chestHex(this.hexContext(exclude), chestTier, n => Math.floor(rand(n)))
       if (id !== undefined) {
         this.seenHexes.add(id)
@@ -1133,8 +1196,21 @@ export class Game {
     this.freeDishRound = this.freeDishBoxes > 0
     this.chest = this.freeDishRound || this.boxes > 0
     if (this.freeDishRound) this.freeDishBoxes--
-    else if (this.boxes > 0) this.boxes--
-    else {
+    else if (this.boxes > 0) {
+      this.boxes--
+      if (this.giftIndex >= this.giftCount) {
+        // 复用原有品阶抽签，在各档内等比例分配连开概率，单盖不多消耗一次随机数。
+        const roll = rand(1)
+        this.openingTier = roll < 0.15 ? 'prism' : 'gold'
+        const fraction = roll < 0.15 ? roll / 0.15 : (roll - 0.15) / 0.85
+        this.giftCount = fraction < 0.82 ? 1 : fraction < 0.97 ? 2 : 3
+        this.boxes += this.giftCount - 1
+        this.giftIndex = 0
+        this.giftSerial++
+        if (this.giftCount === 3) this.heal(25)
+      }
+      this.giftIndex++
+    } else {
       this.xp -= this.need
       this.level++
       if (HEX_ROUND_LEVELS.some(lv => lv === this.level)) this.pendingHexLevel = this.level
@@ -1143,6 +1219,7 @@ export class Game {
       this.sound('level_up')
     }
     this.choices = this.rollChoices()
+    this.openingTier = undefined
     this.playRevealSound()
   }
 
@@ -1175,6 +1252,7 @@ export class Game {
     if (!this.pendingRevive || this.revivesLeft <= 0) return false
     this.pendingRevive = false
     this.revivesLeft--
+    this.revived = true
     this.hp = this.max
     this.dashInvuln = 3.0
     this.hurt = 0.5
@@ -1206,6 +1284,7 @@ export class Game {
   private commitRunCounters() {
     if (this.countersCommitted) return
     this.countersCommitted = true
+    settleMarket(this)
     this.save.buffPicked = (this.save.buffPicked || 0) + this.buffPicked
     this.save.tasteReactions = (this.save.tasteReactions || 0) + this.reactions
     this.buffPicked = 0
@@ -1235,7 +1314,7 @@ export class Game {
       this.fed = 0
       this.bursts = 0
     }
-    if (banked || hadUnlockProgress) this.persist()
+    if (banked || hadUnlockProgress || this.perfectCount || this.riderHits || this.cameraHits) this.persist()
     return earned
   }
 
@@ -1251,8 +1330,14 @@ export class Game {
   }
 
   reroll() {
-    if (!this.choices.length || this.rerolls <= 0) return false
-    this.rerolls--
+    if (!this.choices.length) return false
+    if (this.rerolls > 0) this.rerolls--
+    else {
+      refreshDay(this.save)
+      if (!this.save.market.tickets) return false
+      this.save.market.tickets--
+      this.persist()
+    }
     this.hexPromotedThisReroll = false
     if (this.hexRound) {
       const promoted = promoteHexTier(this.hexTier, rand(1), this.hexPromoted)
@@ -1343,6 +1428,7 @@ export class Game {
         this.say(`获得强化：${HEX_AUGMENTS[h].name}！`)
       }
     }
+    if (i < WEAPON_COUNT && this.weapons[i] === 4 && !this.hasSpiceOfTaste(WEAPON_TASTE[i]) && !this.evoReady(i)) this.hint(4)
     this.freeDishRound = false
     this.choices = []
     this.offer()
@@ -1373,6 +1459,15 @@ export class Game {
   finish(reason: string) {
     if (this.result) return
     this.result = reason
+    const history = this.save.market.history[this.difficulty]
+    if (history.length) {
+      const lower = history.filter(n => n < this.fed).length
+      this.percentile = '本机同档近 ' + history.length + ' 局 · 喂饱人数超越 ' + Math.floor(lower * 100 / history.length) + '%'
+    }
+    if (this.fed > 0) {
+      history.push(this.fed)
+      if (history.length > 30) history.shift()
+    }
     this.texts.items.length = 0
     this.commitRunCounters()
     this.save.coins += this.coins
@@ -1422,6 +1517,7 @@ export class Game {
     e.r = ENEMY_STATS[k][5]
     e.angle = aim(e, p)
     if (k < 5 && rand(1) < 0.2) e.taunt = TAUNTS[Math.floor(rand(TAUNTS.length))]
+    if (k === 5) e.source = String(this.damageSerial)
     if (k === 4) e.wait = 1
     if (k === 9) e.life = 18
     if (k === 7) {
@@ -1576,6 +1672,7 @@ export class Game {
         this.takeCameraHit(cfg.damage)
       } else if (dist(shot, boss) <= (shot.r + boss.r) ** 2) {
         this.applyFragile(boss, 3, 0.35)
+        this.cameraHits++
         this.popup(boss, '博主入镜 · 易伤')
       }
       if (shot.mode === 'burst' && shot.index < 3 && !this.result && !this.pendingRevive) {
@@ -1595,6 +1692,7 @@ export class Game {
     const turn = this.cameraTurn % (this.difficulty === 1 ? 2 : 3)
     const mode = turn === 0 ? 'spot' : turn === 1 ? this.firstCombo : other
     if (mode === 'sweep' && (boss.dash > 0 || boss.wait > 0)) return
+    if (mode !== 'sweep') this.hint(8)
     this.cameraTurn++
     if (mode === 'spot') {
       this.cameraCd = cfg.interval - cfg.delay
@@ -1693,13 +1791,32 @@ export class Game {
       this.say(CURRENT_CITY.bossIntroLine)
       this.rivalSay(this.difficulty ? '快躲红圈！我进圈就会易伤！' : CURRENT_CITY.bossTauntSpawn)
     }
+    if (this.firstRun) {
+      if (at(8) && this.guideBarrel && this.guideBarrel.life > 0) this.detonateBarrel(this.guideBarrel)
+      if (at(12) && this.level === 1) this.xp = Math.max(this.xp, this.need)
+      if (at(25)) {
+        this.spawn(4, this.facing)
+        this.pulseUntil = t + 2
+      }
+    }
     if (at(this.nextBarrel)) {
       const isFirstBarrel = this.nextBarrel <= 15
-      this.nextBarrel += 24
-      const ba = rand(TAU)
-      const bx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ba) * (isFirstBarrel ? 210 : 280)))
-      const by = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 80, this.player.y + Math.sin(ba) * (isFirstBarrel ? 210 : 280)))
+      const guided = this.firstRun && isFirstBarrel
+      this.nextBarrel = guided ? 39 : this.nextBarrel + 24
+      const ba = guided ? this.facing : rand(TAU)
+      const reach = guided ? 170 : isFirstBarrel ? 210 : 280
+      const bx = Math.max(-ARENA_HALF_W + 80, Math.min(ARENA_HALF_W - 80, this.player.x + Math.cos(ba) * reach))
+      const by = Math.max(ARENA_MIN_Y + 70, Math.min(ARENA_MAX_Y - 80, this.player.y + Math.sin(ba) * reach))
       const b = this.guests.add(8, bx, by)
+      if (guided) {
+        this.guideBarrel = b
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI / 2
+          const guest = this.spawn(0,a)
+          guest.x = bx + Math.cos(a) * 54
+          guest.y = by + Math.sin(a) * 54
+        }
+      }
       if (isFirstBarrel) b.label = 'first_barrel'
       b.hp = b.maxHp = ENEMY_STATS[8][0]
       b.r = ENEMY_STATS[8][5]
@@ -1749,6 +1866,8 @@ export class Game {
 
   private detonateBarrel(e: Thing, superBlast = false) {
     e.life = 0
+    if (e === this.guideBarrel) this.guideBarrel = undefined
+    if (superBlast) this.riderHits++
     const r = superBlast ? 390 : 195
     const dmg = superBlast ? 240 : 120
     this.sound('boom')
@@ -1756,7 +1875,7 @@ export class Game {
     this.onEffect('boom', e.x, e.y, 2)
     this.popup(e, superBlast ? '骑手撞桶！超级爆燃！' : '辣油爆燃！', '#ff8a3d', -3)
     this.grid.around(e, r, (b) => {
-      if (b !== e && b.life > 0) this.hit(b, 2, dmg, true)
+      if (b !== e && b.life > 0) this.hit(b, 2, dmg, true, undefined, false)
     })
     const inBossFight = !!(this.boss && this.boss.life > 0)
     if (superBlast) {
@@ -1836,6 +1955,8 @@ export class Game {
     const baseReactCd = alchemy ? 0.7 : this.hasHex(76) ? 1.1 : 1.5
     e.reactCd = Math.max(0.55, baseReactCd - (pepperLv >= 3 ? 0.3 : 0))
     this.reactions++
+    if (this.flavours.size < 4) this.flavours.add(kind)
+    if (this.reactions === 1) this.hint(2)
     // 爆香麻椒油：对精英/首领触发任意味觉反应时额外造成高额单体爆伤，避免首领战乏力
     if (pepperLv > 0 && (e.kind === 5 || e.kind === 7) && e.life > 0) {
       this.hit(e, 2, (45 + 30 * pepperLv) * reactDmg, true)
@@ -1901,7 +2022,7 @@ export class Game {
     }
   }
 
-  hit(e: Thing, i: number, value: number, isSecondary = false, tasteOverride?: TasteId) {
+  hit(e: Thing, i: number, value: number, isSecondary = false, tasteOverride?: TasteId, dishDamage = true) {
     if (e.life <= 0 || e.leave > 0 || this.result) return
     if (e.kind === 7 && this.bossInvuln > 0) return
     const taste: TasteId = tasteOverride ?? (i >= 0 && i < WEAPON_COUNT ? WEAPON_TASTE[i] : 'spicy')
@@ -1997,7 +2118,8 @@ export class Game {
       this.bossSecDmg = elastic.recent
     }
 
-    this.output[i] += Math.min(e.hp, dmg)
+    // 辣油桶借用火锅的投喂公式，但不计入王牌菜品与秘方占比。
+    if (dishDamage) this.output[i] += Math.min(e.hp, dmg)
     e.hp -= dmg
     // 只锁定渲染姿态。物理坐标、抗性和攻击时钟照常推进。
     const heavy = crit || e.hp <= 0
@@ -2203,7 +2325,10 @@ export class Game {
         this.say('评审团吃饱了')
       }
     }
-    if (e.kind === 5) this.elitesFed++
+    if (e.kind === 5) {
+      this.elitesFed++
+      if (e.source === String(this.damageSerial)) this.cleanElite = true
+    }
     this.combo++
     this.comboTimer = this.synergyLevel('street') >= 2 ? 4.8 : 3.2
     if (this.combo > this.maxCombo) this.maxCombo = this.combo
@@ -2455,6 +2580,7 @@ export class Game {
       left -= absorb
     }
     if (left > 0) {
+      this.damageSerial++
       this.hp -= left
       this.sound('hurt')
       this.onEffect('hurt', this.player.x, this.player.y)
@@ -2517,6 +2643,7 @@ export class Game {
     this.magnet -= dt
     this.rush = Math.max(0, this.rush - dt)
     this.messageTime -= dt
+    if (this.hintText || this.queuedHints) this.stepHints(dt)
     this.tauntTime -= dt
     this.hurt = Math.max(0, this.hurt - dt)
     this.bulletHurtCd = Math.max(0, this.bulletHurtCd - dt)

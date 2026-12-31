@@ -33,6 +33,7 @@ export interface BuffHost {
   sound: (id: number | SoundEvent) => void
   shatterBullets(x: number, y: number, radius: number): void
   splashBrush?(): void
+  hint?(bit: number): void
   onAirdropPickup?(): void
   goldenHour: boolean
 }
@@ -104,6 +105,7 @@ export class EffectBus {
     q.magnetic = cfg.magnetic
     q.next = BUFF_ARROW_SEC
     q.r = 18
+    host.hint?.(1)
     q.wait = 0.45
     return q
   }

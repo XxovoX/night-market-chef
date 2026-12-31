@@ -1,4 +1,5 @@
 import {
+  WEAPON_TASTE, SYNERGY_INFO, pairReaction,
   ADV_SPICE_BASE,
   BRANCH_BASE,
   BRANCH_DESC,
@@ -293,3 +294,60 @@ export const CHOICE_META = (game: Game, id: number) => {
     tier: hex?.tier || ('silver' as const),
   };
 };
+
+export const formulas = [
+  ['spicy', 'stinky', '辣＋臭', '重口核爆'],
+  ['spicy', 'fresh', '辣＋鲜', '滚烫蒸汽'],
+  ['spicy', 'sweet', '辣＋甜', '焦糖爆燃'],
+  ['fresh', 'sweet', '鲜＋甜', '爽口解腻'],
+] as const;
+
+export function reactionRows(g: Game) {
+  const has = (t: string) => g.weapons.some((lv, i) => lv > 0 && WEAPON_TASTE[i] === t);
+  return formulas.map(
+    ([a, b, formula, name]) => (has(a) && has(b) ? '已配齐' : '未配齐') + ' · ' + formula + '  ' + name,
+  );
+}
+
+export function choiceMark(g: Game, id: number) {
+  if (id < WEAPON_COUNT && !g.weapons[id]) {
+    const taste = WEAPON_TASTE[id];
+    if (!g.weapons.some((lv, i) => lv && WEAPON_TASTE[i] === taste)) {
+      for (const [a, b, formula, name] of formulas) {
+        const other = a === taste ? b : b === taste ? a : '';
+        if (other && pairReaction(taste, other) && g.weapons.some((lv, i) => lv && WEAPON_TASTE[i] === other))
+          return name + '·' + formula;
+      }
+    }
+    for (const tag of ['spicy', 'fresh', 'street'] as const) {
+      const group = SYNERGY_INFO[tag],
+        count = g.synergyCount(tag);
+      if (group.weapons.includes(id) && (count === 1 || count === 2))
+        return '激活' + group.name.slice(0, 2) + (count + 1) + '件';
+    }
+  }
+  const spice =
+    id >= 8 && id < 16 ? id - 8 : id >= ADV_SPICE_BASE && id < ADV_SPICE_BASE + 8 ? id - ADV_SPICE_BASE : -1;
+  if (spice >= 0 && !g.hasSpiceOfTaste(WEAPON_TASTE[spice])) {
+    let best = -1;
+    for (let w = 0; w < 8; w++) {
+      const lv = g.weapons[w];
+      if (lv >= 3 && lv <= 5 && WEAPON_TASTE[w] === WEAPON_TASTE[spice] && (best < 0 || lv > g.weapons[best])) best = w;
+    }
+    if (best >= 0) return '助' + DISH_SHORT_NAMES[best] + '进化';
+  }
+  return '';
+}
+
+export function recommend(g: Game) {
+  if (!g.choices.length || !g.firstRun || g.level !== 2 || g.chest) return -1;
+  const start = g.starterWeapon;
+  const score = (id: number) => {
+    if (id === start) return 10;
+    if (id === 8 + start || id === ADV_SPICE_BASE + start) return 8;
+    if (choiceMark(g, id)) return 6;
+    const hex = HEX_AUGMENTS.find((h) => h.id === id);
+    return hex ? hexAffinity(hex, g.hexContext()) : 0;
+  };
+  return g.choices.reduce((a, b) => (score(a) >= score(b) ? a : b));
+}

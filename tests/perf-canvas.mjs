@@ -100,6 +100,7 @@ try {
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
       const g = new Game(restore(null)),
         fx = new FxPool();
+      g.save.market.gifts = 3; // 带荷花车灯执行同一套满屏预算
       g.time = g.clock = 238;
       g.weapons = [6, 6, 6, 0, 0, 6, 0, 0];
       for (let i = 0; i < 138; i++) {

@@ -14,7 +14,38 @@ export const MOD_IDS = ['mod_stove', 'mod_wheels', 'mod_horn', 'mod_sign', 'mod_
 
 export const DIFF_IDS = ['diff_trial', 'diff_weekend', 'diff_viral'] as const
 
-export const MILESTONE_IDS = ['ms_fed_50', 'ms_burst_2', 'ms_book_1', 'ms_win_1'] as const
+export const MILESTONE_IDS = [
+  'ms_fed_50',
+  'ms_burst_2',
+  'ms_book_1',
+  'ms_win_1',
+  'ms_fed_500',
+  'ms_fed_2000',
+  'ms_fed_10000',
+  'ms_burst_10',
+  'ms_burst_30',
+  'ms_book_4',
+  'ms_book_8',
+  'ms_chefs',
+  'ms_clear_1',
+  'ms_clear_2',
+  'ms_dash',
+  'ms_rider',
+  'ms_camera',
+  'ms_combo',
+  'ms_elite',
+  'ms_combo500',
+  'ms_dash10',
+  'ms_rider1',
+  'ms_taste',
+  'ms_evo',
+  'ms_gold',
+  'ms_stamps_2',
+  'ms_stamps_4',
+  'ms_stamps_6',
+  'ms_taste_100',
+  'ms_taste_1000',
+] as const
 
 export const CHARACTER_IDS = ['chef_zhang', 'chef_jiao', 'chef_afu', 'chef_tie', 'chef_tang', 'chef_cat'] as const
 

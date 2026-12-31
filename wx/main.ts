@@ -1,3 +1,5 @@
+import { receiptStory } from '../web/receipt';
+import { Steamer } from '../web/steamer';
 /**
  * 真香幸存者 · 微信小游戏入口（Canvas 2D 原生实现，无引擎依赖）
  * 复用 assets/scripts 的纯 TS 引擎/数据/音效合成与手绘资源，界面全部用 Canvas 重做。
@@ -8,7 +10,7 @@ import { bindPrivacy, privacyVisible, renderPrivacy } from './privacy';
 import { ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank } from './tt-platform';
 import { log, renderUpdates, syncFeedback } from './updates';
 import { IS_MINIGAME, IS_TT, IS_WX, miniHost, hapticLight, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
-import { beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
+import { hot, beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
 import { lowEndDevice } from '../web/frame-budget';
 import { initGfx, prepareBattle, releaseBattle } from './gfx';
 import { clearDrawCaches, drawWorld, type JoyState } from './render';
@@ -17,7 +19,7 @@ import {
   CURRENT_CITY,
   DIFFICULTIES,
   MAX_MOD_LEVEL,
-  MILESTONES,
+  MILESTONES, visit, collect, refreshDay,
   WEAPON_COUNT,
   claimMilestone,
   isWeaponUnlocked,
@@ -39,7 +41,7 @@ import {
   renderAge,
   renderBook,
   renderChefPicker,
-  renderMenu,
+  renderMenu, renderStall,
   renderRank, openRank, hideRank,
   renderShopModal,
   renderStarterPicker,
@@ -74,6 +76,8 @@ let modal: Modal = null;
 let viewH = 1200;
 let viewScale = 1;
 let renderQuality = 1;
+const steamer = new Steamer();
+let nextVisit = 60000;
 let last = 0;
 let hidden = false;
 let frameId: number | undefined;
@@ -163,7 +167,7 @@ function refreshMenu() {
   }
   if (autoReward > 0) {
     persistSave();
-    toast(`里程碑达成 · 自动入账 +${autoReward} 金币`);
+    toast(`勋章达成 · 自动入账 +${autoReward} 金币`);
   }
   if (!isWeaponUnlocked(save, prefs.starterIdx)) prefs.starterIdx = 0;
   if (prefs.difficultyIdx < 0 || prefs.difficultyIdx >= DIFFICULTIES.length) prefs.difficultyIdx = 0;
@@ -199,6 +203,8 @@ function startRun() {
     prefs.difficultyIdx,
     save.chef || 0
   );
+  steamer.reset();
+  game.beginService();
   game.height = viewH;
   game.enableRevivePrompt = platform.rewardMode('revive') === 'ad';
   if (!game.enableRevivePrompt) game.revivesLeft = 0;
@@ -327,7 +333,7 @@ function requestReroll() {
     hudState.pickedCid = -1;
     hudState.choiceUnlockAt = ui.now + 260;
   };
-  if (game.rerolls > 0) {
+  if (game.rerolls > 0 || save.market.tickets > 0) {
     sound.play('ui_tap');
     if (game.reroll()) afterReroll();
     return;
@@ -348,6 +354,7 @@ function inputX() { return joy.active ? joy.dx : Number(keys.has('d') || keys.ha
 function inputY() { return joy.active ? joy.dy : Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')); }
 function keyDown(e: any) {
   if (privacyVisible()) return;
+  if (steamer.active) { steamer.skip(); return; }
   const key = String(e.key || '').toLowerCase();
   if (keys.has(key) || e.repeat) return;
   keys.add(key);
@@ -448,7 +455,7 @@ function saveReceiptToAlbum() {
 
 function shareReceipt() {
   if (!game) return;
-  const title = `我在《${GAME_TITLE}》荣获「${game.title}」(${game.grade})，一局喂饱 ${game.fed} 人！`;
+  const title = receiptStory(game).share;
   if (IS_TT) {
     ttStopRecording();
     ttShareVideo(title, (ok, reason) => {
@@ -666,7 +673,7 @@ function updateGameState(now: number) {
   const g = game;
 
   // 选卡变化：短时防误触
-  const choicesKey = g.choices.join(',');
+  const choicesKey = g.choices.length ? [g.level, g.giftSerial, g.giftIndex, g.freeDishRound, ...g.choices].join(',') : '';
   if (choicesKey !== lastChoicesKey) {
     lastChoicesKey = choicesKey;
     if (g.choices.length) {
@@ -752,6 +759,13 @@ function frame(now: number) {
   const rawDt = (now - last) / 1000;
   last = now;
   const dt = Math.min(0.05, Math.max(0, rawDt));
+  if (now >= nextVisit) {
+    nextVisit = now + 60000;
+    const changed = refreshDay(save);
+    visit(save,false);
+    persistSave();
+    if (changed && !game) refreshMenu();
+  }
 
   const playing = !privacyVisible() && !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive && modal === null && victoryPhase !== 'playing');
 
@@ -838,6 +852,7 @@ function frame(now: number) {
   if (!game) {
     renderMenu(api, freshUnlocked);
     if (modal === 'updates') renderUpdates(api);
+    else if (modal === 'stall') renderStall(api);
     else if (modal === 'chef') renderChefPicker(api);
     else if (modal === 'starter') renderStarterPicker(api);
     else if (modal === 'shop') renderShopModal(api);
@@ -848,7 +863,10 @@ function frame(now: number) {
     drawWorld({ ctx, game, now, viewH, fx, wheelAngle, joy });
     if (!game.result && victoryPhase !== 'playing') {
       if (game.choices.length) {
-        if (modal === null) renderChoiceOverlay(api);
+        if (modal === null && steamer.draw(game,ctx,now,VIEW_W,viewH)) {
+          hudState.choiceUnlockAt = now + 260;
+          hot(0,0,VIEW_W,viewH,()=>steamer.skip());
+        } else if (modal === null) renderChoiceOverlay(api);
       } else {
         renderHud(api);
       }
@@ -879,6 +897,8 @@ function boot() {
   prefs = loadPrefs();
   save = loadSave();
   fx = new FxPool();
+  visit(save,true);
+  persistSave();
   smooth = !!prefs.smooth;
   fx.budget.configure(smooth, lowEnd);
   compact = fx.budget.compact;
@@ -898,7 +918,11 @@ function boot() {
     bindPrivacy(client, () => modal === 'receiptPreview');
     try { client.getOpenDataContext?.({ sharedCanvasMode: 'offscreenCanvas' }); } catch {}
   } else if (IS_TT) {
-    ttInit(() => toast('欢迎从抖音侧边栏回到夜市！'));
+    ttInit(() => {
+      if (hidden) visit(save,true);
+      const info = collect(save,true);
+      if (info) { persistSave(); sound.play('pickup_coin'); toast(info); }
+    });
   }
   refreshMenu();
   if (log.unread()) openModal('updates');
@@ -918,6 +942,7 @@ function boot() {
   }
   bindVisibility(() => {
     if (hidden) return;
+    visit(save,false); persistSave();
     hidden = true;
     if (frameId !== undefined && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(frameId);
@@ -927,6 +952,8 @@ function boot() {
     releaseCaches();
   }, () => {
     if (!hidden) return;
+    visit(save,true); persistSave();
+    if (!game) refreshMenu();
     hidden = false;
     if (frameId === undefined) frameId = requestAnimationFrame(frame);
     last = 0;

@@ -182,7 +182,13 @@ try {
       const fonts = {};
       const screens = [];
       const noop = () => {};
+      const sidebar = { launch_from: 'homepage', location: 'sidebar_card' };
+      const key = 'night_market_chef_save_v1';
+      localStorage.setItem(key, JSON.stringify({ market: { seen: Date.now() - 3600000 } }));
+      window.readStall = () => JSON.parse(localStorage.getItem(key));
+      window.sidebarEnter = () => shows.forEach((f) => f(sidebar));
       window[name] = {
+        getLaunchOptionsSync: () => sidebar,
         createCanvas() {
           const c = document.createElement('canvas');
           screens.push(c);
@@ -230,6 +236,14 @@ try {
     }, host);
     await page.addScriptTag({ url: 'http://local/game.js' });
     await page.waitForFunction(() => window.pressure && atlas(1024));
+    const rewards = await page.evaluate(() => {
+      const state = () => [readStall().coins, readStall().market.tickets];
+      const start = state();
+      sidebarEnter();
+      return [start, state()];
+    });
+    const expected = host === 'tt' ? [40, 1] : [0, 0];
+    assert.deepEqual(rewards, [expected, expected], '离线一小时从抖音侧边栏回访应加赏一次，重复回调不能重复入账');
     await page.evaluate(() => {
       press('escape');
       press('enter');
