@@ -40,18 +40,19 @@ function seedRandom() {
 }
 
 // 只提高测试角色生命以保证完整采样。固定模拟步长，单独改变表现层收到的帧间隔。
-function stress(weapons, frameMs, smooth = false) {
+function stress(cityId, weapons, frameMs, smooth = false) {
   const seed = seedRandom();
   const fx = new FxPool();
   fx.budget.configure(smooth, false);
   const g = new Game(
-    restore(null),
+    restore(cityId === 'wuhan' ? JSON.stringify({ wins: 1, cityId }) : null),
     undefined,
     undefined,
     (k, x, y, w) => fx.trigger(k, x, y, w),
     weapons[0],
     2,
   );
+  assert.equal(g.cityId, cityId, '后期压测需实际进入指定城市');
   g.time = g.clock = 235;
   g.level = 35;
   g.max = g.hp = 1e6;
@@ -118,7 +119,7 @@ function stress(weapons, frameMs, smooth = false) {
   const p95 = samples[2279],
     p99 = samples[2375];
   console.log(
-    '后期',
+    g.cityId === 'wuhan' ? '武汉后期' : '杭州后期',
     weapons.join('/'),
     '输入帧间隔',
     frameMs,
@@ -432,13 +433,13 @@ try {
   checkLowMemory();
   checkRetry();
   checkReuse();
-  for (const weapons of [
+  for (const cityId of ['hangzhou', 'wuhan']) for (const weapons of [
     [0, 1, 2, 5],
     [3, 4, 6, 7],
   ]) {
-    const original = stress(weapons, 16.67);
-    assert.deepEqual(original, stress(weapons, 34), '自动降档不应影响随机序列和战斗进程');
-    assert.deepEqual(original, stress(weapons, 16.67, true), '锁定流畅不应影响随机序列和战斗进程');
+    const original = stress(cityId, weapons, 16.67);
+    assert.deepEqual(original, stress(cityId, weapons, 34), '自动降档不应影响随机序列和战斗进程');
+    assert.deepEqual(original, stress(cityId, weapons, 16.67, true), '锁定流畅不应影响随机序列和战斗进程');
   }
   checkTransforms();
   checkDraws();
