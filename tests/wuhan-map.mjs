@@ -57,6 +57,16 @@ export async function checkWuhanMap({ Game, restore }) {
 
   for (const [name, width, height] of [['home', 941, 1672], ['market', 1536, 1024]]) {
     const jpg = readFileSync('assets/resources/wuhan/' + name + '.jpg');
+    // 尺寸不变仍可能被二次有损转码。按本次验收图的亮度、色度量化步长总和设上限。
+    let offset = 0;
+    for (const [id, limit] of [592, 891].entries()) {
+      const marker = jpg.indexOf(Buffer.from([0xff, 0xdb, 0, 67, id]), offset);
+      assert.ok(marker >= 0 && marker < jpg.indexOf(Buffer.from([0xff, 0xda])),
+        '武汉' + name + '编码格式变更，请复核底图、取景及量化表');
+      offset = marker + 5;
+      const steps = jpg.subarray(offset, offset + 64).reduce((sum, step) => sum + step, 0);
+      assert.ok(steps <= limit, '武汉' + name + '压缩精度低于验收图。请恢复原版图片，按分包单独核算首包');
+    }
     const frame = jpg.indexOf(Buffer.from([0xff, 0xc0]));
     assert.ok(frame > 0 && jpg.readUInt16BE(frame + 5) >= height && jpg.readUInt16BE(frame + 7) >= width,
       '武汉' + name + '需保留原图分辨率，请用分包控制首包体积');
