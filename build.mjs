@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import sharp from 'sharp';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,7 +38,14 @@ if (existsSync(fontsSrc)) {
   cpSync(fontsSrc, fontsDist, { recursive: true });
 }
 
-cpSync(join(process.cwd(), 'assets', 'resources', 'wuhan'), join(distDir, 'wuhan'), { recursive: true });
+// 离线包要同时带两座城。仅优化网页副本，小游戏分包直接使用源图。
+const wuhanDir = join(distDir, 'wuhan');
+mkdirSync(wuhanDir, { recursive: true });
+for (const name of ['home.jpg', 'market.jpg']) {
+  await sharp(join('assets', 'resources', 'wuhan', name))
+    .jpeg({ quality: 78, trellisQuantisation: true, overshootDeringing: true, quantisationTable: 3 })
+    .toFile(join(wuhanDir, name));
+}
 const buildVer = Date.now().toString(36);
 const html = `<!doctype html>
 <html lang="zh-CN">
@@ -65,8 +73,8 @@ try {
   if (existsSync(fontsDist)) entries.push('fonts');
   rmSync(zipPath, { force: true });
   execFileSync('zip', ['-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });
-  if (statSync(zipPath).size > 4 * 1024 * 1024) {
-    console.error('离线包超过 4MB，请检查新增资源');
+  if (statSync(zipPath).size > 3.5 * 1024 * 1024) {
+    console.error('离线包超过 3.5 MB，请检查新增资源');
     process.exitCode = 1;
   }
   const sizeKb = (statSync(zipPath).size / 1024).toFixed(1);

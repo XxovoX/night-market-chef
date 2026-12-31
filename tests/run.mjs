@@ -1587,11 +1587,11 @@ const roundChef = restore(serializeSave(veteran));
 assert.deepEqual(roundChef.chefs, veteran.chefs);
 assert.equal(roundChef.bestCoins, 350);
 assert.ok(!advancedSpiceTotal(0, 1).includes(advancedSpiceTotal(0, 3).split('\n').pop()), '进阶调料未满级不得提前写出满级效果');
-for (let w = 0; w < WEAPON_COUNT; w++) {
+for (const city of CITY_CHAPTERS) for (let w = 0; w < WEAPON_COUNT; w++) {
   for (const branch of [1, 2]) {
-    const d5 = simDps(w, 5, false, branch);
-    const d6 = simDps(w, 6, false, branch);
-    assert.ok(d6 > d5 * 1.15, `武器 ${w} 分支 ${branch} 进化倒挂: Lv.5=${Math.round(d5)} Lv.6=${Math.round(d6)}`);
+    const d5 = simDps(w, 5, false, branch, city.id);
+    const d6 = simDps(w, 6, false, branch, city.id);
+    assert.ok(d6 > d5 * 1.15, `${city.id} 武器 ${w} 分支 ${branch} 进化倒挂: Lv.5=${Math.round(d5)} Lv.6=${Math.round(d6)}`);
   }
 }
 const gBranch = new Game(restore(null));
