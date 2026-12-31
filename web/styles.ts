@@ -202,7 +202,14 @@ button.stall-row span,#formula summary{color:#ffcc70}
 .menu-icon:hover{opacity:.88}
 .menu-icon:active{transform:scale(.94)}
 .menu-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding-top:12px}
-.menu-kicker{font-size:11px;font-weight:500;letter-spacing:.30em;color:rgba(255,236,204,.82);text-shadow:0 1px 8px rgba(0,0,0,.92)}
+.city-option{display:grid;grid-template-columns:1fr auto;gap:8px;text-align:left;padding:16px;border-radius:16px;background:#37241a;color:#fff4dc;border:1px solid rgba(255,228,196,.16);cursor:pointer;font:inherit}
+.city-option[aria-pressed=true]{background:#462b18;border-color:#ffce72}
+.city-option b{font-size:18px;font-weight:600}
+.city-option strong{color:#ffd889;font-size:13px;align-self:center}
+.city-option span{grid-column:1/-1;color:#ead7bc;font-size:12px;line-height:1.5}
+.city-option:disabled{background:#251d19;cursor:default}
+.menu-kicker{cursor:pointer;background:transparent;border:none;padding:4px 8px;position:relative;font-family:inherit;font-size:12px;font-weight:500;letter-spacing:.30em;color:rgba(255,236,204,.82);text-shadow:0 1px 8px rgba(0,0,0,.92)}
+.menu-kicker::after{content:"";position:absolute;inset:-8px 0}
 .brand-title{margin:4px 0 0;font-family:var(--font-display);font-size:48px;font-weight:400;letter-spacing:.14em;color:#fffaf0;line-height:1.06;text-shadow:0 4px 24px rgba(0,0,0,.86),0 2px 0 rgba(95,25,10,.82);white-space:nowrap}
 .menu-dish-note{margin:4px 0 0;font-size:12px;font-weight:500;color:rgba(255,242,222,.86);letter-spacing:.08em;text-shadow:0 2px 10px rgba(0,0,0,.96)}
 .menu-dish-note b{color:#ffe29a;font-weight:600}

@@ -5,6 +5,7 @@ import { MEDAL_BUDGET, MILESTONES, MOD_COSTS, mods } from '../data/meta'
 import { DEFAULT_UNLOCKED_WEAPONS } from '../data/weapons'
 import type { Save } from '../core/types'
 
+import { cityClears, isCityUnlocked } from '../data/chapters'
 import { readMarket, canChooseChef } from './market'
 
 function emptySave(): Save {
@@ -18,7 +19,9 @@ function emptySave(): Save {
     book: Array.from({ length: WEAPON_COUNT }, () => false),
     unlocked: Array.from({ length: WEAPON_COUNT }, () => false),
     claimed: MILESTONE_IDS.map(() => false),
+    cityId: 'hangzhou',
     clears: DIFF_IDS.map(() => false),
+    wuhanClears: DIFF_IDS.map(() => false),
     chefs: CHARACTER_IDS.map((_, i) => i < 2),
     chef: 0,
     bestCoins: 0,
@@ -94,6 +97,12 @@ export function restore(raw: string | null): Save {
   save.tasteReactions = num(data.tasteReactions)
   save.bans = readBans(data.bans)
   save.stamps = readStamps(data.stamps)
+  // 单城老档可能只留下胜场或印章。只补普通通关，不补发印章、胜场和奖励。
+  if (save.wins || save.stamps.some(x => x.endsWith('@hangzhou')) || save.clears.some(Boolean)) save.clears[0] = true
+  if (isCityUnlocked(save, 'wuhan')) {
+    save.wuhanClears = readIdFlags(data.wuhanClears, DIFF_IDS, v2)
+    if (data.cityId === 'wuhan') save.cityId = 'wuhan'
+  } else save.stamps = save.stamps.filter(x => !x.endsWith('@wuhan'))
   save.lastPrisms = Array.isArray(data.lastPrisms)
     ? data.lastPrisms.filter((x): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0).slice(0, 6)
     : []
@@ -137,7 +146,9 @@ export function serializeSave(s: Save): string {
     book,
     unlocked,
     claimed,
+    cityId: s.cityId,
     clears,
+    wuhanClears: DIFF_IDS.filter((_, i) => s.wuhanClears[i]),
     chefs,
     buffPicked: s.buffPicked || 0,
     tasteReactions: s.tasteReactions || 0,
@@ -163,7 +174,7 @@ function readStamps(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
   const out: string[] = []
   for (const item of raw) {
-    if (typeof item !== 'string' || !/^chef_[a-z]+@[a-z0-9_]+$/.test(item)) continue
+    if (typeof item !== 'string' || !CHARACTER_IDS.some(id => item === id + '@hangzhou' || item === id + '@wuhan')) continue
     if (!out.includes(item)) out.push(item)
   }
   return out
@@ -174,9 +185,7 @@ export function isWeaponUnlocked(s: Save, i: number): boolean {
 }
 
 export function isDifficultyUnlocked(s: Save, diffId: number): boolean {
-  if (diffId <= 0) return true
-  if (diffId === 1) return s.clears[0] === true
-  return s.clears[1] === true
+  return diffId === 0 || (diffId > 0 && diffId < DIFF_IDS.length && cityClears(s)[diffId - 1] === true)
 }
 
 export function claimMilestone(s: Save, i: number) {

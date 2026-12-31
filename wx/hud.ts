@@ -10,7 +10,6 @@ import {
   BRANCH_BASE,
   BUFF_DROPS,
   CHARACTERS,
-  CURRENT_CITY,
   HEX_AUGMENTS,
   HEX_INDEX,
   MAX_WEAPON_LV,
@@ -28,7 +27,7 @@ import {
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { platform } from '../assets/scripts/platform';
 import { CHEF_ACTIVE_SHORT, CHOICE_META, choiceMark, recommend, reactionRows, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE, HEX_TITLES, capacityHint, CARD_CROP } from '../web/meta';
-import { receiptStory, receiptRows, receiptDish, pauseSummary, formatDamageNum, formatDuration, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
+import { receiptStory, receiptRows, receiptDish, pauseSummary, formatDamageNum, formatDuration, receiptLocation, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
 import { getMetrics, IS_TT, sprite } from './env';
 import { G } from './gfx';
@@ -191,7 +190,7 @@ export function renderHud(a: Api) {
     ctx.fillRect(left, belowY, (W - 48) * fedRatio, 40);
     ctx.restore();
     const phaseTag = g.phaseLabel;
-    text(`500万粉博主 (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`, W / 2, belowY + 21, { size: 23, weight: 700, color: '#fff', align: 'center', shadow: true });
+    text(`${g.cityId === 'wuhan' ? g.rivalName : '500万粉博主'} (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`, W / 2, belowY + 21, { size: 23, weight: 700, color: '#fff', align: 'center', shadow: true });
     belowY += 50;
   }
 
@@ -338,7 +337,7 @@ export function renderHud(a: Api) {
   if (!g.battleNews && !g.hintText && g.time>=g.pulseUntil && g.tauntTime > 0 && g.tauntBanner) {
     const maxW = W - 72;
     const lines = wrapLines(g.tauntBanner, maxW - 120, 22, 600, 'sans').slice(0, 1);
-    const msg = `毒舌博主：${lines[0] || ''}`;
+    const msg = `${g.rivalName}：${lines[0] || ''}`;
     const tw = Math.min(W - 72, measure(msg, 22, 600) + 80);
     const x = (W - tw) / 2;
     fillRR(x, msgY - 24, tw, 50, 25, 'rgba(22,17,15,0.92)');
@@ -941,9 +940,9 @@ export function renderVictory(a: Api) {
   ui.ctx.beginPath();
   ui.ctx.roundRect(W / 2 - pillW / 2, cy - 120, pillW, 240, 36);
   ui.ctx.stroke();
-  const titleLines = wrapLines(CURRENT_CITY.victoryTitle, pillW - 50, 58, 700, 'display');
+  const titleLines = wrapLines(g.city.victoryTitle, pillW - 50, 58, 700, 'display');
   titleLines.forEach((ln, i) => text(ln, W / 2, cy - 54 + i * 66, { size: 58, weight: 700, family: 'display', color: C.gold, align: 'center', shadow: true }));
-  const subLines = wrapLines(CURRENT_CITY.victorySub, pillW - 70, 25, 600, 'sans');
+  const subLines = wrapLines(g.city.victorySub, pillW - 70, 25, 600, 'sans');
   subLines.forEach((ln, i) => text(ln, W / 2, cy + 38 + i * 36, { size: 25, weight: 600, color: '#fff4dc', align: 'center' }));
   text('轻触屏幕直接看销冠小票', W / 2, cy + 154, { size: 23, weight: 500, color: 'rgba(255,246,232,0.78)', align: 'center' });
   ctx.restore();
@@ -1143,7 +1142,7 @@ export function renderReceipt(a: Api) {
   fillRR(cxMid + measure(heading, 44, 700, 'display') / 2 + 10, cy - 18, gw, 54, 16, accent);
   text(g.grade, cxMid + measure(heading, 44, 700, 'display') / 2 + 10 + gw / 2, cy + 10, { size: 34, weight: 700, color: badgeInk, align: 'center' });
   cy += 58;
-  text(RECEIPT_LOCATION, cxMid, cy, { size: 21, weight: 500, family: 'mono', color: muted, align: 'center', maxWidth: viewW });
+  text(receiptLocation(g), cxMid, cy, { size: 21, weight: 500, family: 'mono', color: muted, align: 'center', maxWidth: viewW });
   cy += 40; // 下方 0.37 further
 
   text(story.line,cxMid,cy,{size:25,weight:600,color:accent,align:'center',maxWidth:viewW});
@@ -1355,8 +1354,7 @@ export function renderReceiptPreview(a: Api) {
 
 // 供 main 使用：结算小票元信息
 export function buildBonusTags(g: Game, save: Api['save'], runStartBookCount: number): string[] {
-  const tags: string[] = [];
-  if (g.firstClearTag) tags.push(g.firstClearTag);
+  const tags = g.settlementTags;
   const newBooks = save.book.filter(Boolean).length - runStartBookCount;
   if (newBooks > 0) tags.push(`新点亮 ${newBooks} 道图鉴`);
   for (const nw of g.newlyUnlocked) tags.push(`解锁新主菜：${DISH_SHORT_NAMES[nw]}`);

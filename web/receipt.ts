@@ -1,7 +1,9 @@
-import { pairReaction, SYNERGY_INFO, MILESTONES, HEX_AUGMENTS, CHARACTERS, CURRENT_CITY, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
+import { pairReaction, SYNERGY_INFO, MILESTONES, HEX_AUGMENTS, CHARACTERS, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
 import { formulas, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from './meta';
 
-export const RECEIPT_LOCATION = `${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
+export function receiptLocation({ city }: Game) {
+  return `${city.station}${city.city} · ${city.mapName}`;
+}
 
 export function formatDuration(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -107,7 +109,7 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   g.fillText(`${heading} [${game.grade}]`, 280, 82);
   g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
   g.font = '400 18px "Geist Mono", monospace';
-  g.fillText(RECEIPT_LOCATION, 280, 118);
+  g.fillText(receiptLocation(game), 280, 118);
 
   g.strokeStyle = isBlackGold ? '#8a6d3b' : 'rgba(24,24,24,0.18)';
   g.lineWidth = 2;
@@ -239,30 +241,32 @@ function makeStory(game: Game) {
   if (traits.length) build.push(['本局流派', traits.slice(0, 2).join(' · ')]);
   if (branch) build.push(['王牌秘方', branch]);
   if (skills.length) build.push(['关键绝活', skills.map((h) => h.name).join(' · ')]);
+  const wuhan = game.cityId === 'wuhan';
+  const market = wuhan ? '江汉路夜市' : '西湖夜市';
   if (game.endlessRound) {
     const line = `通宵第${game.endlessRound}轮 · 喂饱 ${game.fed} 人`;
-    const title = '西湖夜市，' + line;
+    const title = market + '，' + line;
     const challenge = '来挑战 · 通宵坚持 ' + formatDuration(game.clock);
     return { line, build, stamp: '通宵营业', title, content: title + '，' + challenge, challenge, share: title };
   }
-  const earned = MILESTONES.filter((m) => m.stamp && m.progress(game.save) >= m.target);
+  const earned = MILESTONES.filter((m) => m.stamp && (!m.stampCity || m.stampCity === game.cityId) && m.progress(game.save) >= m.target);
   const stamp = earned.find((m) => !game.save.claimed[m.id])?.stamp || earned.pop()?.stamp || game.title;
   const line =
     game.percentile ||
     (won
       ? game.revived
-        ? '续摊逆转，博主也说真香'
-        : '一命喂服毒舌博主'
+        ? '续摊逆转，' + game.rivalName + '也说真香'
+        : '一命喂服' + game.rivalName
       : game.maxCombo > 1
         ? '最高连喂 ' + game.maxCombo + ' 人'
-        : '西湖夜市 · 喂饱 ' + game.fed + ' 人');
+        : market + ' · 喂饱 ' + game.fed + ' 人');
   const score = ace ? ace.name + ' 扛了 ' + ace.share + '% 的投喂量。' : '';
   const headline = won
-    ? [lead + '让毒舌博主改口了', '西湖夜市，靠' + lead + '拿下销冠', '谁说杭州是美食荒漠？'][
+    ? [lead + '让' + game.rivalName + '改口了', market + '，靠' + lead + '拿下销冠', wuhan ? '今晚在武汉排队过早！' : '谁说杭州是美食荒漠？'][
         (ace?.id ?? game.starterWeapon) % 3
       ]
     : game.result === '提前打烊'
-      ? '今天的西湖夜市就摆到这儿'
+      ? '今天的' + market + '就摆到这儿'
       : game.maxCombo >= 50
         ? '连喂 ' + game.maxCombo + ' 人还是忙翻了'
         : lead + '摊主忙到打烊';
@@ -271,12 +275,12 @@ function makeStory(game: Game) {
   const content =
     '我用' +
     CHARACTERS[game.characterId].name +
-    '在西湖边喂饱了 ' +
+    '在' + game.city.mapName + '喂饱了 ' +
     game.fed +
     ' 人，' +
-    (won ? '博主终于说真香！' : game.result === '提前打烊' ? '提前收摊，晒晒菜单。' : '最后还是忙不过来了。') +
+    (won ? game.rivalName + '终于说真香！' : game.result === '提前打烊' ? '提前收摊，晒晒菜单。' : '最后还是忙不过来了。') +
     score +
     build.map(([k, v]) => (k === '本局流派' ? '这局打出了' : k + '选了') + v + '。').join('') +
-    '换你摆摊，能超过我吗？\n#杭州美食荒漠 #真香幸存者 #摸鱼小游戏 #西湖夜市';
+    '换你摆摊，能超过我吗？\n' + game.city.hashtag.slice(0, -1) + ' #真香幸存者 #摸鱼小游戏 #' + market;
   return { line, build, stamp, title, content, challenge, share: title + '｜《真香幸存者》' + challenge };
 }

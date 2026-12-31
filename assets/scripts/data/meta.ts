@@ -45,10 +45,19 @@ export const DIFFICULTIES: IDifficulty[] = [
   { id: 2, name: '网红不夜城', desc: '食客胃口 1.55x · 移速 1.15x · 金币 1.8x', hpMul: 1.55, spdMul: 1.15, coinMul: 1.8, badge: '地狱' },
 ]
 
+// 武汉普通介于杭州普通、进阶之间，其余两档延续相近的绝对增幅。
+export const WUHAN_DIFFICULTIES = DIFFICULTIES.map((base, i) => {
+  const hpMul = [1.12, 1.38, 1.68][i]
+  const spdMul = [1.04, 1.11, 1.17][i]
+  const bonus = [40, 60, 80][i]
+  return { ...base, hpMul, spdMul, bonus, desc: `胃口×${hpMul} · 移速×${spdMul} · 通关另奖 ${bonus} 金币` }
+})
+
 export const MEDAL_BUDGET = 800
-export const medalGroups = ['新手开摊','经营成长','操作影帝','风味宗师']
+export const medalGroups = ['新手开摊','经营成长','操作影帝','风味宗师','武汉夜市']
 export interface IMilestone {
   stamp?: string
+  stampCity?: import('./chapters').CityId
   id: number
   title: string
   reward: number
@@ -69,24 +78,28 @@ export const MILESTONES: IMilestone[] = [
   { id: 9, title: '点亮 4 道招牌套餐', target: 4, reward: 120, progress: (s) => s.book.filter(Boolean).length },
   { id: 10, title: '点亮 8 道招牌套餐', target: 8, reward: 120, progress: (s) => s.book.filter(Boolean).length },
   { id: 11, title: '解锁 6 位摊主', target: 6, reward: 120, progress: (s) => s.chefs.filter(Boolean).length },
-  { id: 12, title: '通关进阶档', target: 1, reward: 180, progress: (s) => +s.clears[1] },
-  { id: 13, title: '通关地狱档', target: 1, reward: 240, progress: (s) => +s.clears[2], stamp: '不夜城销冠' },
+  { id: 12, title: '通关进阶档', target: 1, reward: 180, progress: (s) => +(s.clears[1] || s.wuhanClears[1]) },
+  { id: 13, title: '通关地狱档', target: 1, reward: 240, progress: (s) => +(s.clears[2] || s.wuhanClears[2]), stamp: '不夜城销冠' },
   { id: 14, title: '单局完美颠勺 5 次', target: 5, reward: 100, progress: (s) => s.market.best[0] },
   { id: 15, title: '单局骑手撞桶 3 次', target: 3, reward: 200, progress: (s) => s.market.best[1], stamp: '骑手克星' },
-  { id: 16, title: '单局诱使博主入镜 2 次', target: 2, reward: 180, progress: (s) => s.market.best[2], stamp: '镜头大师' },
+  { id: 16, title: '单局诱使首领入镜 2 次', target: 2, reward: 180, progress: (s) => s.market.best[2], stamp: '镜头大师' },
   { id: 17, title: '单局 150 连喂', target: 150, reward: 100, progress: (s) => s.market.best[3] },
   { id: 18, title: '大胃王出场至喂饱无伤', target: 1, reward: 150, progress: (s) => s.market.best[4] },
   { id: 19, title: '单局 500 连喂', target: 500, reward: 150, progress: (s) => s.market.best[3] },
   { id: 20, title: '单局完美颠勺 10 次', target: 10, reward: 180, progress: (s) => s.market.best[0], stamp: '颠勺影帝' },
   { id: 21, title: '骑手撞桶 1 次', target: 1, reward: 80, progress: (s) => s.market.best[1] },
   { id: 22, title: '单局触发 3 种反应', target: 3, reward: 140, progress: (s) => s.market.best[5] },
-  { id: 23, title: '单局进化 3 道招牌', target: 3, reward: 160, progress: (s) => s.market.best[6], stamp: '西湖满汉全席' },
+  { id: 23, title: '单局进化 3 道招牌', target: 3, reward: 160, progress: (s) => s.market.best[6], stamp: '西湖满汉全席', stampCity: 'hangzhou' },
   { id: 24, title: '单局点亮 2 个黄金配方', target: 2, reward: 160, progress: (s) => s.market.best[7], stamp: '黄金大厨' },
   { id: 25, title: '用 2 位摊主通关杭州', target: 2, reward: 100, progress: (s) => s.stamps.filter(x => x.endsWith('@hangzhou')).length },
   { id: 26, title: '用 4 位摊主通关杭州', target: 4, reward: 200, progress: (s) => s.stamps.filter(x => x.endsWith('@hangzhou')).length },
-  { id: 27, title: '用 6 位摊主通关杭州', target: 6, reward: 300, progress: (s) => s.stamps.filter(x => x.endsWith('@hangzhou')).length, stamp: '六味传奇' },
+  { id: 27, title: '用 6 位摊主通关杭州', target: 6, reward: 300, progress: (s) => s.stamps.filter(x => x.endsWith('@hangzhou')).length, stamp: '六味传奇', stampCity: 'hangzhou' },
   { id: 28, title: '累计触发 100 次反应', target: 100, reward: 120, progress: (s) => s.tasteReactions },
   { id: 29, title: '累计触发 1000 次反应', target: 1000, reward: 120, progress: (s) => s.tasteReactions },
+  { id: 30, title: '首次通关武汉', target: 1, reward: 120, progress: s => +s.wuhanClears[0] },
+  { id: 31, title: '用 3 位摊主通关武汉', target: 3, reward: 180, progress: s => s.stamps.filter(x => x.endsWith('@wuhan')).length },
+  { id: 32, title: '用 6 位摊主通关武汉', target: 6, reward: 300, progress: s => s.stamps.filter(x => x.endsWith('@wuhan')).length, stamp: '江城六味', stampCity: 'wuhan' },
+  { id: 33, title: '通关武汉地狱档', target: 1, reward: 240, progress: s => +s.wuhanClears[2], stamp: '江汉路销冠', stampCity: 'wuhan' },
 ]
 
 export function closestMedal(s: Save) {

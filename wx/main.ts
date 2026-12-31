@@ -17,7 +17,7 @@ import { G, initGfx, prepareBattle, releaseBattle } from './gfx';
 import { clearDrawCaches, drawWorld, type JoyState } from './render';
 import {
   CHARACTERS,
-  CURRENT_CITY,
+  isDifficultyUnlocked,
   DIFFICULTIES,
   MAX_MOD_LEVEL,
   MILESTONES, visit, collect, refreshDay,
@@ -45,7 +45,7 @@ import {
   renderMenu, renderStall,
   renderRank, openRank, hideRank,
   renderShopModal,
-  renderStarterPicker,
+  renderStarterPicker, renderCityPicker,
 } from './menu';
 import {
   buildBonusTags,
@@ -164,7 +164,7 @@ function persistPrefs() {
 
 const art = cityArt(() => createImage(), miniHost, toast);
 function refreshMenu() {
-  const wuhan = 'cityId' in save && save.cityId === 'wuhan';
+  const wuhan = save.cityId === 'wuhan';
   art.select(wuhan);
   if (!wuhan) G.setPlaza();
   let autoReward = 0;
@@ -179,7 +179,7 @@ function refreshMenu() {
     toast(`勋章达成 · 自动入账 +${autoReward} 金币`);
   }
   if (!isWeaponUnlocked(save, prefs.starterIdx)) prefs.starterIdx = 0;
-  if (prefs.difficultyIdx < 0 || prefs.difficultyIdx >= DIFFICULTIES.length) prefs.difficultyIdx = 0;
+  if (!isDifficultyUnlocked(save, prefs.difficultyIdx)) prefs.difficultyIdx = 0;
 }
 
 function clearChoiceTimer() {
@@ -213,7 +213,7 @@ function startRun(next?: Game) {
     () => persistSave(),
     (kind, x, y, wIdx) => fx.trigger(kind, x, y, wIdx),
     prefs.starterIdx,
-    prefs.difficultyIdx,
+    isDifficultyUnlocked(save, prefs.difficultyIdx) ? prefs.difficultyIdx : 0,
     save.chef || 0
   );
   G.setPlaza(game.marketMap ? art.market : undefined);
@@ -732,7 +732,7 @@ function updateGameState(now: number) {
     fx.emitFirework(bx, by);
     fx.emitFirework(g.player.x - 110, g.player.y - 90);
     fx.emitFirework(g.player.x + 110, g.player.y - 90);
-    g.popup({ x: bx, y: by - 20 }, CURRENT_CITY.bossFeedPopup, '#ffe066', -3, true);
+    g.popup({ x: bx, y: by - 20 }, g.city.bossFeedPopup, '#ffe066', -3, true);
   }
 
   // 结算小票弹出
@@ -843,7 +843,7 @@ function frame(now: number) {
       const oy = -60 + (Math.random() - 0.5) * 260;
       fx.emitFirework(game.player.x + ox, game.player.y + oy);
       sound.play('firework');
-      const cheers = [`${CURRENT_CITY.city}不是美食荒漠！`, '老板封神！', '毒舌博主当场真香！', '全街追着锅气跑！', '直播间炸了！'];
+      const cheers = [game.city.bossFeedPopup, '老板封神！', game.rivalName + '当场真香！', '全街追着锅气跑！', '再来一份！'];
       game.popup(
         { x: game.player.x + ox * 0.8, y: game.player.y + oy * 0.6 },
         cheers[victoryPopIdx++ % cheers.length],
@@ -877,6 +877,7 @@ function frame(now: number) {
     if (modal === 'updates') renderUpdates(api);
     else if (modal === 'stall') renderStall(api);
     else if (modal === 'chef') renderChefPicker(api);
+    else if (modal === 'city') renderCityPicker(api);
     else if (modal === 'starter') renderStarterPicker(api);
     else if (modal === 'shop') renderShopModal(api);
     else if (modal === 'book') renderBook(api);

@@ -6,7 +6,7 @@
 import { Game, Save } from '../assets/scripts/game';
 import { GAME_TITLE } from '../web/meta';
 import { FONTS, createOffscreenCanvas } from './env';
-import { receiptStory, receiptRows, formatDamageNum, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
+import { receiptStory, receiptRows, formatDamageNum, receiptLocation, receiptHeading } from '../web/receipt';
 
 function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   if (w <= 0) return;
@@ -69,7 +69,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   g.fillText(`${heading} [${game.grade}]`, 280, 82);
   g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
   g.font = `400 18px ${mono}`;
-  g.fillText(RECEIPT_LOCATION, 280, 118);
+  g.fillText(receiptLocation(game), 280, 118);
 
   g.strokeStyle = isBlackGold ? '#8a6d3b' : 'rgba(24,24,24,0.18)';
   g.lineWidth = 2;

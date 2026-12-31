@@ -1,5 +1,6 @@
 import type { Save } from '../core/types'
-import { MEDAL_BUDGET } from '../data/meta'
+import { CITY_CHAPTERS } from '../data/chapters'
+import { DIFFICULTIES, MEDAL_BUDGET } from '../data/meta'
 import { CHARACTERS, isCharacterUnlocked } from '../data/characters'
 import type { Game } from '../core/Engine'
 
@@ -19,6 +20,7 @@ const pairs: Order[][] = [
     ['elitesFed', '喂饱大胃王', 1, 100],
   ],
 ]
+export const WUHAN_ORDER = { target: 500, reward: 80 }
 const gifts = [150, 0, 0, 250, 400, 300, 0]
 const unit = 180000 // 每三分钟一枚金币
 
@@ -37,13 +39,14 @@ export function readMarket(raw: unknown, fresh: boolean) {
     sidebar: m.sidebar === true,
     tickets: n(m.tickets, 2),
     counts: values(m.counts, 3),
+    wuhanFed: n(m.wuhanFed, WUHAN_ORDER.target),
     giftDay: n(m.giftDay),
     gifts: n(m.gifts, 7),
     trialDay: n(m.trialDay),
     trials: n(m.trials, 2),
     best: values(m.best, 8),
     paid: n(m.paid, MEDAL_BUDGET),
-    history: [0, 1, 2].map((i) => {
+    history: Array.from({ length: CITY_CHAPTERS.length * DIFFICULTIES.length }, (_, i) => {
       const h = Array.isArray(m.history) ? m.history[i] : null
       return Array.isArray(h) ? h.slice(-30).map((x) => n(x)) : ([] as number[])
     }),
@@ -81,6 +84,7 @@ export function refreshDay(s: Save, now = Date.now()) {
   m.collected = m.tickets = 0
   m.sidebar = false
   m.counts.fill(0)
+  m.wuhanFed = 0
   return true
 }
 
@@ -132,6 +136,10 @@ export function settleMarket(g: Game) {
     if (m.counts[i] === target) s.coins += reward
   })
   if (!before && m.counts.every((v, i) => v >= list[i][2])) m.tickets++
+  if (g.cityId === 'wuhan' && m.wuhanFed < WUHAN_ORDER.target) {
+    m.wuhanFed = Math.min(WUHAN_ORDER.target, m.wuhanFed + g.fed)
+    if (m.wuhanFed === WUHAN_ORDER.target) s.coins += WUHAN_ORDER.reward
+  }
   const results = [
     g.perfectCount,
     g.riderHits,

@@ -1,4 +1,4 @@
-import { stallLabel, stallRows } from '../web/market';
+import { cityRows, stallLabel, stallRows } from '../web/market';
 /**
  * 主菜单与局外弹窗：摊主/主菜选择、难度、小吃车改造（含备菜台禁选/无损退回）、
  * 夜市图鉴（招牌菜谱 + 城市风物 + 打卡印章）、销冠榜、适龄提示。
@@ -7,7 +7,7 @@ import { stallLabel, stallRows } from '../web/market';
 import {
   ADV_SPICE_BASE,
   CHARACTERS,
-  CURRENT_CITY,
+  selectedCity, selectCity,
   DIFFICULTIES,
   MAX_MOD_LEVEL,
   MAX_WEAPON_LV,
@@ -148,7 +148,7 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   const save = a.save;
   const H = ui.H;
   const ctx = ui.ctx;
-  drawBackdrop('cityId' in save && save.cityId === 'wuhan');
+  drawBackdrop(save.cityId === 'wuhan');
 
   // 左上角：纯净金币读数（无胶囊、零边框；右上完全留给平台系统胶囊）
   const topY = Math.max(32, ui.safeTop - 10);
@@ -172,10 +172,15 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   text(stallLabel(save), jx + 136, topY + 23, { size: 24, weight: 600, color: C.gold, shadow: true });
   hot(jx + 128, topY - 10, 148, 64, () => openStall(a));
 
+  const city = selectedCity(save);
   // 中上方：电影级海报大标题（干脆利落三层，中腹完整留给西湖全景与摊车）
   const compact = H < 1420;
   const kickerY = topY + (compact ? 64 : 84);
-  const kickerTxt = `${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
+  const kickerTxt = `${city.city} · ${city.mapName}    换城 ›`;
+  hot(W / 2 - 188, kickerY - (compact ? 8 : 26), 376, 64, () => {
+    a.play('ui_tap');
+    a.openModal('city');
+  });
   text(kickerTxt, W / 2, kickerY, { size: 22, weight: 500, color: 'rgba(255,236,204,0.82)', align: 'center', shadow: true });
 
   const titleSize = compact ? 84 : 96;
@@ -184,7 +189,7 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   text(GAME_TITLE, W / 2, titleY, { size: titleSize, weight: 400, family: 'display', align: 'center', color: '#fffaf0', shadow: true });
 
   const dishY = titleY + (compact ? 68 : 76);
-  text(CURRENT_CITY.dish, W / 2, dishY, { size: 23, weight: 500, color: 'rgba(255,242,222,0.86)', align: 'center', shadow: true });
+  text(city.dish, W / 2, dishY, { size: 23, weight: 500, color: 'rgba(255,242,222,0.86)', align: 'center', shadow: true });
   ui.toastY = dishY + 34;
 
   // 底部极静合规区高度核算
@@ -431,6 +436,33 @@ function pickerCard(o: {
   }
   if (o.locked) iconCenter(G.iconSprites.lock, x + w - 34, o.cart === undefined ? y + h - 34 : y + 34, 30, 0.8);
   hot(x, y, w, h, o.onTap);
+}
+
+export function renderCityPicker(a: Api) {
+  drawDim(a.closeModal);
+  const box = centeredBox(690, 512);
+  ui.toastY = Math.min(ui.toastY, box.y - 76);
+  const c = modalFrame({ ...box, title: '选择城市', onClose: a.closeModal });
+  cityRows(a.save).forEach((row, i) => {
+    const y = c.y + i * 182;
+    const x = c.x + 24;
+    fillRR(c.x, y, c.w, 162, 24, row.current ? '#462b18' : row.open ? '#37241a' : '#251d19');
+    text(row.title, x, y + 38, { size: 32, weight: 700, color: C.ink });
+    text(row.status, c.x + c.w - 24, y + 38, { size: 24, weight: 600, color: C.gold, align: 'right' });
+    text(row.progress, x, y + 84, { size: 24, weight: 500, color: C.muted });
+    text(row.detail, x, y + 126, { size: 23, weight: 500, color: '#ead7bc', maxWidth: c.w - 48 });
+    if (row.open) hot(c.x, y, c.w, 162, () => {
+      if (!selectCity(a.save, row.id)) return;
+      a.play('ui_tap');
+      if (!row.current) {
+        a.prefs.difficultyIdx = 0;
+        a.persistPrefs();
+        a.persistSave();
+        a.refreshMenu();
+      }
+      a.closeModal();
+    });
+  });
 }
 
 export function renderChefPicker(a: Api) {
@@ -847,21 +879,22 @@ export function renderBook(a: Api) {
     }
   } else {
     // 城市风物
+    const city = selectedCity(save);
     const cardPad = 24;
     const innerX = c.x + cardPad;
     const innerW = c.w - cardPad * 2;
     let y = cy + 12;
-    text(`${CURRENT_CITY.station} · ${CURRENT_CITY.hashtag}`, innerX, y + 20, { size: 24, weight: 600, color: C.gold });
+    text(`${city.station} · ${city.hashtag}`, innerX, y + 20, { size: 24, weight: 600, color: C.gold });
     y += 52;
-    text(`${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, innerX, y + 22, { size: 38, weight: 700, family: 'display' });
+    text(`${city.city} · ${city.mapName}`, innerX, y + 22, { size: 38, weight: 700, family: 'display' });
     y += 60;
-    y += para(CURRENT_CITY.menuHook, innerX, y, innerW, { size: 24, weight: 500, color: '#eadfd2', lineH: 36 });
+    y += para(city.menuHook, innerX, y, innerW, { size: 24, weight: 500, color: '#eadfd2', lineH: 36 });
     y += 18;
     const specs: [string, string][] = [
-      ['限定招牌菜', CURRENT_CITY.dish],
-      ['菜品效果', CURRENT_CITY.dishEffect],
-      ['守关博主', CURRENT_CITY.bossName],
-      ['风物地标', CURRENT_CITY.culture.join(' · ')],
+      ['限定招牌菜', city.dish],
+      ['菜品效果', city.dishEffect],
+      ['守关人物', city.bossName],
+      ['风物地标', city.culture.join(' · ')],
     ];
     for (const [k, v] of specs) {
       fillRR(innerX, y, innerW, 56, 16, 'rgba(255,255,255,0.045)');
@@ -870,10 +903,10 @@ export function renderBook(a: Api) {
       y += 64;
     }
     y += 8;
-    y += para(CURRENT_CITY.lore, innerX, y, innerW, { size: 22, weight: 500, color: '#d9cdc0', lineH: 34 });
+    y += para(city.lore, innerX, y, innerW, { size: 22, weight: 500, color: '#d9cdc0', lineH: 34 });
     y += 22;
     // 印章区
-    text('西湖打卡印章', innerX, y + 20, { size: 28, weight: 700, color: C.gold });
+    text(city.city + '打卡印章', innerX, y + 20, { size: 28, weight: 700, color: C.gold });
     y += 50;
     const cellW = (innerW - 20) / 3;
     CHARACTERS.forEach((chef, index) => {
@@ -881,7 +914,7 @@ export function renderBook(a: Api) {
       const row = Math.floor(index / 3);
       const sx = innerX + col * (cellW + 10);
       const sy = y + row * 136;
-      const got = (save.stamps || []).includes(stampId(index));
+      const got = (save.stamps || []).includes(stampId(index, city.id));
       fillRR(sx, sy, cellW, 122, 20, got ? 'rgba(232,90,42,0.18)' : 'rgba(255,255,255,0.03)');
       ui.ctx.strokeStyle = got ? 'rgba(255,158,117,0.6)' : C.borderSoft;
       ui.ctx.lineWidth = 2;
@@ -1073,7 +1106,7 @@ export function renderAge(a: Api) {
     '1. 本游戏是一款动作游戏，适用于年满8周岁及以上用户，建议未成年人在家长监护下使用游戏产品。',
     '2. 本游戏基于现代都市故事背景，画面风格为卡通/动漫风格，无基于历史和真实事件改编内容，有着积极快乐的氛围体验。游戏主要玩法为单人模式，没有基于语音和文字的陌生人社交系统。',
     '3. 根据国家相关要求，游戏中用户实名认证系统，未通过实名认证的用户不可进入游戏；认证为未成年人的用户除周五、周六、周日及法定节假日每日20时至21时外其他时间均不可进入游戏；游戏中无付费内容。',
-    '4. 本游戏以夜市美食为游戏主题。通过判断食客口味、搭配地方名菜与规划升级路线，锻炼玩家的反应能力和策略规划能力；同时展现杭州西湖等城市夜市美食文化，传递积极乐观的烟火气。',
+    '4. 本游戏以夜市美食为游戏主题。通过判断食客口味、搭配地方名菜与规划升级路线，锻炼玩家的反应能力和策略规划能力；同时展现杭州西湖、武汉江汉路等城市夜市美食文化，传递积极乐观的烟火气。',
   ];
   const contentW = 670 - 72;
   let contentH = 8;

@@ -1,7 +1,7 @@
-import { CURRENT_CITY } from '../assets/scripts/game';
+import type { ICityChapter } from '../assets/scripts/game';
 import { UI_ICONS } from '../assets/scripts/polish';
 import { GAME_TITLE } from './meta';
-import { RECEIPT_LOCATION } from './receipt';
+
 
 export const ico = (src: string, cls = 'ico') => `<img class="${cls}" src="${src}" alt="" />`;
 
@@ -56,7 +56,7 @@ export function gameShell(): string {
               <div class="notice hidden" id="hud-notice"></div>
               <div class="rival-banner hidden" id="rival-banner">
                 <img src="./sprites/guest_boss.png" alt="" />
-                <div class="rival-text"><span class="rival-name">毒舌博主</span><span id="rival-text"></span></div>
+                <div class="rival-text"><span class="rival-name" id="rival-name"></span><span id="rival-text"></span></div>
               </div>
               <div class="danmaku-bar hidden" id="boss-danmaku"><div class="danmaku-item" id="danmaku-item"></div></div>
             </div>
@@ -86,9 +86,9 @@ export function gameShell(): string {
             <button type="button" class="menu-chip" id="stall-open">今日委托</button>
           </div>
           <div class="menu-hero" id="menu-city">
-            <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
+            <button class="menu-kicker" id="city-open" type="button" aria-haspopup="dialog" aria-controls="cities"></button>
             <h1 class="brand-title">${GAME_TITLE}</h1>
-            <p class="menu-dish-note"><b>${CURRENT_CITY.dish}</b></p>
+            <p class="menu-dish-note"><b id="city-dish"></b></p>
           </div>
         </div>
         <div class="menu-dock">
@@ -141,6 +141,15 @@ export function gameShell(): string {
           </div>
         </div>
       </div>
+
+      <dialog id="cities" aria-labelledby="cities-title">
+        <div class="modal-box">
+          <div class="modal-head"><h2 class="modal-title" id="cities-title">选择城市</h2>
+            <button class="modal-close" type="button" aria-label="关闭选城" id="cities-close">×</button>
+          </div>
+          <div class="modal-body" id="city-list"></div>
+        </div>
+      </dialog>
 
       <dialog id="stall" aria-labelledby="stall-title">
         <div class="modal-box">
@@ -264,8 +273,8 @@ export function gameShell(): string {
 
       <div id="victory-overlay" class="victory-overlay hidden">
         <div class="victory-plaque">
-          <div class="victory-title" id="victory-title">${CURRENT_CITY.victoryTitle}</div>
-          <div class="victory-sub" id="victory-sub">${CURRENT_CITY.victorySub}</div>
+          <div class="victory-title" id="victory-title"></div>
+          <div class="victory-sub" id="victory-sub"></div>
         </div>
         <div class="victory-skip">轻触屏幕直接看销冠小票</div>
       </div>
@@ -276,7 +285,7 @@ export function gameShell(): string {
             <div class="receipt" id="receipt-card">
               <h2><span id="rc-heading">夜市销冠小票</span><span class="grade-badge" id="rc-grade">S</span></h2>
               <div class="sub" id="rc-line"></div>
-              <div class="sub" id="rc-sub">${RECEIPT_LOCATION}</div>
+              <div class="sub" id="rc-sub"></div>
               <div class="r-bonuses hidden" id="rc-bonuses"></div>
               <div class="sep"></div>
               <div class="r-row" id="rc-row-diff"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
@@ -436,24 +445,7 @@ export function gameShell(): string {
               <div id="book-list" class="book-pane"></div>
             </div>
             <div id="book-city-pane" class="book-pane hidden">
-              <div class="book-city-card" id="book-city-card">
-                <div>
-                  <div class="book-city-kicker"><span>${CURRENT_CITY.station}</span><span>·</span><span>${CURRENT_CITY.hashtag}</span></div>
-                  <h3 class="book-city-title">${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</h3>
-                </div>
-                <div class="book-city-hook">${CURRENT_CITY.menuHook}</div>
-                <div class="book-city-meta">
-                  <div class="city-spec-row"><span class="city-spec-k">限定招牌菜</span><span class="city-spec-v">${CURRENT_CITY.dish}</span></div>
-                  <div class="city-spec-row"><span class="city-spec-k">菜品效果</span><span class="city-spec-v">${CURRENT_CITY.dishEffect}</span></div>
-                  <div class="city-spec-row"><span class="city-spec-k">守关博主</span><span class="city-spec-v">${CURRENT_CITY.bossName}</span></div>
-                  <div class="city-spec-row"><span class="city-spec-k">风物地标</span><span class="city-spec-v">${CURRENT_CITY.culture.join(' · ')}</span></div>
-                </div>
-                <div class="book-city-lore">${CURRENT_CITY.lore}</div>
-                <div class="stamp-board">
-                  <div class="stamp-board-title">西湖打卡印章</div>
-                  <div id="stamp-grid" class="stamp-grid"></div>
-                </div>
-              </div>
+              <div class="book-city-card" id="book-city-card"></div>
             </div>
           </div>
           <div class="modal-foot">
@@ -463,4 +455,23 @@ export function gameShell(): string {
       </div>
     </div>
   `;
+}
+
+export function bookCity(city: ICityChapter) {
+  return `                <div>
+                  <div class="book-city-kicker"><span>${city.station}</span><span>·</span><span>${city.hashtag}</span></div>
+                  <h3 class="book-city-title">${city.city} · ${city.mapName}</h3>
+                </div>
+                <div class="book-city-hook">${city.menuHook}</div>
+                <div class="book-city-meta">
+                  <div class="city-spec-row"><span class="city-spec-k">限定招牌菜</span><span class="city-spec-v">${city.dish}</span></div>
+                  <div class="city-spec-row"><span class="city-spec-k">菜品效果</span><span class="city-spec-v">${city.dishEffect}</span></div>
+                  <div class="city-spec-row"><span class="city-spec-k">守关人物</span><span class="city-spec-v">${city.bossName}</span></div>
+                  <div class="city-spec-row"><span class="city-spec-k">风物地标</span><span class="city-spec-v">${city.culture.join(' · ')}</span></div>
+                </div>
+                <div class="book-city-lore">${city.lore}</div>
+                <div class="stamp-board">
+                  <div class="stamp-board-title">${city.city}打卡印章</div>
+                  <div id="stamp-grid" class="stamp-grid"></div>
+                </div>`;
 }

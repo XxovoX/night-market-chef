@@ -102,7 +102,7 @@ function chooseCard(game, desiredWeapons, paired = false, style = null, avoid = 
   return game.choices.reduce((best, id) => (score(id) > score(best) ? id : best), game.choices[0])
 }
 
-function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive = true, audit = null) {
+function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive = true, audit = null, cityId = 'hangzhou') {
   seedRandom(seed)
   const save = restore(null)
   // 默认满成长，部分成长开放全部组合但不点图鉴，零成长使用初始存档。
@@ -112,6 +112,13 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     save.chefs.fill(true)
     save.mods.fill(growth)
     if (growth === 8) save.book.fill(true)
+  }
+  if (process.argv[2] === 'cities') {
+    save.wins = 1
+    save.clears.fill(true)
+    save.wuhanClears.fill(true)
+    save.cityId = cityId
+    save.market.started = true
   }
   const game = new Game(save, () => {}, () => {}, () => {}, starterWeapon, difficulty, characterId)
   game.enableRevivePrompt = revive
@@ -282,7 +289,17 @@ function summarize(rows) {
 const batch = (difficulty, characterId, starterWeapon, count, seedBase) => Array.from({ length: count }, (_, i) => runOne(difficulty, characterId, starterWeapon, (seedBase + i) >>> 0))
 
 // 同一批角色、主菜与随机种子对照。audit hex 为隔离实验，强制首轮指定卡，不估计自然选取率。
-if (process.argv[2] === 'audit') {
+if (process.argv[2] === 'cities') {
+  const [growth = 8, repeats = 4] = process.argv.slice(3).map(Number)
+  for (const difficulty of [0, 1, 2]) {
+    for (const cityId of ['hangzhou', 'wuhan']) {
+      const rows = Array.from({ length: repeats * WEAPON_COUNT }, (_, i) =>
+        runOne(difficulty, 0, i % WEAPON_COUNT, 100 + Math.floor(i / WEAPON_COUNT), growth, false, null, cityId))
+      console.log(JSON.stringify({cityId, difficulty, growth, runs: rows.length,
+        unfinished: rows.filter(r => r.unfinished).length, ...summarize(rows)}))
+    }
+  }
+} else if (process.argv[2] === 'audit') {
   const [, , , mode, runs = '240', part = '0', workers = '1'] = process.argv
   const count = Number(runs), start = Number(part), step = Number(workers)
   const modes = ['swap', 'variant', 'adaptive', 'style', 'random', 'normal', 'spiceDodge', 'fresh', 'mid', 'adv', 'hard', 'dodge', 'counter', 'advCounter', 'branch', 'branchCounter', 'hex', 'hexDodge', 'pair']

@@ -7,6 +7,14 @@ interface Release {
 
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
+  const wuhan = {
+    date: '2027-01-01', revision: 1,
+    lines: [
+      '杭州通关后，点首页站牌就能去武汉江汉路。以前通关过也算。',
+      '两城分别解锁难度、收集印章。武汉普通、进阶、地狱通关额外获得 40、60、80 金币。',
+      '武汉新增四枚勋章。每天在武汉喂饱 500 人再得 80 金币，原来三单送券照旧。',
+    ],
+  };
   const night = {
     date: '2026-12-31', revision: 4,
     lines: [
@@ -80,8 +88,8 @@ export function releases(edition: Edition): Release[] {
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
   return edition === 'web'
-    ? [night, highlights, market, carts, xhsReward, latest, lastNight, previous[edition]]
-    : [night, highlights, market, carts, latest, lastNight, previous[edition]];
+    ? [wuhan, night, highlights, market, carts, xhsReward, latest, lastNight, previous[edition]]
+    : [wuhan, night, highlights, market, carts, latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {

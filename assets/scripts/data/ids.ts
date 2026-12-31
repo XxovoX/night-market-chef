@@ -45,6 +45,10 @@ export const MILESTONE_IDS = [
   'ms_stamps_6',
   'ms_taste_100',
   'ms_taste_1000',
+  'ms_wuhan_first',
+  'ms_wuhan_stamps_3',
+  'ms_wuhan_stamps_6',
+  'ms_wuhan_hell',
 ] as const
 
 export const CHARACTER_IDS = ['chef_zhang', 'chef_jiao', 'chef_afu', 'chef_tie', 'chef_tang', 'chef_cat'] as const

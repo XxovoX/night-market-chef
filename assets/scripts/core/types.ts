@@ -284,7 +284,9 @@ export interface Save {
   book: boolean[]
   unlocked: boolean[]
   claimed: boolean[]
+  cityId: import('../data/chapters').CityId
   clears: boolean[]
+  wuhanClears: boolean[]
   /** 6 名摊主是否解锁。运行时布尔数组，落盘写成 chef_* 字符串。 */
   chefs: boolean[]
   /** 当前选择的摊主下标。老存档缺省为土哥。 */

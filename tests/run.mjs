@@ -911,9 +911,9 @@ gCity.tick(0.05, 0, 0);
 assert.equal(gCity.hp, 41, '首站限定菜龙井虾仁到点应触发茶香回甘回复 1 点耐心');
 assert.equal(gCity.cityDishCd, CURRENT_CITY.dishInterval, '龙井虾仁触发后应按城市配置周期重新计时');
 assert.equal(gCity.notice, CURRENT_CITY.introLine, '开局播报应展示当前城市章节开场白');
-assert.ok(gameSrc.includes('CURRENT_CITY.bossTauntStart') && gameSrc.includes('CURRENT_CITY.bossTauntPhase2') && gameSrc.includes('CURRENT_CITY.bossIntroLine'), 'Boss 与探店博主的台词必须读取城市章节配置，而非写死通用文案');
-assert.ok(webSrc.includes('id="menu-city"') && webSrc.includes('id="book-city-card"') && webSrc.includes('CURRENT_CITY.bossFeedPopup'), '首页站牌、图鉴城市卡与喂服反转文案必须接入城市章节');
-assert.ok(!webSrc.includes('plaqueGrad') && !webSrc.includes('propSprites') && webSrc.includes('CURRENT_CITY.victoryTitle'), '西湖湖滨实景图本身已具完整地标与建筑细节，场内不得叠画多余文字木牌或旧摆件贴图，胜利横幅需联动城市章节');
+assert.ok(gameSrc.includes('this.city.bossTauntStart') && gameSrc.includes('this.city.bossTauntPhase2') && gameSrc.includes('this.city.bossIntroLine'), 'Boss 与探店博主的台词必须读取城市章节配置，而非写死通用文案');
+assert.ok(webSrc.includes('id="menu-city"') && webSrc.includes('id="book-city-card"') && webSrc.includes('game.city.bossFeedPopup'), '首页站牌、图鉴城市卡与喂服反转文案必须接入城市章节');
+assert.ok(!webSrc.includes('plaqueGrad') && !webSrc.includes('propSprites') && webSrc.includes('game.city.victoryTitle'), '西湖湖滨实景图本身已具完整地标与建筑细节，场内不得叠画多余文字木牌或旧摆件贴图，胜利横幅需联动城市章节');
 assert.ok(!/^export const CITY_CHAPTERS[\s\S]*id: 'hangzhou'/.test(webSrc), '城市章节数据源应维护在 game.ts 而非 web.ts');
 
 // 17. 后期性能与渲染管线守卫：设备像素点对点画布、动态清晰度、预渲染光晕贴图、视口剔除、遮罩降帧与飘字硬上限
@@ -2228,13 +2228,108 @@ const again = new Game(gStamp.save, () => {}, () => {}, () => {}, 0, 0, 1);
 again.finish('夜市销冠');
 assert.ok(again.hookLine.includes('西湖已真香'));
 assert.equal(again.save.stamps.length, 2);
-assert.equal(gStamp.firstClearTag, '首通普通 · 已解锁进阶');
+assert.equal(gStamp.firstClearTag, '首通普通 · 已解锁进阶和武汉站');
 assert.equal(again.firstClearTag, '', '重复通关不应提示新解锁');
 for (const [difficulty, label] of [[1, '首通进阶 · 已解锁地狱'], [2, '首通地狱档']]) {
   const g = new Game(gStamp.save, undefined, undefined, undefined, 0, difficulty);
   assert.ok(mod.isDifficultyUnlocked(g.save, difficulty));
   g.finish('夜市销冠');
   assert.equal(g.firstClearTag, label);
+}
+
+// 武汉分城进度、旧档解锁、分档通关奖和加单。
+{
+  const { selectCity, isCityUnlocked, refreshDay, WUHAN_ORDER } = mod;
+  const locked = restore(JSON.stringify({ cityId: 'wuhan', stamps: ['chef_fake@hangzhou', 'chef_cat@wuhan'], wuhanClears: [true] }));
+  assert.equal(locked.cityId, 'hangzhou');
+  assert.equal(selectCity(locked, 'wuhan'), false);
+  const forged = new Game({ ...locked, cityId: 'wuhan' });
+  assert.equal(forged.cityId, 'hangzhou');
+  assert.equal(forged.marketMap, undefined);
+  assert.ok(!locked.wuhanClears.some(Boolean) && !locked.stamps.length);
+  new Game(locked).finish('提前打烊');
+  assert.equal(isCityUnlocked(locked, 'wuhan'), false);
+  for (const legacy of [{wins: 2}, {clears: [true]}, {version: 2, clears: ['diff_trial']}, {stamps: ['chef_cat@hangzhou']}]) {
+    const s = restore(JSON.stringify({ ...legacy, coins: 727 }));
+    assert.equal(s.cityId, 'hangzhou');
+    assert.ok(selectCity(s, 'wuhan'));
+    const loaded = restore(serializeSave(s));
+    assert.equal(loaded.cityId, 'wuhan');
+    assert.equal(loaded.coins, 727);
+    assert.equal(isDifficultyUnlocked(loaded, 1), false);
+    assert.ok(!selectCity(loaded, 'unknown'));
+  }
+  const s = restore(null);
+  const hz = new Game(s);
+  hz.fed = 600;
+  hz.finish('夜市销冠');
+  assert.match(hz.hookLine, /武汉/);
+  assert.equal(s.market.wuhanFed, 0);
+  assert.ok(selectCity(s, 'wuhan'));
+  let previous = 0;
+  for (const diff of [0, 1, 2]) {
+    assert.ok(isDifficultyUnlocked(s, diff));
+    const g = new Game(s, undefined, undefined, undefined, 0, diff);
+    assert.equal(g.cityId, 'wuhan');
+    assert.equal(g.notice, g.city.introLine);
+    const base = mod.DIFFICULTIES[diff];
+    assert.ok(g.diffCfg.hpMul > base.hpMul && g.diffCfg.spdMul > base.spdMul);
+    if (diff < 2) assert.ok(g.diffCfg.hpMul < mod.DIFFICULTIES[diff + 1].hpMul);
+    g.seeded = true;
+    g.time = 299.95;
+    g.tick(0.1, 0, 0);
+    assert.ok(g.boss.maxHp > previous);
+    previous = g.boss.maxHp;
+    g.boss.hp = 1;
+    g.bossInvuln = 0;
+    const before = g.coins;
+    g.hit(g.boss, 0, 999999);
+    assert.equal(g.coins - before, g.scaleCoins(80) + [40, 60, 80][diff]);
+    assert.equal(g.result, '夜市销冠');
+    assert.ok(g.firstClearTag && !g.firstClearTag.includes('武汉站') && s.wuhanClears[diff]);
+    assert.deepEqual(s.clears, [true, false, false]);
+    const next = g.continueNight();
+    assert.equal(next.cityId, 'wuhan');
+    assert.deepEqual(next.settlementTags, []);
+    assert.ok(g.settlementTags.includes('武汉通关 +' + [40, 60, 80][diff] + ' 金币'));
+    const paid = s.coins;
+    g.finish('夜市销冠');
+    assert.equal(s.coins, paid);
+    next.fed = 800;
+    next.finish('提前打烊');
+    assert.equal(s.market.wuhanFed, diff + 1);
+    const again = new Game(s, undefined, undefined, undefined, 0, diff);
+    again.finish('夜市销冠');
+    assert.equal(again.firstClearTag, '');
+    assert.equal(s.stamps.length, 2);
+  }
+  assert.deepEqual(s.stamps, ['chef_zhang@hangzhou', 'chef_zhang@wuhan']);
+  assert.ok(claimMilestone(s, 30));
+  const back = restore(serializeSave(s));
+  assert.ok(!claimMilestone(back, 30));
+  assert.ok(back.wuhanClears.every(Boolean));
+  assert.deepEqual(back.market.history[0], [600]);
+  assert.deepEqual(back.market.history[3], [1]);
+  selectCity(back, 'hangzhou');
+  assert.ok(!isDifficultyUnlocked(back, 2));
+  selectCity(back, 'wuhan');
+  back.market.counts = mod.orders(back).map(order => order[2]);
+  const start = back.coins, tickets = back.market.tickets;
+  for (const n of [250, 250, 800]) {
+    const run = new Game(back);
+    run.fed = n;
+    run.finish('提前打烊');
+  }
+  assert.equal(back.market.wuhanFed, WUHAN_ORDER.target);
+  const reload = restore(serializeSave(back));
+  const exit = new Game(reload);
+  exit.fed = 500;
+  exit.bankRunProgress();
+  assert.equal(reload.coins, back.coins, '重启后中途收摊不能重复领取武汉加单');
+  assert.equal(back.coins - start, WUHAN_ORDER.reward);
+  assert.equal(back.market.tickets, tickets);
+  refreshDay(back, Date.now() + 86400000);
+  assert.equal(back.market.wuhanFed, 0);
 }
 
 const gCount = new Game(restore(null));
@@ -2592,8 +2687,8 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
 // 摊位进度只在本地存档生效，老档原四项不能重领。
 {
   const { visit, collect, jar, gift, orders, refreshDay, closestMedal, MILESTONE_IDS } = mod;
-  assert.equal(MILESTONES.length, 30);
-  assert.equal(new Set(MILESTONE_IDS).size, 30);
+  assert.equal(MILESTONES.length, 34);
+  assert.equal(new Set(MILESTONE_IDS).size, 34);
   const old = restore(JSON.stringify({ version: 2, claimed: MILESTONE_IDS.slice(0, 4), totalFed: 10000 }));
   assert.equal(old.market.starter, false);
   assert.equal(gift(old), '');
@@ -2603,9 +2698,10 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
   Object.assign(rich, { wins: 30, totalBursts: 100, tasteReactions: 5000 });
   rich.book.fill(true);
   rich.clears.fill(true);
+  rich.wuhanClears.fill(true);
   rich.chefs.fill(true);
   rich.market.best.fill(500);
-  rich.stamps = mod.CHARACTER_IDS.map((id) => id + '@hangzhou');
+  rich.stamps = mod.CHARACTER_IDS.flatMap((id) => [id + '@hangzhou', id + '@wuhan']);
   for (let n = 0; n < 8; n++) {
     const start = rich.coins;
     for (const medal of MILESTONES) claimMilestone(rich, medal.id);
@@ -2614,7 +2710,7 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
     run.fed = 10;
     run.finish('提前打烊');
   }
-  assert.ok(rich.claimed.every(Boolean), '30 枚勋章都必须可获且可领');
+  assert.ok(rich.claimed.every(Boolean), '34 枚勋章都必须可获且可领');
   const s = restore(null);
   const hour = 3600000,
     day = 24 * hour,
@@ -2708,7 +2804,7 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
     write: false,
   });
   const {
-    choiceMark, reactionRows, recommend, receiptStory, CHOICE_META, RECEIPT_LOCATION, PRIMARY_BUTTON, STYLES, C,
+    choiceMark, reactionRows, recommend, receiptStory, CHOICE_META, receiptLocation, PRIMARY_BUTTON, STYLES, C,
     menuGoal, HEX_TITLES, capacityHint, receiptRows, receiptDish, pauseSummary,
   } = await import(
     'data:text/javascript;base64,' + Buffer.from(util.outputFiles[0].text).toString('base64')
@@ -2718,7 +2814,12 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
   const ladle = CHOICE_META(run, 94);
   assert.equal(ladle.icon, './sprites/icons/ui_ladle.png', '宽口大炒勺须显示炒勺图标，不能与火焰伤害混淆');
   assert.equal(ladle.desc.replace(/\s/g, ''), '全菜范围+15%');
-  assert.ok(RECEIPT_LOCATION.includes(mod.CURRENT_CITY.mapName) && !/\d+:\d+/.test(RECEIPT_LOCATION));
+  assert.ok(receiptLocation(run).includes(mod.CURRENT_CITY.mapName) && !/\d+:\d+/.test(receiptLocation(run)));
+  const wh = new Game(restore(JSON.stringify({ wins: 1, cityId: 'wuhan' })));
+  wh.finish('夜市销冠');
+  assert.match(receiptLocation(wh), /武汉.*江汉路/);
+  assert.match(receiptStory(wh).content, /江汉路/);
+  assert.doesNotMatch(JSON.stringify(receiptStory(wh)), /杭州|西湖|美食荒漠/);
   for (const src of [webSrc, wxSrc]) {
     assert.ok(src.includes('继续游戏') && !src.includes('继续颠勺'), '暂停主按钮只恢复游戏，请用「继续游戏」');
     assert.ok(!/营业时刻|formatNightClock/.test(src), '屏显和保存小票都不要再展示虚拟钟点');

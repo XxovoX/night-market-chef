@@ -1,7 +1,7 @@
 import { cityArt } from './web/city-art';
 import { drawWuhan } from './web/wuhan';
 import { Steamer, drawStallDetails, lotus } from './web/steamer';
-import { stallLabel, stallRows } from './web/market';
+import { cityRows, stallLabel, stallRows } from './web/market';
 import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
 import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { lowEndDevice } from './web/frame-budget';
@@ -12,7 +12,7 @@ import {
   BOSS_SPAWN_TIME,
   BRANCH_BASE,
   BUFF_DROPS,
-  CURRENT_CITY,
+  selectedCity, cityClears, selectCity, WUHAN_DIFFICULTIES,
   DIFFICULTIES,
   CHARACTERS,
   Game,
@@ -69,7 +69,7 @@ import {
   UI_ICONS,
 } from './assets/scripts/polish';
 import { drawBuffGlyph } from './web/renderer';
-import { ico, gameShell } from './web/modals';
+import { ico, gameShell, bookCity } from './web/modals';
 import {
   CHEF_ACTIVE_SHORT,
   choiceMark, recommend, reactionRows, CHOICE_META,
@@ -89,7 +89,7 @@ import {
 import { STYLES } from './web/styles';
 import {
   buildReceiptDataUrl, drawRoundBar, formatDamageNum, formatDuration, pauseSummary,
-  receiptDish, receiptHeading, receiptStory, showReceiptResult,
+  receiptLocation, receiptDish, receiptHeading, receiptStory, showReceiptResult,
 } from './web/receipt';
 import { platform } from './assets/scripts/platform';
 
@@ -582,7 +582,7 @@ export function mountWebGame() {
   });
   let homePath = '';
   function refreshArt() {
-    const wuhan = 'cityId' in save && save.cityId === 'wuhan';
+    const wuhan = save.cityId === 'wuhan';
     art.select(wuhan);
     if (!wuhan) battle.setPlaza();
     const path = wuhan ? './wuhan/home.jpg' : './sprites/home_bg.jpg';
@@ -937,7 +937,40 @@ export function mountWebGame() {
     showToast(info);
   };
 
+  const cities = $('cities') as HTMLDialogElement;
+  $('cities-close').onclick = () => cities.close();
+  cities.onclick = e => { if (e.target === cities) cities.close(); };
+  $('city-open').onclick = () => {
+    sound.play('ui_tap');
+    const list = $('city-list');
+    list.innerHTML = '';
+    for (const row of cityRows(save)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'city-option';
+      btn.disabled = !row.open;
+      btn.setAttribute('aria-pressed', String(row.current));
+      btn.innerHTML = `<b>${row.title}</b><strong>${row.status}</strong><span>${row.progress}</span><span>${row.detail}</span>`;
+      btn.onclick = () => {
+        if (!selectCity(save, row.id)) return;
+        sound.play('ui_tap');
+        cities.close();
+        if (!row.current) {
+          prefs.difficultyIdx = difficultyIdx = 0;
+          persistPrefs(prefs);
+          persistSave(save);
+          refreshMenu();
+        }
+      };
+      list.append(btn);
+    }
+    cities.showModal();
+  };
+
   function refreshMenu() {
+    const city = selectedCity(save);
+    $('city-open').textContent = `${city.city} · ${city.mapName}   换城 ›`;
+    $('city-dish').textContent = city.dish;
     refreshDay(save);
     refreshArt();
     $('jar').textContent = jar(save) ? '收小费 +'+jar(save) : '小费罐';
@@ -996,9 +1029,9 @@ export function mountWebGame() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `diff-tab${difficultyIdx === d.id ? ' on' : ''}`;
-      const subTxt = save.clears[d.id] ? `${info.sub} · 已通` : info.sub;
+      const subTxt = cityClears(save)[d.id] ? `${info.sub} · 已通` : info.sub;
       btn.innerHTML = `<span class="diff-label">${info.label}${difficultyIdx === d.id ? " · " + info.threat : ""}</span><i>${subTxt}</i>`;
-      btn.title = `${d.name}：${d.desc}`;
+      btn.title = `${d.name}：${city.id === 'wuhan' ? WUHAN_DIFFICULTIES[d.id].desc : d.desc}`;
       btn.onclick = () => {
         difficultyIdx = d.id;
         prefs.difficultyIdx = d.id;
@@ -1228,9 +1261,11 @@ export function mountWebGame() {
   }
 
   function renderBook() {
+    const city = selectedCity(save);
+    $('book-city-card').innerHTML = bookCity(city);
     const stampGrid = $('stamp-grid');
     stampGrid.innerHTML = CHARACTERS.map((chef, index) => {
-      const got = (save.stamps || []).includes(stampId(index));
+      const got = (save.stamps || []).includes(stampId(index, city.id));
       return `<div class="stamp-seal${got ? ' on' : ''}"><span class="stamp-mark">${chef.mark}</span><span class="stamp-name">${got ? `${chef.name} · 已真香` : chef.name}</span></div>`;
     }).join('');
     const unlocked = save.book.filter(Boolean).length;
@@ -1305,11 +1340,12 @@ export function mountWebGame() {
       () => persistSave(save),
       (kind, x, y, wIdx) => fx.trigger(kind, x, y, wIdx),
       starterIdx,
-      difficultyIdx,
+      isDifficultyUnlocked(save, difficultyIdx) ? difficultyIdx : 0,
       save.chef || 0
     );
     battle.setPlaza(game.marketMap ? art.market : undefined);
     steamer.reset();
+    $('rival-name').textContent = game.rivalName;
     game.onMoment = event => {
       if (prefs.haptics !== false) platform.haptic(event);
     };
@@ -1899,7 +1935,7 @@ export function mountWebGame() {
   dashBtnEl.addEventListener('lostpointercapture', e => dashGesture.cancel(e.pointerId));
 
   window.addEventListener('keydown', (e) => {
-    if (updatesVisible() || stall.open) return;
+    if (updatesVisible() || stall.open || cities.open || e.target === $('city-open') && (e.code === 'Space' || e.key === 'Enter')) return;
     if (steamer.active) { steamer.skip(); return; }
     const k = e.key.toLowerCase();
     setInputMode('keyboard');
@@ -2158,7 +2194,7 @@ export function mountWebGame() {
       const fedRatio = Math.max(0, Math.min(1, 1 - game.boss.hp / Math.max(1, game.boss.maxHp)));
       lastBossScale = setBarScale(barBoss, lastBossScale, fedRatio);
       const phaseTag = game.phaseLabel;
-      setText(txtBoss, `500万粉博主 (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`);
+      setText(txtBoss, `${game.cityId === 'wuhan' ? game.rivalName : '500万粉博主'} (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`);
     } else {
       bossWrap.classList.add('hidden');
     }
@@ -2445,7 +2481,9 @@ export function mountWebGame() {
       fx.emitFirework(bx, by);
       fx.emitFirework(game.player.x - 110, game.player.y - 90);
       fx.emitFirework(game.player.x + 110, game.player.y - 90);
-      game.popup({ x: bx, y: by - 20 }, CURRENT_CITY.bossFeedPopup, '#ffe066', -3, true);
+      game.popup({ x: bx, y: by - 20 }, game.city.bossFeedPopup, '#ffe066', -3, true);
+      $('victory-title').textContent = game.city.victoryTitle;
+      $('victory-sub').textContent = game.city.victorySub;
       victoryOverlay.classList.remove('hidden');
       hud.classList.add('hidden');
     }
@@ -2473,6 +2511,7 @@ export function mountWebGame() {
       $('rc-row-fever').classList.toggle('hidden', game.bursts <= 0);
 
       const runChef = CHARACTERS[game.characterId] || CHARACTERS[0];
+      $('rc-sub').textContent = receiptLocation(game);
       $('rc-heading').textContent = receiptHeading(game.result);
       $('rc-grade').textContent = game.grade;
       $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
@@ -2554,8 +2593,7 @@ export function mountWebGame() {
 
       // 新点亮图鉴 / 首通喜报徽章
       const newBooks = game.endlessRound ? 0 : save.book.filter(Boolean).length - runStartBookCount;
-      const bonusTags: string[] = [];
-      if (game.firstClearTag) bonusTags.push(game.firstClearTag);
+      const bonusTags = game.settlementTags;
       if (newBooks > 0) bonusTags.push(`新点亮 ${newBooks} 道图鉴`);
       for (const nw of game.newlyUnlocked) bonusTags.push(`解锁新主菜：${DISH_SHORT_NAMES[nw]}`);
       const bonusEl = $('rc-bonuses');
@@ -3312,7 +3350,7 @@ export function mountWebGame() {
         const oy = -60 + (Math.random() - 0.5) * 260;
         fx.emitFirework(game.player.x + ox, game.player.y + oy);
         sound.play('firework');
-        const cheers = [`${CURRENT_CITY.city}不是美食荒漠！`, '老板封神！', '毒舌博主当场真香！', '全街追着锅气跑！', '直播间炸了！'];
+        const cheers = [game.city.bossFeedPopup, '老板封神！', game.rivalName + '当场真香！', '全街追着锅气跑！', '再来一份！'];
         game.popup(
           { x: game.player.x + ox * 0.8, y: game.player.y + oy * 0.6 },
           cheers[victoryPopIdx++ % cheers.length],
