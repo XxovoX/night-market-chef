@@ -230,6 +230,12 @@ dialog .modal-box{max-height:84vh;max-height:84dvh}
 .starter-card.on{background:#2f1d16;box-shadow:inset 0 0 0 2px var(--accent)}
 .starter-card-ico{position:relative;width:48px;height:48px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .starter-card-ico img{width:48px;height:48px;object-fit:contain}
+#chef-overlay .modal-box{max-height:96%}
+#chef-picker-grid{grid-template-columns:1fr;gap:8px}
+#chef-picker-grid .starter-card{flex-direction:row;gap:8px;text-align:left;padding:8px}
+#chef-picker-grid .starter-card-ico,#chef-picker-grid .chef-portrait{width:60px;height:60px}
+#chef-picker-grid .starter-card-body{align-items:flex-start}
+#chef-picker-grid .starter-card.locked{opacity:.82}
 .starter-card-body{width:100%;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .starter-card-name{font-size:15px;font-weight:600;color:var(--ink);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .starter-card-role{font-size:12px;font-weight:400;color:var(--ink-muted);line-height:1.4;max-width:100%}

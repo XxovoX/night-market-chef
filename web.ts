@@ -1,5 +1,5 @@
 import { afterPaint, makeSheet, drawTile, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
-import { applyPose, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
+import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { lowEndDevice } from './web/frame-budget';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
@@ -994,8 +994,8 @@ export function mountWebGame() {
       btn.className = `starter-card${selected ? ' on' : ''}${unlocked ? '' : ' locked'}`;
       btn.disabled = !unlocked;
       btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      btn.setAttribute('aria-label', unlocked ? `${selected ? '当前摊主 ' : '选择摊主 '}${chef.name}：${chef.blurb}` : `${chef.name}未解锁：${chef.unlock}`);
-      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img class="chef-portrait" src="${CHEF_ICONS[i]}" alt="" /></span><span class="starter-card-body"><span class="starter-card-name">${chef.name}</span><span class="starter-card-role">${unlocked ? `${chef.title} · ${chef.active}` : chef.unlock}</span><span class="starter-card-trait">${unlocked ? chef.blurb : '尚未解锁'}</span></span>`;
+      btn.setAttribute('aria-label', unlocked ? `${selected ? '当前摊主 ' : '选择摊主 '}${chef.name}：${chef.blurb}` : `${chef.name}未解锁：${chef.unlock}。${chef.blurb}`);
+      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img class="chef-portrait" src="${CHEF_CARTS[i]}" alt="" /></span><span class="starter-card-body"><span class="starter-card-name">${chef.name}</span><span class="starter-card-role">${unlocked ? `${chef.title} · ${chef.active}` : chef.unlock}</span><span class="starter-card-trait">${chef.blurb}</span></span>`;
       btn.onclick = () => {
         if (!unlocked) return;
         sound.play('ui_tap');
@@ -2493,7 +2493,8 @@ export function mountWebGame() {
     }
 
     ctx.save();
-    ctx.translate(cx, cy);
+    const pulse = game.impactAmplitude;
+    ctx.translate(cx + Math.sin(now * 0.085) * pulse, cy + Math.cos(now * 0.097) * pulse);
     ctx.translate(-camX, -camY);
 
     // 当前视口世界坐标边界：所有场景实体先剔除屏外对象，后期高密度战斗可省下大量不可见绘制
@@ -2665,7 +2666,9 @@ export function mountWebGame() {
         const hop = Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
         const alpha = Math.min(1, e.leave / 0.3);
         ctx.save();
-        ctx.translate(e.x, e.y);
+        const hold = e.impactHeavy && elapsed < 0.042;
+        ctx.translate(hold ? e.impactX : e.x, hold ? e.impactY : e.y);
+        combat.reaction(ctx, e, elapsed);
         ctx.globalAlpha = alpha;
         // 暖金满足光晕（复用预渲染暖光贴图，避免每位离场食客每帧创建径向渐变）
         if (e.kind >= 5 || e.id % 3 === 0) {
@@ -2687,7 +2690,7 @@ export function mountWebGame() {
         if (sp && sp.complete && sp.naturalWidth > 0) {
           const size = e.r * 2.55;
           if (Math.cos(e.angle) < 0) ctx.scale(-1, 1);
-          ctx.drawImage(pack?.fed ?? sp, -size / 2, -size / 2, size, size);
+          ctx.drawImage(hold ? pack?.flash ?? sp : pack?.fed ?? sp, -size / 2, -size / 2, size, size);
         } else {
           ctx.fillStyle = '#fde68a';
           ctx.strokeStyle = '#241218';
@@ -2757,21 +2760,13 @@ export function mountWebGame() {
       if (e.kind === 2 && e.wait > 0) light.drawSelfie(ctx, e.x, e.y, e.angle, e.wait);
 
       // 2 帧交替迈步步态（每 0.16s 切换左右迈步倾角与起落）+ 弹性受击挤压形变（Squash & Stretch）
-      const isStaticProp = e.kind === 8;
-      const stepFrame = isStaticProp ? 0 : Math.floor((e.age * 6.2 + e.id * 0.7) % 2);
-      const strideTilt = isStaticProp ? 0 : (stepFrame === 0 ? -0.075 : 0.075) * (e.fire > 0 ? 1.55 : 1);
-      const strideLift = isStaticProp ? 0 : stepFrame === 0 ? 2.4 : 0;
-      const sqWave = e.squish > 0 ? Math.sin((e.squish / 0.16) * Math.PI) : 0;
-      const kbTilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
-      const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
-      const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
       const pack = guestPacks[e.kind];
       const sp = guestSprites[e.kind];
       const ready = sp && sp.complete && sp.naturalWidth > 0;
       const flipX = ready && game.player.x < e.x ? -1 : 1;
       const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
       if (!base) ctx.save();
-      applyPose(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY, base);
+      guestPose(ctx, e, game, flipX, base);
 
       if (ready) {
         const size = e.r * 2.55;
@@ -2823,6 +2818,7 @@ export function mountWebGame() {
       else ctx.restore();
 
       // 单层经典扣减进度条（精英 / Boss / VIP / 评审团常驻血条）
+      combat.strike(ctx, e);
       const mhp = Math.max(1, e.maxHp || e.hp);
       if (e.hp < mhp || e.kind === 5 || e.kind === 7 || e.kind === 9 || e.mark >= 2) {
         const bw = e.r * 1.85;
@@ -2904,6 +2900,7 @@ export function mountWebGame() {
         ctx.rotate(ang);
         ctx.globalAlpha = alpha * 0.85;
         ctx.drawImage(dashTrailTex, 0, -28, distLen + 16, 56);
+        combat.dash(ctx, game, distLen);
         ctx.restore();
         const ghostCart = cartPacks[game.characterId]?.base;
         if (ghostCart && ghostCart.complete && ghostCart.naturalWidth > 0) {
@@ -2932,6 +2929,7 @@ export function mountWebGame() {
       ctx.restore();
     }
 
+    combat.evolve(ctx, game);
     // 6. 玩家手绘小吃车
     ctx.save();
     ctx.translate(game.player.x, game.player.y);
@@ -3039,26 +3037,14 @@ export function mountWebGame() {
     // 8.5 打击火花、满足爱心与锅气烟雾粒子（带视口剔除，零 save/restore 绘制）
     fx.draw(ctx, visL, visT, visR, visB);
 
+    combat.focus(ctx, game);
     // 8.6 远程敌方弹幕（前景层确保清晰可躲）
     for (const b of game.enemyBullets) {
       if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;
       light.drawBullet(ctx, b);
     }
 
-    // 9. 弹跳投喂数字与满足飘字（离屏贴图缓存 + 零 save/restore/strokeText 绘制）
-    for (const t of game.texts.items) {
-      if (t.x < visL - 100 || t.x > visR + 100 || t.y < visT - 90 || t.y > visB + 90) continue;
-      const ratio = Math.max(0, Math.min(1, t.life / 0.75));
-      const pop = ratio > 0.75 ? 1 + (1 - ratio) * 2.2 : 1;
-      const tier = t.kind === -3 ? 'crit' : t.kind === -2 ? 'dmg' : 'praise';
-      const sc = tier === 'crit' ? pop * 1.28 : tier === 'dmg' ? pop * 0.92 : 1;
-      const sp = getTextSprite(t.label, t.color, tier);
-      const dw = sp.w * sc;
-      const dh = sp.h * sc;
-      ctx.globalAlpha = Math.min(1, ratio * 1.4);
-      ctx.drawImage(sp.canvas, t.x - dw / 2, t.y - dh / 2, dw, dh);
-    }
-    ctx.globalAlpha = 1;
+    drawPopups(ctx, game.texts.items, getTextSprite, visL, visT, visR, visB);
 
     light.drawCameraShot(ctx, game.cameraShot);
     dashGesture.draw(ctx, game);
@@ -3212,6 +3198,7 @@ export function mountWebGame() {
       }
     }
     if (victoryPhase === 'playing' && game) {
+      game.advanceFeedback(dt);
       victoryTimer -= dt;
       victoryFxAccum += dt;
       // 慢镜头烟花连放与五星好评祝福飘字

@@ -328,9 +328,111 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
   });
   // 两轮齐射可能有不同的范围加成，红白锅各保留最近两种尺寸。范围圈固定在落点，汤面、泡沫和溅射独立运动。
   const rims: { canvas: HTMLCanvasElement; pixels: number; left: number; top: number }[] = [];
+  // 原画按菜品序号排在前两行，后两行是进化、命中和首领镜头。
+  let art: HTMLImageElement | undefined;
+  function paint(ctx: Brush, id: number, x: number, y: number, w: number, h = w) {
+    if (!art) return;
+    ctx.drawImage(art, (id % 4) * 192, Math.floor(id / 4) * 192, 192, 192, x - w / 2, y - h / 2, w, h);
+  }
+
+  function loadArt(image: HTMLImageElement) {
+    art = image;
+    // 烤串与火尾、沸汤与进化纹样在加载时合成，保持原有逐帧贴图次数。
+    c.save();
+    for (let i = 0; i < 2; i++) {
+      const row = 576 + i * 128;
+      c.globalAlpha = 0.96;
+      paint(c, i ? 0 : 3, 869, row, 167, 38);
+      c.globalAlpha = 0.86;
+      paint(c, i ? 15 : 2, 128 + i * 256, 128, 218, 218);
+      c.globalAlpha = 0.98;
+      paint(c, i ? 9 : 8, i ? 128 : 640, 384, 216);
+    }
+    c.restore();
+    for (const rim of rims) if (rim) rim.pixels = 0;
+  }
+
+  // 烈火、辣油、茶浪、铁铲、糖丝、金铃。按原有颠勺轨迹取向。
+  const trails = [0, 2, 5, 4, 7, 14];
+  function dash(ctx: Brush, g: Game, length: number) {
+    const id = g.characterId;
+    const w = length + 16;
+    const u = 1 - g.dashTrail / 0.26;
+    if (id === 1 || id === 5) {
+      for (let j = 0; j < 3; j++) {
+        paint(ctx, trails[id], w * (0.19 + j * 0.29), 0, (id === 5 ? 76 : 52) * (1 + u));
+      }
+    } else {
+      paint(ctx, trails[id], w / 2, 0, w, (id === 3 ? 110 : 84) * (1 - u * 0.4));
+    }
+  }
+
+  function reaction(ctx: Brush, e: Thing, elapsed: number) {
+    if (!art || elapsed > 0.38) return;
+    const big = e.kind === 7 || e.kind === 5 || e.kind === 9;
+    const t = elapsed / 0.38;
+    ctx.globalAlpha = 1 - t * t;
+    if (big) paint(ctx, 14, 0, -e.r, e.r * (2 + 3.5 * t));
+    paint(ctx, 11, 0, -e.r * (0.95 + t), (big ? 58 : 36) * (1 + 0.22 * sin(t * PI)));
+    ctx.globalAlpha = 1;
+  }
+
+  function focus(ctx: Brush, g: Game) {
+    if (!art) return;
+    const shot = g.cameraShot;
+    const boss = g.boss;
+    if (boss && boss.life > 0 && !boss.leave) {
+      const transition = g.bossInvuln / 1.5;
+      const reveal = max(0, 1 - boss.age / 0.75);
+      const flash = max(reveal, transition);
+      ctx.save();
+      ctx.translate(boss.x, boss.y);
+      if (flash > 0) {
+        ctx.rotate((1 - flash) * 1.7);
+        ctx.globalAlpha = sin(flash * PI);
+        paint(ctx, 12, 0, 0, boss.r * (3 + 2 * flash));
+        paint(ctx, 13, 0, -boss.r, boss.r * 2.4);
+      } else if (boss.fragile > 0) {
+        ctx.globalAlpha = 0.8 + 0.2 * sin(g.clock * 12);
+        paint(ctx, 13, boss.r * 0.72, -boss.r * 0.68, boss.r * 1.6);
+      } else if (g.bossPhase === 2 || shot) {
+        ctx.rotate(-g.clock * 1.8);
+        ctx.globalAlpha = shot ? 0.85 : 0.52;
+        paint(ctx, 12, 0, 0, boss.r * 3.25);
+      }
+      ctx.restore();
+    }
+    if (shot && shot.mode !== 'sweep') {
+      const u = 1 - max(0, shot.remaining / shot.delay);
+      ctx.save();
+      applyPose(ctx, shot.x, shot.y, u * 1.5);
+      ctx.globalAlpha = 0.18 + u * 0.28;
+      paint(ctx, 12, 0, 0, shot.r * 1.94);
+      ctx.restore();
+    }
+  }
+
+  function evolve(ctx: Brush, g: Game) {
+    if (!art || g.evolutionTime <= 0) return;
+    const u = 1 - g.evolutionTime / 0.74;
+    const id = g.evolutionDish;
+    ctx.save();
+    applyPose(ctx, g.player.x, g.player.y, 1.5 * u);
+    ctx.globalAlpha = min(1, (1 - u) * 3);
+    paint(ctx, id === 1 || id === 5 ? 9 : 8, 0, 0, 135 + 185 * (1 - (1 - u) ** 3));
+    ctx.rotate(-1.5 * u);
+    paint(ctx, id, 0, -82 - 68 * u, 100 + 40 * sin(PI * u));
+    if (u < 0.44) {
+      ctx.globalAlpha = 1 - u / 0.44;
+      paint(ctx, 14, 0, 0, 125 + u * 600);
+    }
+    ctx.restore();
+  }
+
+  let groundMatrix: DOMMatrix | undefined;
   function drawRim(ctx: Brush, cool: boolean, x: number, y: number, size: number, fade: number) {
     const index = cool ? 2 : 0;
-    const scale = ctx.canvas?.width / 750 || 1;
+    const scale = groundMatrix?.a || ctx.canvas?.width / 750 || 1;
     const pixels = Math.max(1, Math.min(compact ? 256 : 512, Math.round(size * scale)));
     let rim = rims[index];
     if (!rim || rim.pixels !== pixels) {
@@ -356,6 +458,15 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       }
     }
     ctx.globalAlpha = fade;
+    // 原生像素一对一复制范围圈，避免对大面积半透明纹样做第二次插值。
+    const m = groundMatrix;
+    if (m && m.a === m.d && pixels === Math.round(size * scale)) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(rim.canvas, Math.round(m.e + x * scale - pixels / 2) + rim.left,
+        Math.round(m.f + y * scale - pixels / 2) + rim.top);
+      ctx.setTransform(m.a, 0, 0, m.d, m.e, m.f);
+      return;
+    }
     const unit = size / pixels;
     ctx.drawImage(
       rim.canvas,
@@ -493,12 +604,13 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
   ) {
     ctx.save();
     applyPose(ctx, x, y, angle, 1, outer ? -1 : 1);
-    ctx.globalAlpha = evo ? 1 : 0.78;
+    ctx.globalAlpha = evo ? 0.78 : 0.64;
     orbitArc(ctx, r * 0.47, -r * 0.36, r * 1.28);
     ctx.globalAlpha = 1;
     ctx.translate(r, 0);
     if (outer) ctx.scale(1, -1);
     ctx.rotate(-angle);
+    paint(ctx, 1, -16, -5, evo ? 72 : 54);
     if (img?.naturalWidth || img?.width) ctx.drawImage(img, -25, -25, 50, 50);
     else oval(ctx, cream, 0, 0, 16);
     if (evo) star(ctx, 14, -14, 7, cream);
@@ -506,6 +618,18 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
   }
   return {
     pool,
+    loadArt,
+    dash,
+    focus,
+    reaction,
+    strike(ctx: Brush, e: Thing) {
+      if (!e.impactHeavy || e.impact <= 0.086) return;
+      const u = (0.18 - e.impact) / 0.094;
+      ctx.globalAlpha = 1 - u;
+      paint(ctx, 10, e.impactX, e.impactY - e.r * 0.5, e.r * (2.8 + u));
+      ctx.globalAlpha = 1;
+    },
+    evolve,
     skewer,
     orbit,
     reward(ctx: Brush, kind: number, phase: number) {
@@ -564,6 +688,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       }
     },
     ground(ctx: Brush, g: Game, l: number, t: number, r: number, b: number, reduced = false) {
+      groundMatrix = worldTransform(ctx);
       let detailedPools = reduced ? 0 : 4;
       for (const q of g.shots.items) {
         if (q.life <= 0 || (q.kind !== 2 && q.kind !== 6 && q.kind !== 8)) continue;
@@ -595,8 +720,13 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         (dash ? gold : g.weapons[6] === 6 ? violet : mint)(ctx, 0, 0, size);
         ctx.globalAlpha *= 0.55;
         splash(ctx, 0, 0, size * 0.91);
+        if (!dash) {
+          ctx.globalAlpha = (1 - u * u) * (g.weapons[6] === 6 ? 0.95 : 0.67);
+          paint(ctx, 6, 0, 0, size * 0.92);
+        }
         ctx.restore();
       }
+      groundMatrix = undefined;
     },
     air(
       ctx: Brush,
@@ -650,11 +780,13 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         } else if (q.kind === 3 || q.kind === 4) {
           if (q.kind === 3) {
             fire(ctx, -27, 0, 78, 106);
+            paint(ctx, evo ? 0 : 3, -28, 0, evo ? 105 : 74, evo ? 55 : 32);
             ctx.rotate(q.age * 10);
           } else {
             ctx.rotate(q.age * (q.power ? -13 : 13));
             slash(ctx, 0, 0, q.r * 2.6);
             if (evo) gold(ctx, 0, 0, q.r * 1.95);
+            paint(ctx, 4, 0, 0, q.r * (evo ? 3.1 : 2.65));
           }
           if (img?.naturalWidth || img?.width) ctx.drawImage(img, -size / 2, -size / 2, size, size);
           else oval(ctx, cream, 0, 0, q.r * 0.6);
@@ -665,6 +797,8 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           ctx.translate(27, 0);
           const length = max(1, q.r - 27);
           jet(ctx, length * 0.5, 0, length, w * 6);
+          paint(ctx, 5, length / 2, 0, length, w * (2.1 + 0.3 * sin(flow)));
+          if (evo) paint(ctx, 9, length, 0, w * (1.7 + 0.15 * sin(flow)));
           for (let i = -1; i <= 1; i += 2) {
             ctx.beginPath();
             ctx.moveTo(0, 0);
@@ -686,6 +820,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
             star(ctx, -j * 20, y + 9, 7 - j, cream);
           }
           ctx.globalAlpha = 1;
+          paint(ctx, 7, -23, 0, evo ? 108 : 81, 50 + 10 * sin(q.age * 16));
           const s = evo ? 66 : 48;
           if (img?.naturalWidth || img?.width) ctx.drawImage(img, -s / 2, -s / 2, s, s);
           else star(ctx, 0, 0, s / 2, cream);

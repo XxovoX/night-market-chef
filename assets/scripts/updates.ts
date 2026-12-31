@@ -7,6 +7,14 @@ interface Release {
 
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
+  const carts = {
+    date: '2026-12-31', revision: 1,
+    lines: [
+      '六位摊主都坐上了自己的小吃车。选人时能看到各自的拿手绝活和取舍，开局主菜依然自由搭配。',
+      '八道主菜换了新特效，暴击、喂饱和招牌进化更醒目。决战时留意博主的红色光圈和易伤闪光。',
+      '连续命中的数字会合并显示，多锅同时沸腾时更流畅。',
+    ],
+  };
   const xhsReward = {
     date: '2026-12-25', revision: 1,
     lines: [
@@ -45,8 +53,8 @@ export function releases(edition: Edition): Release[] {
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
   return edition === 'web'
-    ? [xhsReward, latest, lastNight, previous[edition]]
-    : [latest, lastNight, previous[edition]];
+    ? [carts, xhsReward, latest, lastNight, previous[edition]]
+    : [carts, latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {

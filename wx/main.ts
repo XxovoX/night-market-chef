@@ -798,6 +798,7 @@ function frame(now: number) {
 
   updateGameState(now);
   if (victoryPhase === 'playing' && game) {
+    game.advanceFeedback(dt);
     victoryTimer -= dt;
     victoryFxAccum += dt;
     if (victoryFxAccum >= 0.22) {

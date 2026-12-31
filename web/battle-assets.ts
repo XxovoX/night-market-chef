@@ -240,6 +240,11 @@ export function makeBattleAssets(
   function bakeMap(img: HTMLImageElement) {
     if (active && !compact && !plazaBaked) plazaBaked = shadeMap(img, allocate);
   }
+  let art: HTMLImageElement | undefined;
+  afterPaint(() => load('./sprites/combat.png', image => {
+    art = image;
+    combat?.loadArt(image);
+  }));
   const plazaMap = load('./sprites/plaza_map.jpg', bakeMap);
   const cartPacks: SpritePack[] = [];
   cartPacks[0] = loadSpritePack(carts[0], ['flash']);
@@ -289,7 +294,10 @@ export function makeBattleAssets(
       bakeMap(plazaMap);
       for (const entry of entries) queue(entry);
     }
-    combat ??= makeCombatFx(allocate, compact);
+    if (!combat) {
+      combat = makeCombatFx(allocate, compact);
+      if (art) combat.loadArt(art);
+    }
     light ??= makeBattleLight(allocate);
   }
   afterPaint(() => {

@@ -82,12 +82,18 @@ try {
     '分帧预加载后缺少食客变色贴图',
   );
   const results = [];
-  for (const ms of [16.67, 34]) {
+  // 定位模式只做逐层对照。默认验收场景仍严格核对实体、粒子、像素与调用预算。
+  const profile = process.argv.includes('--layers');
+  const cases = profile
+    ? ['full', 'noText', 'noSoup', 'noGuests', 'noSkewers', 'moving', 'changing', 'full']
+    : process.argv.includes('--original') ? ['full'] : ['full', 'compact'];
+  for (const scenario of cases) {
+    const ms = scenario === 'compact' ? 34 : 16.67;
     if (ms > 23) {
       await page.evaluate(() => prepareBattle(true));
       await page.waitForFunction(() => !G.plazaBaked && G.guestPacks.every((p) => p.flash?.width === 72));
     }
-    const result = await page.evaluate((ms) => {
+    const result = await page.evaluate(({ms, scenario}) => {
       let seed = 21;
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
       const g = new Game(restore(null)),
@@ -96,7 +102,7 @@ try {
       g.weapons = [6, 6, 6, 0, 0, 6, 0, 0];
       for (let i = 0; i < 138; i++) {
         const e = g.spawn(i % 5);
-        e.x = ((i % 13) - 6) * 52;
+        e.x = e.sx = ((i % 13) - 6) * 52;
         e.y = Math.floor(i / 13) * 65 - 270;
         e.hp *= 0.8;
         e.wait = 0;
@@ -124,6 +130,10 @@ try {
       const ctx = c.getContext('2d');
       ctx.scale(c.width / 750, c.width / 750);
       const o = { ctx, game: g, now: 0, viewH: 1623, fx, wheelAngle: 1, joy: { active: false } };
+      if (scenario === 'noText') g.texts.items.length = 0;
+      if (scenario === 'noGuests') g.guests.items.length = 0;
+      if (scenario === 'noSoup' || scenario === 'noSkewers')
+        g.shots.items = g.shots.items.filter(q => q.kind !== (scenario === 'noSoup' ? 2 : 0));
       const counts = [
         g.guests.items.length,
         g.loot.items.length,
@@ -137,6 +147,20 @@ try {
       for (let i = 0; i < 155; i++) {
         o.now += 16;
         g.spin += 0.05;
+        if (scenario === 'moving' || scenario === 'changing') {
+          for (const q of g.shots.items) {
+            q.age += 1 / 60;
+            q.angle += 0.025;
+          }
+          for (const e of g.guests.items) {
+            e.age += 1 / 60;
+            e.x = e.sx + 6 * Math.sin(e.age * 4 + e.id);
+          }
+          if (scenario === 'changing') {
+            for (let j = 0; j < g.texts.items.length; j++)
+              g.texts.items[j].label = String(1000 + i * 32 + j);
+          }
+        }
         const a = performance.now();
         drawWorld(o);
         const b = performance.now();
@@ -233,7 +257,7 @@ try {
         return [a[59], a[113], a[118]].map((x) => +x.toFixed(2));
       };
       return {
-        ms,
+        scenario, ms,
         width, height,
         counts,
         paints,
@@ -250,11 +274,11 @@ try {
         flush: stats(flush),
         particles: fx.list.length,
       };
-    }, ms);
+    }, {ms, scenario});
     const { samples, ...summary } = result;
     console.log(JSON.stringify(summary));
     if (process.argv.includes('--samples')) console.log(JSON.stringify(samples.map((n) => +n.toFixed(6))));
-    results.push(result);
+    if (['full', 'compact'].includes(scenario)) results.push(result);
   }
   for (const result of results) {
     const slow = result.ms > 23;

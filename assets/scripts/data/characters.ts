@@ -30,7 +30,7 @@ export const CHARACTERS: CharacterDef[] = [
     preferredSpices: [12, 4, 1, 3],
     active: '烈火颠勺',
     passive: '穿过3名食客猛火1.5秒。完美颠勺猛火3秒，全菜剩余冷却减半。',
-    blurb: '穿过人群加速出菜，完美颠勺更猛。',
+    blurb: '穿过3人猛火1.5秒，完美颠勺全菜提速',
     mark: '土',
   },
   {
@@ -45,7 +45,7 @@ export const CHARACTERS: CharacterDef[] = [
     preferredSpices: [6, 0, 10, 14],
     active: '泼油爆燃',
     passive: '每道辣菜锅气+12%，辣味反应后3秒多算一道，最多+36%。爆发时移速+30%，拾取增益多留3秒。',
-    blurb: '耐心少15%，辣菜混搭也能连爆。',
+    blurb: '耐心少15%，每道辣菜多攒12%锅气',
     mark: '忱',
   },
   {
@@ -60,7 +60,7 @@ export const CHARACTERS: CharacterDef[] = [
     preferredSpices: [1, 9, 13, 6],
     active: '高冲茶阵',
     passive: '停步0.7秒攻速+28%，每1.5秒得2盾，最多25盾。起步攻速缓降0.6秒，茶阵内至少加14%。',
-    blurb: '移速慢8%，停步生盾，茶阵内走打。',
+    blurb: '移速慢8%，停步攻速加28%并生盾',
     mark: '郭',
   },
   {
@@ -75,7 +75,7 @@ export const CHARACTERS: CharacterDef[] = [
     preferredSpices: [0, 2, 3, 5],
     active: '铁板猛冲',
     passive: '限两菜，冷却减18%。升级本菜投喂+13%，其他菜+6%。大师突破上限4级，只加强本菜。',
-    blurb: '两格硬菜专精，单核双核皆可打满。',
+    blurb: '限两菜，冷却减18%，可专精突破',
     mark: '万',
   },
   {
@@ -90,7 +90,7 @@ export const CHARACTERS: CharacterDef[] = [
     preferredSpices: [11, 1, 14, 13],
     active: '撒糖成兵',
     passive: '颠勺召两只糖兽，随最高主菜成长。糖兽上限+1，弹射、召唤和地面效果延长15%。喂饱有机会回2耐心。',
-    blurb: '暴击少8%，召糖兽，留火锅拦人。',
+    blurb: '暴击率减8个百分点，颠勺召两只糖兽',
     mark: '翔',
   },
   {
@@ -105,7 +105,7 @@ export const CHARACTERS: CharacterDef[] = [
     preferredSpices: [8, 7, 12, 4],
     active: '招财铃铛',
     passive: '每80金币投喂+5%，最多+50%；增益掉率+18%。摇铃清弹幕并连喂回耐，首领战掉铃铛能量点可捡爆破。',
-    blurb: '耐心少20%，摇铃捡能量爆破回耐。',
+    blurb: '耐心少20%，每80金币投喂加5%',
     mark: '猫',
   },
 ]

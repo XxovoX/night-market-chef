@@ -97,6 +97,27 @@ export function applyPose(
   }
 }
 
+// 受击前两帧锁住目标的动作，随后沿远离摊主的方向回弹。仅贴图偏移。
+export function guestPose(ctx: CanvasRenderingContext2D, e: Thing, g: Game, flip: number, base?: DOMMatrix) {
+  const held = e.impact > (e.impactHeavy ? 0.138 : 0.161);
+  const age = held ? e.impactAge : e.age;
+  const step = e.kind === 8 ? 0 : Math.floor((age * 6.2 + e.id * 0.7) % 2);
+  const tilt = e.kind === 8 ? 0 : (step ? 0.075 : -0.075) * (e.fire > 0 ? 1.55 : 1);
+  const lift = e.kind === 8 || step ? 0 : 2.4;
+  const recoil = held ? 0 : Math.sin(Math.min(1, e.squish / 0.16) * Math.PI);
+  const lean = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
+  let x = held ? e.impactX : e.x;
+  let y = held ? e.impactY : e.y;
+  if (e.impact > 0 && !held && e.kind !== 8) {
+    const dx = x - g.player.x, dy = y - g.player.y;
+    const k = recoil * (e.kind === 7 ? 2 : e.impactHeavy ? 9 : 4) / Math.max(1, Math.hypot(dx, dy));
+    x += dx * k;
+    y += dy * k;
+  }
+  applyPose(ctx, x, y - lift, tilt + (held ? 0 : lean), (1 + (step ? 0.035 : -0.035) + recoil * 0.3) * flip,
+    1 + (step ? -0.03 : 0.04) - recoil * 0.24, base);
+}
+
 export function makeBubbleCache(create: () => HTMLCanvasElement) {
   const cache = new Map<string, HTMLCanvasElement>();
   let limit = 48;
@@ -151,56 +172,108 @@ export function makeBubbleCache(create: () => HTMLCanvasElement) {
   });
 }
 
-type Sprite = { canvas: HTMLCanvasElement; w: number; h: number };
+type Sprite = { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number };
+type Tier = 'crit' | 'dmg' | 'praise';
 
-// 延迟到首张飘字再创建画布，保证小游戏首张画布留给主画面。
+// 常用数字整串放入同一张图集。长文案单独复用，避免给短数字留整行的空白。
 export function makeTextCache(create: () => HTMLCanvasElement) {
-  const cache = new Map<string, Sprite>();
-  let limit = 180;
-  const get = (label: string, color: string, tier: 'crit' | 'dmg' | 'praise') => {
+  const digits = new Map<string, Sprite>();
+  const captions = new Map<string, Sprite>();
+  let sheet: HTMLCanvasElement | undefined;
+  let compact = false;
+  const get = (label: string, color: string, tier: Tier) => {
+    const numeric = /^\d{1,4}!?$/.test(label);
+    const cache = numeric ? digits : captions;
     const key = tier + '|' + color + '|' + label;
     const hit = cache.get(key);
-    if (hit) return hit;
-    let sprite: Sprite | undefined;
+    if (hit) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
+    }
+    const limit = numeric ? (compact ? 64 : 96) : compact ? 20 : 48;
+    let entry: Sprite | undefined;
     if (cache.size >= limit) {
       const oldest = cache.keys().next().value!;
-      sprite = cache.get(oldest);
+      entry = cache.get(oldest);
       cache.delete(oldest);
     }
-    const canvas = sprite ? sprite.canvas : create();
-    const probe = canvas.getContext('2d')!;
+    if (numeric && !sheet) {
+      sheet = create();
+      sheet.width = 8 * 104;
+      sheet.height = (limit / 8) * 48;
+    }
+    const canvas = entry?.canvas ?? (numeric ? sheet! : create());
+    const x = entry?.x ?? (numeric ? (cache.size % 8) * 104 : 0);
+    const y = entry?.y ?? (numeric ? Math.floor(cache.size / 8) * 48 : 0);
     const size = tier === 'crit' ? 22 : tier === 'dmg' ? 16 : 18;
     const stroke = tier === 'crit' ? 5 : 4;
     const font = '900 ' + size + 'px "PingFang SC", sans-serif';
-    probe.font = font;
-    const w = Math.max(24, Math.ceil(probe.measureText(label).width) + (stroke + 6) * 2);
-    const h = Math.ceil(size * 1.45) + stroke + 6;
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
     const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, w, h);
+    ctx.font = font;
+    const width = Math.max(24, Math.ceil(ctx.measureText(label).width) + (stroke + 6) * 2);
+    const w = numeric ? Math.min(102, width) : width;
+    const h = Math.ceil(size * 1.45) + stroke + 6;
+    if (!numeric) {
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+    }
+    ctx.clearRect(x, y, numeric ? 104 : w, numeric ? 48 : h);
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#1b0f16';
     ctx.lineWidth = stroke;
-    ctx.strokeText(label, w / 2, h / 2);
+    ctx.strokeText(label, x + w / 2, y + h / 2, w - stroke);
     ctx.fillStyle = color;
-    ctx.fillText(label, w / 2, h / 2);
-    const entry = sprite ?? { canvas, w, h };
+    ctx.fillText(label, x + w / 2, y + h / 2, w - stroke);
+    entry ??= { canvas, x, y, w, h };
     entry.w = w;
     entry.h = h;
     cache.set(key, entry);
     return entry;
   };
   return Object.assign(get, {
-    clear(compact = false) {
-      limit = compact ? 64 : 180;
-      for (const { canvas } of cache.values()) canvas.width = canvas.height = 1;
-      cache.clear();
+    clear(low = false) {
+      compact = low;
+      if (sheet) sheet.width = sheet.height = 1;
+      sheet = undefined;
+      digits.clear();
+      for (const { canvas } of captions.values()) canvas.width = canvas.height = 1;
+      captions.clear();
     },
   });
+}
+
+export function textBounce(life: number) {
+  const t = Math.min(1, Math.max(0, (0.78 - life) / 0.21));
+  return 1 + Math.sin(t * Math.PI) * (1 - t) * 0.59;
+}
+
+// 先填充数字图集，再连续取样。不要在一批 drawImage 之间改写同一张源画布。
+const batch: Sprite[] = [];
+export function drawPopups(ctx: CanvasRenderingContext2D, items: Thing[],
+  getTextSprite: ReturnType<typeof makeTextCache>, l: number, t: number, r: number, b: number) {
+  for (let i = 0; i < items.length; i++) {
+    const a = items[i];
+    if (a.x < l - 100 || a.x > r + 100 || a.y < t - 90 || a.y > b + 90) continue;
+    const tier = a.kind === -3 ? 'crit' : a.kind === -2 ? 'dmg' : 'praise';
+    // 单独缓存的长文案可能超过流畅档的容量，绘制时再取。
+    if (/^\d{1,4}!?$/.test(a.label)) batch[i] = getTextSprite(a.label, a.color, tier);
+  }
+  for (let i = 0; i < items.length; i++) {
+    const a = items[i];
+    if (a.x < l - 100 || a.x > r + 100 || a.y < t - 90 || a.y > b + 90) continue;
+    const tier = a.kind === -3 ? 'crit' : a.kind === -2 ? 'dmg' : 'praise';
+    const sp = batch[i] ?? getTextSprite(a.label, a.color, tier);
+    const scale = tier === 'praise' ? 1 : textBounce(a.life) * (tier === 'crit' ? 1.28 : 0.92);
+    const w = sp.w * scale, h = sp.h * scale;
+    ctx.globalAlpha = Math.max(0, Math.min(1, a.life * 1.87));
+    ctx.drawImage(sp.canvas, sp.x, sp.y, sp.w, sp.h, a.x - w / 2, a.y - h / 2, w, h);
+  }
+  batch.length = 0;
+  ctx.globalAlpha = 1;
 }
 
 const VIEW_W = 750;

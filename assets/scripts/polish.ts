@@ -912,9 +912,15 @@ export class SoundEngine {
         this.tone(1046 * jit(), 1396 * jit(), 0.085, 'sine', 0.115);
         this.tone(2093 * jit(), 2349 * jit(), 0.05, 'triangle', 0.055);
         break;
-      case 'crit': // 暴击清脆裂响（高穿透力）
-        this.tone(920 * jit(), 1480, 0.075, 'triangle', 0.145);
-        this.tone(240 * jit(), 110, 0.06, 'sine', 0.11);
+      case 'finish_heavy':
+        this.tone(185, 62, 0.14, 'sine', 0.19);
+        this.noise(0.045, 'bandpass', 1600, 0.085);
+        this.tone(640, 1280, 0.13, 'triangle', 0.095, 0.048);
+        break;
+      case 'crit': // 先出菜品本音，再突出重击的裂响和低频
+        this.noise(0.021, 'highpass', 3400, 0.055);
+        this.tone(920 * jit(), 1480, 0.065, 'triangle', 0.115, 0.014);
+        this.tone(240 * jit(), 82, 0.074, 'sine', 0.125);
         break;
       case 'fed': {
         // 连续喂饱解压反馈：750ms 内连杀逐级攀升音高，干脆清亮零拖尾
@@ -922,8 +928,8 @@ export class SoundEngine {
         this.lastFedMs = nowMs;
         const mul = 1 + this.fedStreak * 0.042;
         const pan = ((this.fedStreak % 3) - 1) * 0.2;
-        this.tone(540 * mul * jit(), 780 * mul, 0.06, 'sine', 0.115, 0, pan, false);
-        this.tone(820 * mul * jit(), 1120 * mul, 0.075, 'triangle', 0.095, 0.032, pan, false);
+        this.tone(540 * mul * jit(), 780 * mul, 0.06, 'sine', 0.115, 0.018, pan, false);
+        this.tone(820 * mul * jit(), 1120 * mul, 0.075, 'triangle', 0.095, 0.05, pan, false);
         break;
       }
       case 'pickup_xp': {

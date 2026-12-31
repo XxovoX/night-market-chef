@@ -53,6 +53,12 @@ export class Thing {
   burnTick = 0
   burnCount = 0
   squish = 0
+  impact = 0
+  impactX = 0
+  impactY = 0
+  impactAge = 0
+  impactHeavy = false
+  damageTarget = 0
   kbx = 0
   kby = 0
   kbCrash = false
@@ -122,6 +128,11 @@ export class Pool {
       p.sweat =
       p.burnTick =
       p.burnCount =
+      p.impact =
+      p.impactX =
+      p.impactY =
+      p.impactAge =
+      p.damageTarget =
       p.squish =
       p.kbx =
       p.kby =
@@ -135,6 +146,7 @@ export class Pool {
       p.pullDelay =
       p.power =
         0
+    p.impactHeavy = false
     p.volleyMul = 1
     p.mark = 0
     p.taste = ''
@@ -295,6 +307,7 @@ export type SoundEvent =
   | 'hit_7'
   | 'crit'
   | 'fed'
+  | 'finish_heavy'
   | 'pickup_xp'
   | 'pickup_coin'
   | 'pickup_chest'

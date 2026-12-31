@@ -65,6 +65,8 @@ try {
     await page.addInitScript(() => {
       // 只统计实际绘入战斗画布的图块，避免只验证子弹生成就误判特效生效。
       window.tiles = new Set();
+      window.painted = new Set();
+      window.carts = new Set();
       const draw = CanvasRenderingContext2D.prototype.drawImage;
       CanvasRenderingContext2D.prototype.drawImage = function (...args) {
         if (
@@ -75,6 +77,10 @@ try {
         ) {
           window.tiles.add(Math.floor(args[2] / 256) * 4 + Math.floor(args[1] / 256));
         }
+        if (this.canvas.isConnected && args[0].src?.endsWith('/combat.png'))
+          window.painted.add(args[2] / 192 * 4 + args[1] / 192);
+        if (this.canvas.isConnected && args[0].src?.includes('/sprites/cart'))
+          window.carts.add(args[0].src.split('/').pop());
         return draw.apply(this, args);
       };
       let seed = 1314,
@@ -97,7 +103,9 @@ try {
     await page.evaluate(async () => {
       await document.fonts.ready;
       window.step();
+      window.step();
     });
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.endsWith('/combat.png')));
     await page.waitForTimeout(300);
     for (const [name, ids, level] of [
       ['pot', [2], 4],
@@ -159,6 +167,48 @@ try {
         assert.ok(result.tiles.includes(tile), name + ' 未绘制图块 ' + tile);
       if (name === 'pot') assert.ok(!result.tiles.includes(1), '普通火锅不应出现白汤');
     }
+    // 验证贴图确实进入游戏画布，进化从真实选卡入口触发。
+    for (let id = 0; id < 8; id++) {
+      const result = await page.evaluate((id) => {
+        const w = window.__wxGame;
+        w.save.chefs.fill(true);
+        w.save.chef = id % 6;
+        w.persistSave();
+        w.startRun();
+        const g = w.game;
+        g.weapons[id] = 5;
+        g.choices = [16 + id];
+        g.choose(16 + id);
+        window.painted.clear();
+        window.carts.clear();
+        g.dash(1, 0);
+        for (let f = 0; f < 9; f++) window.step();
+        return { painted: [...window.painted], carts: [...window.carts], chef: g.characterId };
+      }, id);
+      const chef = id % 6;
+      assert.equal(result.chef, chef);
+      assert.ok(result.carts.includes('cart' + (chef ? '_' + chef : '') + '.png'));
+      for (const tile of [id, 14, id === 1 || id === 5 ? 9 : 8, [0, 2, 5, 4, 7, 14][chef]])
+        assert.ok(result.painted.includes(tile), '缺少主菜或颠勺效果 ' + tile);
+      if (id === 5) await page.screenshot({ path: resolve(out, width + '-evolution.png') });
+    }
+    const focus = await page.evaluate(() => {
+      const w = window.__wxGame;
+      w.startRun();
+      const g = w.game;
+      const boss = g.spawn(7);
+      boss.x = 80;
+      boss.y = -194;
+      boss.age = 1.2;
+      boss.fragile = 2;
+      g.bossPhase = 2;
+      g.cameraShot = { mode: 'burst', x: -60, y: 118, r: 111, remaining: 0.42, delay: 0.8, index: 1 };
+      window.painted.clear();
+      window.step();
+      return [...window.painted];
+    });
+    assert.ok(focus.includes(12) && focus.includes(13), '首领预警与易伤闪光应同时可见');
+    await page.screenshot({ path: resolve(out, width + '-boss.png') });
     await page.close();
   }
   assert.deepEqual(errors, []);

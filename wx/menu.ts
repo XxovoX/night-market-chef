@@ -378,6 +378,7 @@ function pickerCard(o: {
   w: number;
   h: number;
   icon: string;
+  cart?: number;
   name: string;
   line1: string;
   line2: string;
@@ -395,7 +396,8 @@ function pickerCard(o: {
   ui.ctx.stroke();
   const icoBox = Math.min(112, h - 36);
   fillRR(x + 16, y + (h - icoBox) / 2, icoBox, icoBox, 22, 'rgba(0,0,0,0.28)');
-  iconCenter(sprite(o.icon), x + 16 + icoBox / 2, y + h / 2, icoBox * 0.86, o.locked ? 0.45 : 1);
+  const cart = o.cart === undefined ? undefined : G.cartPacks[o.cart]?.base;
+  iconCenter(cart || sprite(o.icon), x + 16 + icoBox / 2, y + h / 2, cart ? icoBox : icoBox * 0.86, o.locked ? (cart ? 0.84 : 0.45) : 1);
   if (o.isNew) {
     fillRR(x + 16 + icoBox - 22, y + 12, 40, 34, 17, C.accent);
     text('新', x + 16 + icoBox - 2, y + 30, { size: 19, weight: 700, color: '#fff', align: 'center' });
@@ -414,7 +416,7 @@ function pickerCard(o: {
     fillRR(x + w - bw - 14, y + 14, bw, 34, 17, C.gold);
     text(label, x + w - bw / 2 - 14, y + 32, { size: 20, weight: 700, color: '#241218', align: 'center' });
   }
-  if (o.locked) iconCenter(G.iconSprites.lock, x + w - 34, y + h - 34, 30, 0.8);
+  if (o.locked) iconCenter(G.iconSprites.lock, x + w - 34, o.cart === undefined ? y + h - 34 : y + 34, 30, 0.8);
   hot(x, y, w, h, o.onTap);
 }
 
@@ -430,7 +432,6 @@ export function renderChefPicker(a: Api) {
   };
   drawDim(close);
   const c = modalFrame({ ...box, title: '选择摊主', meta: `${openCount} 位可选`, onClose: close });
-  scrollTop('chef');
   beginScroll('chef', c.x, c.y, c.w, c.h);
   let cy = c.y + 4;
   CHARACTERS.forEach((chef, i) => {
@@ -442,9 +443,10 @@ export function renderChefPicker(a: Api) {
       w: c.w,
       h: 152,
       icon: CHEF_ICONS[i],
+      cart: i,
       name: chef.name,
       line1: unlocked ? `${chef.title} · ${chef.active}` : chef.unlock,
-      line2: unlocked ? chef.blurb : '尚未解锁',
+      line2: chef.blurb,
       selected,
       locked: !unlocked,
       onTap: () => {

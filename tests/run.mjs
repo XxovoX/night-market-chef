@@ -783,7 +783,65 @@ const gPop = new Game(restore(null));
 for (let i = 0; i < 100; i++) gPop.popup(gPop.player, `x${i}`, '#fff', -2);
 assert.ok(gPop.texts.items.length <= 40, '普通飘字必须有硬上限，避免后期出现数百条同屏文字拖垮 Canvas 文本描边');
 gPop.popup(gPop.player, '关键播报', '#fff', -3, true);
-assert.ok(gPop.texts.items.length <= 41, '关键播报允许在满上限时强制插入');
+for (let i = 0; i < 100; i++) gPop.popup(gPop.player, '强制' + i, '#fff', -3, true);
+assert.equal(gPop.texts.items.length, 40, '强制播报不能绕开总上限');
+assert.equal(gPop.texts.items.at(-1).label, '强制99');
+
+{
+  const sounds = [];
+  const run = new Game(restore(null), key => sounds.push(key));
+  const guest = run.spawn(0);
+  guest.hp = guest.maxHp = 5000;
+  const { x, y } = guest;
+  run.hit(guest, 0, 12);
+  run.hit(guest, 0, 12);
+  assert.deepEqual([guest.x, guest.y, guest.kbx, guest.kby, run.hitstop], [x, y, 0, 0, 0]);
+  assert.equal(run.texts.items.length, 1, '同目标的密集普通命中应合并');
+  assert.equal(Number(run.texts.items[0].label), Math.round(5000 - guest.hp));
+  run.texts.items[0].life = 0.68;
+  run.hit(guest, 0, 12);
+  assert.equal(run.texts.items.length, 2, '超过合并窗口应重新弹出数字');
+  run.passives[3] = 13; // 强制一次暴击，验证分组与局部停顿。
+  run.hit(guest, 0, 12);
+  assert.ok(guest.impactHeavy && guest.flash && run.impactPulse && !run.hitstop);
+  assert.equal(run.texts.items.length, 3);
+  assert.ok(sounds.includes('crit') && run.texts.items[2].label.endsWith('!'));
+  run.impactPulse = 0.03;
+  run.hit(guest, 0, 12);
+  assert.equal(run.impactPulse, 0.03, '连击不能持续重置镜头');
+  const elite = run.spawn(5);
+  elite.hp = 1;
+  run.hit(elite, 0, 50);
+  assert.ok(sounds.includes('finish_heavy') && elite.leave > 0 && run.impactPower > 2);
+  guest.life = 0;
+  run.guests.sweep();
+  const reused = run.spawn(0);
+  assert.equal(reused, guest);
+  assert.ok(!reused.impact && !reused.impactHeavy && !reused.flash, '回收的食客不能继承亮帧和停顿');
+}
+{
+  const run = new Game(restore(null));
+  const boss = run.spawn(7);
+  boss.hp = 1;
+  run.hit(boss, 0, 100);
+  assert.ok(run.result && boss.leave && run.impactAmplitude);
+  run.advanceFeedback(0.2);
+  assert.ok(!boss.flash && !run.impactAmplitude && boss.leave > 0 && boss.leave < 1.6,
+    '进入胜利慢镜后仍要结束首领的命中停顿和镜头微震');
+}
+{
+  const unique = new Set();
+  for (let i = 0; i < 6; i++) {
+    const png = readFileSync('assets/resources/sprites/cart' + (i ? '_' + i : '') + '.png');
+    unique.add(png.toString('base64'));
+    assert.ok(png.length <= 16384);
+    assert.ok(mod.CHARACTERS[i].blurb.match(/\d/), '选角需保留可量化的玩法差异');
+  }
+  assert.equal(unique.size, 6, '摊车不能复用同一张图片');
+  const sheet = readFileSync('assets/resources/sprites/combat.png');
+  assert.deepEqual([sheet.readUInt32BE(16), sheet.readUInt32BE(20)], [768, 768], '特效图集应为 4×4 格，每格 192 像素');
+}
+
 
 // 18. 视口剔除正确性、饱腹进度条与双端离场同步守卫
 assert.ok(
@@ -809,7 +867,7 @@ for (const ref of audioRefs) {
   audioBytes += statSync(diskPath).size;
 }
 assert.ok(audioBytes <= 500 * 1024, `离线音频总体积 ${(audioBytes / 1024).toFixed(1)} KB 超出 500 KB 红线`);
-assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('stepFrame') && !webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客 2 帧步态与纯视觉翠绿增益光阵（禁止在地面井盖硬贴说明文字）');
+assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('guestPose(ctx, e,') && readFileSync('web/battle-draw.ts', 'utf8').includes('age * 6.2 + e.id * 0.7') && !webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客 2 帧步态与纯视觉翠绿增益光阵（禁止在地面井盖硬贴说明文字）');
 
 // 开市节奏：15 秒首只辣油桶，不再有井盖，38 秒不再白送磁铁
 const gOpen = new Game(restore(null));
@@ -1262,7 +1320,7 @@ assert.ok(!mainWebSrc.includes('setLineDash('), 'web.ts 战斗特效不得使用
 assert.ok(!mainWebSrc.includes('fillRect(-6, -h, 12, h)'), 'web.ts 不得在掉落物上方绘制突兀竖直光条');
 // 后期网页性能守卫：禁战斗 HUD 实时模糊、禁主循环逐帧 strokeText、强制 alpha:false 与离屏飘字缓存
 assert.ok(mainWebSrc.includes("getContext('2d', { alpha: false })"), '画布上下文应启用 alpha:false 跳过透明合成');
-assert.ok(mainWebSrc.includes('getTextSprite(') && !mainWebSrc.slice(mainWebSrc.indexOf('function drawScene(')).includes('ctx.strokeText('), 'drawScene 飘字必须走离屏贴图缓存，不得每帧直接 strokeText');
+assert.ok(mainWebSrc.includes('drawPopups(ctx, game.texts.items, getTextSprite,') && !mainWebSrc.slice(mainWebSrc.indexOf('function drawScene(')).includes('ctx.strokeText('), 'drawScene 飘字必须走离屏贴图缓存，不得每帧直接 strokeText');
 assert.ok(!/\.pill\{[^}]*backdrop-filter/.test(stylesSrc) && !/\.icon-btn\{[^}]*backdrop-filter/.test(stylesSrc), '战斗常驻 HUD 控件不得使用 backdrop-filter 导致每帧整屏模糊重合成');
 // 后期离场食客堆积防爆守卫：密集连杀不得把离场食客堆成数百个或塞进空间网格
 const gLeaveCap = new Game(restore(null));

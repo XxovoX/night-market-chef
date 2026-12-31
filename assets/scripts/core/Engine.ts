@@ -114,6 +114,36 @@ export class Game {
   seeded = false
   autoMag = 15
   hitstop = 0
+  impactPulse = 0
+  impactPower = 0
+  private lastImpact = -1
+  evolutionDish = -1
+  evolutionTime = 0
+
+  advanceFeedback(dt: number) {
+    this.impactPulse = Math.max(0, this.impactPulse - dt)
+    this.evolutionTime = Math.max(0, this.evolutionTime - dt)
+    // 收摊后战斗时钟停止，胜利演出仍需结束定格与闪白。
+    if (!this.result) return
+    for (const e of this.guests.items) {
+      e.impact = Math.max(0, e.impact - dt)
+      e.flash = Math.max(0, e.flash - dt)
+      e.squish = Math.max(0, e.squish - dt)
+      if (e.leave > 0.3) e.leave = Math.max(0.3, e.leave - dt)
+    }
+  }
+
+  get impactAmplitude() {
+    return this.impactPower * (this.impactPulse / 0.105) ** 2
+  }
+
+  private pulse(power: number) {
+    // 同帧群攻只保留最重的一下，连续暴击不会使镜头持续抖动。
+    if (this.clock - this.lastImpact < 0.24 && power <= this.impactPower) return
+    this.impactPulse = 0.105
+    this.impactPower = power
+    this.lastImpact = this.clock
+  }
   nextBarrel = 15
   /** 角色通用面板。土哥为 0；忱宝 0.10、万顺 0.15。 */
   panelBonus = 0
@@ -575,12 +605,39 @@ export class Game {
   }
 
   popup(p: Point, s: string, color = '#ffdd68', kind = -1, force = false) {
-    // 后期高密度战斗飘字硬上限：普通伤害数字优先限流，暴击与关键提示放宽
-    const cap = kind === -2 ? 26 : 38
-    if (!force && this.texts.items.length >= cap) return
+    const items = this.texts.items
+    if (!force && items.length >= (kind === -2 ? 26 : 38)) return
+    if (items.length >= 40) {
+      // 强制播报优先替换最早的普通数字，连续扣耐心也不能无限增长。
+      const victim = items.find(t => t.damageTarget && t.kind === -2) ?? items[0]
+      victim.life = 0
+      this.texts.sweep()
+    }
     const t = this.texts.add(kind, p.x, p.y, 0.78)
     t.label = s
     t.color = color
+    return t
+  }
+
+  private damageText(e: Thing, dmg: number, crit: boolean) {
+    const items = this.texts.items
+    const kind = crit ? -3 : -2
+    // 只合并同一食客、同一类型、首击后 90 毫秒内的数字，保留原始总量。
+    for (let j = items.length - 1; j >= 0; j--) {
+      const t = items[j]
+      if (t.damageTarget !== e.id || t.kind !== kind || t.life < 0.69) continue
+      t.power += dmg
+      t.label = String(Math.round(t.power)) + (crit ? '!' : '')
+      return
+    }
+    if (items.length >= (crit ? 32 : 26)) return
+    const x = e.x + (crit ? 10 : -10) + (e.id % 5 - 2) * 2
+    const t = this.popup({ x, y: e.y - e.r * 0.5 - (crit ? 15 : 0) },
+      String(Math.round(dmg)) + (crit ? '!' : ''), crit ? '#ffe066' : '#ffffff', kind)
+    if (t) {
+      t.damageTarget = e.id
+      t.power = dmg
+    }
   }
 
   heal(amount: number) {
@@ -1256,6 +1313,8 @@ export class Game {
       this.checkWeaponUnlocks()
       this.persist()
       this.evoFlash = 0.45
+      this.evolutionDish = idx
+      this.evolutionTime = 0.74
       this.onEffect('evo', this.player.x, this.player.y)
       this.say((this.golden[idx] ? '黄金配方 · 招牌套餐：' : '招牌套餐：') + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
@@ -1940,8 +1999,18 @@ export class Game {
 
     this.output[i] += Math.min(e.hp, dmg)
     e.hp -= dmg
-    e.flash = 0.12
-    e.squish = 0.16
+    // 只锁定渲染姿态。物理坐标、抗性和攻击时钟照常推进。
+    const heavy = crit || e.hp <= 0
+    if (e.hp <= 0 || e.impact <= 0.075 || (heavy && !e.impactHeavy)) {
+      e.impactHeavy = heavy
+      e.impact = 0.18
+      e.impactX = e.x
+      e.impactY = e.y
+      e.impactAge = e.age
+      e.flash = heavy ? 0.075 : 0.042
+      e.squish = 0.16
+    }
+    if (crit && !isSecondary) this.pulse(e.kind === 7 ? 2 : 1.2)
     // 普攻默认 0 击退，将击退保留为稀缺构筑属性（臭豆腐/老坛酸笋/烤串超武/铁板重击/颠勺滑步）
     this.sound(`hit_${i}` as SoundEvent)
 
@@ -1990,14 +2059,7 @@ export class Game {
     }
 
     this.onEffect(crit ? 'crit' : 'hit', e.x, e.y, i)
-    if (this.texts.items.length < 32) {
-      this.popup(
-        { x: e.x + (rand(20) - 10), y: e.y - e.r * 0.5 },
-        crit ? `${Math.round(dmg)}!` : `${Math.round(dmg)}`,
-        crit ? '#ffe066' : '#ffffff',
-        crit ? -3 : -2
-      )
-    }
+    this.damageText(e, dmg, crit)
     if (match && this.texts.items.length < 22) this.popup(e, '对味！')
 
     // 重辣川渝 2 件套：叠满 5 层冒汗触发 15% 最大生命麻辣爆香（Boss 封顶 200）
@@ -2088,7 +2150,13 @@ export class Game {
     e.kby = 0
     e.taunt = ''
 
-    this.sound('fed')
+    if (e.kind === 5 || e.kind === 7 || e.kind === 9) {
+      this.pulse(e.kind === 7 ? 4 : 2.8)
+      this.sound('finish_heavy')
+    } else {
+      if (e.kind !== 6 && (this.fed + 1) % 10 === 0) this.pulse(1.6)
+      this.sound('fed')
+    }
     this.onEffect('fed', e.x, e.y, i)
     if (e.kind === 6) {
       this.gotCat = true
@@ -2429,6 +2497,7 @@ export class Game {
 
     // 2.0 Boss 登场后暂停营业倒计时，进入加时决战
     this.clock += dt
+    this.advanceFeedback(dt)
     if (this.boss && this.boss.life > 0) this.overtime += dt
     else this.time += dt
     this.goldenHour = !this.boss && this.time >= 180 && this.time < 200
@@ -2691,6 +2760,7 @@ export class Game {
       e.slow -= dt
       e.fragile -= dt
       e.flash -= dt
+      if (e.impact > 0) e.impact = Math.max(0, e.impact - dt)
       e.wait -= dt
       if (e.squish > 0) e.squish = Math.max(0, e.squish - dt)
       if (e.kbCd > 0) e.kbCd = Math.max(0, e.kbCd - dt)

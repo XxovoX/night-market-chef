@@ -1,5 +1,5 @@
 import { drawTile, makeVignette } from '../web/battle-assets';
-import { applyPose, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
+import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
 /**
  * 局内世界渲染 + 屏外目标箭头 + 首页灯笼：由 web.ts 的 drawScene 移植到微信 Canvas 2D，
  * 复用同一套预烘焙贴图与粒子池（FxPool）。
@@ -105,7 +105,8 @@ export function drawWorld(o: SceneOpts) {
   }
 
   ctx.save();
-  ctx.translate(cx, cy);
+  const pulse = game.impactAmplitude;
+  ctx.translate(cx + Math.sin(now * 0.085) * pulse, cy + Math.cos(now * 0.097) * pulse);
   ctx.translate(-camX, -camY);
 
   const visL = camX - VIEW_W / 2;
@@ -244,7 +245,9 @@ export function drawWorld(o: SceneOpts) {
       const hop = Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
       const alpha = Math.min(1, e.leave / 0.3);
       ctx.save();
-      ctx.translate(e.x, e.y);
+      const hold = e.impactHeavy && elapsed < 0.042;
+      ctx.translate(hold ? e.impactX : e.x, hold ? e.impactY : e.y);
+      G.combat.reaction(ctx, e, elapsed);
       ctx.globalAlpha = alpha;
       if (e.kind >= 5 || e.id % 3 === 0) {
         ctx.globalAlpha = alpha * (e.kind === 7 ? 1 : 0.85);
@@ -263,7 +266,7 @@ export function drawWorld(o: SceneOpts) {
       if (sp && (sp.naturalWidth || sp.width) > 0) {
         const size = e.r * 2.55;
         if (Math.cos(e.angle) < 0) ctx.scale(-1, 1);
-        ctx.drawImage((pack && pack.fed) || sp, -size / 2, -size / 2, size, size);
+        ctx.drawImage((pack && (hold ? pack.flash : pack.fed)) || sp, -size / 2, -size / 2, size, size);
       } else {
         ctx.fillStyle = '#fde68a';
         ctx.strokeStyle = '#241218';
@@ -328,21 +331,13 @@ export function drawWorld(o: SceneOpts) {
     }
     if (e.kind === 2 && e.wait > 0) G.light.drawSelfie(ctx, e.x, e.y, e.angle, e.wait);
 
-    const isStaticProp = e.kind === 8;
-    const stepFrame = isStaticProp ? 0 : Math.floor((e.age * 6.2 + e.id * 0.7) % 2);
-    const strideTilt = isStaticProp ? 0 : (stepFrame === 0 ? -0.075 : 0.075) * (e.fire > 0 ? 1.55 : 1);
-    const strideLift = isStaticProp ? 0 : stepFrame === 0 ? 2.4 : 0;
-    const sqWave = e.squish > 0 ? Math.sin((e.squish / 0.16) * Math.PI) : 0;
-    const kbTilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
-    const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
-    const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
     const pack = G.guestPacks[e.kind];
     const sp = G.guestSprites[e.kind];
     const ready = sp && (sp.naturalWidth || sp.width) > 0;
     const flipX = ready && game.player.x < e.x ? -1 : 1;
     const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
     if (!base) ctx.save();
-    applyPose(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY, base);
+    guestPose(ctx, e, game, flipX, base);
     if (ready) {
       const size = e.r * 2.55;
       const imgSrc = e.flash > 0 ? (pack && pack.flash) || sp : e.fire > 0 ? (pack && pack.fire) || sp : e.slow > 0 ? (pack && pack.slow) || sp : sp;
@@ -382,6 +377,7 @@ export function drawWorld(o: SceneOpts) {
     if (base) ctx.setTransform(base.a, 0, 0, base.d, base.e, base.f);
     else ctx.restore();
 
+    G.combat.strike(ctx, e);
     const mhp = Math.max(1, e.maxHp || e.hp);
     if (e.hp < mhp || e.kind === 5 || e.kind === 7 || e.kind === 9 || e.mark >= 2) {
       const bw = e.r * 1.85;
@@ -450,6 +446,7 @@ export function drawWorld(o: SceneOpts) {
       ctx.rotate(ang);
       ctx.globalAlpha = alpha * 0.85;
       ctx.drawImage(G.dashTrailTex, 0, -28, distLen + 16, 56);
+      G.combat.dash(ctx, game, distLen);
       ctx.restore();
       const ghostCart = G.cartPacks[game.characterId] && G.cartPacks[game.characterId].base;
       if (ghostCart && (ghostCart.naturalWidth || ghostCart.width) > 0) {
@@ -478,6 +475,7 @@ export function drawWorld(o: SceneOpts) {
     ctx.restore();
   }
 
+  G.combat.evolve(ctx, game);
   // 6. 玩家小吃车
   ctx.save();
   ctx.translate(game.player.x, game.player.y);
@@ -583,26 +581,14 @@ export function drawWorld(o: SceneOpts) {
   // 8.5 粒子
   fx.draw(ctx, visL, visT, visR, visB);
 
+  G.combat.focus(ctx, game);
   // 8.6 敌方弹幕（前景层确保清晰可躲）
   for (const b of game.enemyBullets) {
     if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;
     G.light.drawBullet(ctx, b);
   }
 
-  // 9. 飘字（离屏贴图）
-  for (const t of game.texts.items) {
-    if (t.x < visL - 100 || t.x > visR + 100 || t.y < visT - 90 || t.y > visB + 90) continue;
-    const ratio = Math.max(0, Math.min(1, t.life / 0.75));
-    const pop = ratio > 0.75 ? 1 + (1 - ratio) * 2.2 : 1;
-    const tier = t.kind === -3 ? 'crit' : t.kind === -2 ? 'dmg' : 'praise';
-    const sc = tier === 'crit' ? pop * 1.28 : tier === 'dmg' ? pop * 0.92 : 1;
-    const sp = getTextSprite(t.label, t.color, tier);
-    const dw = sp.w * sc;
-    const dh = sp.h * sc;
-    ctx.globalAlpha = Math.min(1, ratio * 1.4);
-    ctx.drawImage(sp.canvas, t.x - dw / 2, t.y - dh / 2, dw, dh);
-  }
-  ctx.globalAlpha = 1;
+  drawPopups(ctx, game.texts.items, getTextSprite, visL, visT, visR, visB);
 
   G.light.drawCameraShot(ctx, game.cameraShot);
   dashGesture.draw(ctx, game);

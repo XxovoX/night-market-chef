@@ -258,10 +258,14 @@ function checkDraws() {
   const combat = makeCombatFx();
   const cache = makeTextCache(create);
   for (let i = 0; i < 500; i++) cache(String(i), '#fff', 'dmg');
-  assert.equal(canvases, 181, '飘字画布应在 180 张以内循环复用，另有一张图集');
+  assert.equal(canvases, 2, '500 个数字应共享一张字图集，另有一张战斗图集');
+  const first = cache('498', '#fff', 'dmg');
+  const second = cache('499', '#fff', 'dmg');
+  assert.equal(first.canvas, second.canvas);
+  assert.notDeepEqual([first.x, first.y], [second.x, second.y]);
   const bubble = makeBubbleCache(create);
   for (let i = 0; i < 100; i++) bubble(ctx, '嗝~ 吃饱啦', false, false, i);
-  assert.equal(canvases, 182, '气泡位置变化不能重新创建文字贴图');
+  assert.equal(canvases, 3, '气泡位置变化不能重新创建文字贴图');
   cache.clear(true);
   bubble.clear(true);
   const start = canvases;
@@ -269,7 +273,7 @@ function checkDraws() {
     cache(String(i), '#fff', 'dmg');
     bubble(ctx, String(i), false, false, i);
   }
-  assert.equal(canvases - start, 64 + 16, '流畅档只保留 64 张飘字和 16 张气泡');
+  assert.equal(canvases - start, 1 + 16, '流畅档只保留一张字图集和 16 张气泡');
   const fx = new FxPool();
   for (let i = 0; i < 500; i++) fx.getTex('dot', String(i));
   assert.equal(fx.texCache.size, 64);
