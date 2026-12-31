@@ -82,3 +82,23 @@ export type CameraShot = {
 export function sweepAngle(shot: Extract<CameraShot, { mode: 'sweep' }>, remaining = shot.remaining) {
   return shot.start + shot.arc * Math.max(0, Math.min(1, -remaining / shot.duration))
 }
+
+// 复用选卡暂停和防误触。每项第一张都是照常经营，第二张才改变局势。
+export const PATROL_SECONDS = 10
+export const STREAM_SECONDS = 12
+export const STREAM_TARGET = 25
+export const RAIN_TIME = 255
+export const NIGHT_EVENTS = [
+  { at: 75, title: '城管巡查', cards: [
+    { id: 105, action: 'stay', title: '守好摊位', icon: 'cart', badge: '照常营业', desc: '按原计划出餐\n客流不变' },
+    { id: 106, action: 'patrol', title: '疏通车道', icon: 'wheel', badge: '骑手穿街', desc: `${PATROL_SECONDS}秒不掉耐心\n收回全场\n经验和金币` },
+  ] },
+  { at: 120, title: '网红探店', cards: [
+    { id: 107, action: 'decline', title: '婉拒直播', icon: 'book', badge: '照常营业', desc: '只做堂食\n客流不变' },
+    { id: 108, action: 'live', title: '开播加桌', icon: 'fire', badge: '粉丝涌入', desc: `${STREAM_SECONDS}秒喂饱${STREAM_TARGET}人\n触发锅气爆发` },
+  ] },
+  { at: RAIN_TIME, title: '暴雨收摊', cards: [
+    { id: 109, action: 'continue', title: '撑伞留摊', icon: 'fire', badge: '继续营业', desc: `再守${BOSS_SPAWN_TIME - RAIN_TIME}秒\n迎战探店博主` },
+    { id: 110, action: 'close', title: '现在收摊', icon: 'coin', badge: '提前打烊', desc: '保留本局收入\n不算通关' },
+  ] },
+] as const

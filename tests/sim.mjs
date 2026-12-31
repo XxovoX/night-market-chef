@@ -138,6 +138,7 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
       continue
     }
     if (!bossAt && game.hp < minPreBossHp) minPreBossHp = game.hp
+    if (game.nightEvent) game.choose(game.choices[0])
     if (game.choices.length) {
       const slotReady = audit?.spice ? !game.chest && !game.hexRound && game.level >= 3 : game.hexRound && game.level === 2
       const force = !injected && slotReady && audit?.force != null

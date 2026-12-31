@@ -7,6 +7,15 @@ interface Release {
 
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
+  const night = {
+    date: '2026-12-31', revision: 4,
+    lines: [
+      '选菜时能看到搭配。凑齐两件或三件，成套的菜会一起亮相。',
+      '遇到城管巡查、网红探店或暴雨，由你决定怎么摆摊。',
+      '博主半血后会从两翼叫人。狂暴时，看准亮线间的空位躲弹幕。',
+      '首次通关就能从小票继续通宵。保留菜单，原局奖励照拿，通宵金币仅当局有效，成绩不计榜。',
+    ],
+  };
   const highlights = {
     date: '2026-12-31', revision: 3,
     lines: [
@@ -71,8 +80,8 @@ export function releases(edition: Edition): Release[] {
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
   return edition === 'web'
-    ? [highlights, market, carts, xhsReward, latest, lastNight, previous[edition]]
-    : [highlights, market, carts, latest, lastNight, previous[edition]];
+    ? [night, highlights, market, carts, xhsReward, latest, lastNight, previous[edition]]
+    : [night, highlights, market, carts, latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {

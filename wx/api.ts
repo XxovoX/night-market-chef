@@ -23,6 +23,7 @@ export interface Api {
   persistPrefs(): void;
   refreshMenu(): void;
   startRun(): void;
+  continueNight?(): void;
   goHome(openShopAfter?: boolean): void;
   openModal(m: Modal): void;
   closeModal(): void;

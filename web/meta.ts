@@ -54,6 +54,7 @@ export const DISH_SHORT_ROLES = [
 export const CHEF_ACTIVE_SHORT = ['颠勺', '爆燃', '茶阵', '猛冲', '糖兵', '铃铛'];
 export const DIFF_SHORT = DIFFICULTIES.map(d => ({
   label: d.badge,
+  threat: ['两翼夹击', '单骑追拍', '双骑扫拍'][d.id],
   sub: d.coinMul === 1 ? '标准收益' : '金币×' + d.coinMul,
 }));
 
@@ -103,6 +104,12 @@ function partnerBadge(game: Game, i: number, route: 1 | 2) {
 }
 
 export const CHOICE_META = (game: Game, id: number) => {
+  const card = game.nightEvent?.cards.find(c => c.id === id);
+  if (card) {
+    const featured = card.action === 'patrol' || card.action === 'live' || card.action === 'continue';
+    const icon = card.icon === 'wheel' ? MOD_ICONS[1] : UI_ICONS[card.icon];
+    return { ...card, icon, tier: featured ? 'gold' as const : 'silver' as const };
+  }
   if (id >= MASTERY_BASE && id < MASTERY_BASE + WEAPON_COUNT) {
     const idx = id - MASTERY_BASE;
     const next = (game.weaponMastery[idx] || 0) + 1;
@@ -311,20 +318,20 @@ export function reactionRows(g: Game) {
 
 export function choiceMark(g: Game, id: number) {
   if (id < WEAPON_COUNT && !g.weapons[id]) {
+    const bonds = g.newBonds(id).map(({tag, level}) => SYNERGY_INFO[tag].name.slice(0, 2) + level);
+    const links = bonds.length ? [bonds.join('·') + '件'] : [];
+    const reactions: string[] = [];
     const taste = WEAPON_TASTE[id];
     if (!g.weapons.some((lv, i) => lv && WEAPON_TASTE[i] === taste)) {
-      for (const [a, b, formula, name] of formulas) {
+      for (const [a, b, , name] of formulas) {
         const other = a === taste ? b : b === taste ? a : '';
         if (other && pairReaction(taste, other) && g.weapons.some((lv, i) => lv && WEAPON_TASTE[i] === other))
-          return name + '·' + formula;
+          reactions.push(name);
       }
     }
-    for (const tag of ['spicy', 'fresh', 'street'] as const) {
-      const group = SYNERGY_INFO[tag],
-        count = g.synergyCount(tag);
-      if (group.weapons.includes(id) && (count === 1 || count === 2))
-        return '激活' + group.name.slice(0, 2) + (count + 1) + '件';
-    }
+    if (reactions.length === 1) links.push(reactions[0]);
+    else if (reactions.length > 1) links.push(reactions.map(name => name.slice(-2)).join('·'));
+    return links.join('\n');
   }
   const spice =
     id >= 8 && id < 16 ? id - 8 : id >= ADV_SPICE_BASE && id < ADV_SPICE_BASE + 8 ? id - ADV_SPICE_BASE : -1;
@@ -340,7 +347,7 @@ export function choiceMark(g: Game, id: number) {
 }
 
 export function recommend(g: Game) {
-  if (!g.choices.length || !g.firstRun || g.level !== 2 || g.chest) return -1;
+  if (g.nightEvent || !g.choices.length || !g.firstRun || g.level !== 2 || g.chest) return -1;
   const start = g.starterWeapon;
   const score = (id: number) => {
     if (id === start) return 10;

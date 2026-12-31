@@ -189,7 +189,7 @@ function bankBeforeExit() {
   const earned = game.bankRunProgress();
   if (earned > 0) toast(`本局 +${earned} 金币已自动入账`);
 }
-function startRun() {
+function startRun(next?: Game) {
   fx.reset();
   if (!hidden) prepareBattle(fx.budget.compact);
   bankBeforeExit();
@@ -198,7 +198,7 @@ function startRun() {
   clearChoiceTimer();
   save = loadSave();
   runStartBookCount = save.book.filter(Boolean).length;
-  game = new Game(
+  game = next ?? new Game(
     save,
     (ev) => sound.play(ev),
     () => persistSave(),
@@ -212,9 +212,9 @@ function startRun() {
     if (prefs.haptics !== false) platform.haptic(event);
     if (IS_TT) ttHighlight(event);
   };
-  game.beginService();
+  if (!next) game.beginService();
   game.height = viewH;
-  game.enableRevivePrompt = platform.rewardMode('revive') === 'ad';
+  game.enableRevivePrompt = !next && platform.rewardMode('revive') === 'ad';
   if (!game.enableRevivePrompt) game.revivesLeft = 0;
   if (platform.rewardMode('reroll') !== 'ad') game.adRerollsLeft = 0;
   keepAwake(true);
@@ -327,7 +327,7 @@ function commitChoice(cid: number) {
 }
 
 function requestReroll() {
-  if (!game || !game.choices.length || ui.now < hudState.choiceUnlockAt || choiceTimer) return;
+  if (!game || game.nightEvent || !game.choices.length || ui.now < hudState.choiceUnlockAt || choiceTimer) return;
   sound.unlock();
   const afterReroll = () => {
     if (!game) return;
@@ -341,7 +341,7 @@ function requestReroll() {
     hudState.pickedCid = -1;
     hudState.choiceUnlockAt = ui.now + 260;
   };
-  if (game.rerolls > 0 || save.market.tickets > 0) {
+  if (game.rerolls > 0 || game.save.market.tickets > 0) {
     sound.play('ui_tap');
     if (game.reroll()) afterReroll();
     return;
@@ -482,6 +482,10 @@ const api: Api = {
   persistPrefs: () => persistPrefs(),
   refreshMenu: () => refreshMenu(),
   startRun: () => startRun(),
+  continueNight: () => {
+    const next = game?.continueNight();
+    if (next) startRun(next);
+  },
   goHome: (openShopAfter) => goHome(openShopAfter),
   openModal: (m) => openModal(m),
   closeModal: () => {
@@ -729,18 +733,18 @@ function updateGameState(now: number) {
     for (const nw of g.newlyUnlocked) freshUnlocked.add(nw);
     if (IS_TT) {
       ttStopRecording();
-      void ttSubmitRank(g.fed, g.coins);
-    } else if (IS_WX) {
+      if (!g.endlessRound) void ttSubmitRank(g.fed, g.coins);
+    } else if (IS_WX && !g.endlessRound) {
       submitGlobal({fed:g.fed, coins:g.coins, chef:g.characterId});
     }
-    platform.reportScore({
+    if (!g.endlessRound) platform.reportScore({
       fed: g.fed,
       coins: g.coins,
       grade: g.grade,
       difficulty: g.difficulty,
       title: g.title,
     });
-    hudState.bonusTags = buildBonusTags(g, save, runStartBookCount);
+    hudState.bonusTags = g.endlessRound ? [] : buildBonusTags(g, save, runStartBookCount);
     hudState.damageOpen = false;
     hudState.equipTipKey = '';
     modal = 'receipt';

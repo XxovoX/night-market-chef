@@ -516,6 +516,20 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     const shot = g.cameraShot;
     const boss = g.boss;
     if (boss && boss.life > 0 && !boss.leave) {
+      if (g.volleyAim !== undefined) {
+        ctx.save();
+        ctx.strokeStyle = '#ffb553';
+        ctx.globalAlpha = 0.76 - g.bossBulletCd * 0.65;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let lane = -2; lane <= 2; lane++) {
+          const a = g.volleyAim + lane * g.volleySpread;
+          ctx.moveTo(boss.x, boss.y);
+          ctx.lineTo(boss.x + 736 * cos(a), boss.y + 736 * sin(a));
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
       const transition = g.bossInvuln / 1.5;
       const reveal = max(0, 1 - boss.age / 0.75);
       const flash = max(reveal, transition);
@@ -574,6 +588,25 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       for (let i = 0; i < (level ? 6 : 4 + g.comboTier); i++) {
         const a = i * 2.4, r = 48 + u * 45;
         burst(ctx, 8, x + cos(a) * r, y + sin(a) * r * 0.6 - u * 98, 36 * (1 - u * 0.7));
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (g.bond && g.evolutionTime <= 0) {
+      const u = 1 - g.bondTime / 1.6;
+      const ids = g.bond.dishes;
+      const t = min(1, u * 3);
+      const gap = 64 + 76 * (1 - t) ** 3;
+      const y = g.player.y - 118 - 18 * sin(PI * u);
+      ctx.globalAlpha = min(1, t * 3, (1 - u) * 4);
+      for (let i = 0; i < ids.length; i++) {
+        const x = g.player.x + (i - (ids.length - 1) / 2) * gap;
+        gold(ctx, x, y, 82);
+        paint(ctx, ids[i], x, y, 55 + 14 * sin(PI * t));
+      }
+      if (u > 0.26 && u < 0.56) {
+        const flash = (u - 0.26) / 0.3;
+        ctx.globalAlpha = 1 - flash;
+        burst(ctx, 8, g.player.x, y, 96 + 156 * flash);
       }
       ctx.globalAlpha = 1;
     }

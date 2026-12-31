@@ -182,7 +182,8 @@ button.stall-row{border:none;background:#42281a;border-radius:12px;padding:12px}
 button.stall-row span,#formula summary{color:#ffcc70}
 #formula{font-size:14px;line-height:1.8}
 #formula summary{cursor:pointer}
-.choice-badge.link{color:#a5f5c2;white-space:nowrap;padding:4px}
+.choice-card .choice-badge.link{background:rgba(12,42,28,.9);color:#a5f5c2;white-space:pre;line-height:1.3;padding:4px;letter-spacing:0}
+.choice-list.night-event{grid-template-columns:repeat(2,minmax(0,1fr));max-width:320px;gap:8px}
 .choice-recommended{position:absolute;top:20%;left:12%;font-size:11px;font-weight:700;color:#35180a;background:#ffe37f;padding:4px 8px;border-radius:8px;z-index:3}
 #btn-dash.teach{animation:teach .5s infinite alternate}
 @keyframes teach{to{box-shadow:0 0 24px 8px #ffca50}}
@@ -543,6 +544,7 @@ button.stall-row span,#formula summary{color:#ffcc70}
 .barcode{height:20px;margin:0 16px 8px;background:repeating-linear-gradient(90deg,#181818 0 2px,transparent 2px 5px,#181818 5px 9px,transparent 9px 11px,#181818 11px 12px,transparent 12px 15px);opacity:.78}
 .receipt.black-gold .barcode{background:repeating-linear-gradient(90deg,#ffd65a 0 2px,transparent 2px 5px,#ffd65a 5px 9px,transparent 9px 11px,#ffd65a 11px 12px,transparent 12px 15px);opacity:.72}
 .receipt-actions{width:100%;flex-shrink:0;display:flex;flex-direction:column;gap:8px;padding-top:12px}
+#replay-actions:not(.btn-row) .btn-primary{width:100%}
 .receipt-actions .btn{min-height:44px;padding:8px 16px}
 .receipt-actions .btn-secondary{background:rgba(255,255,255,.14);color:#ffffff;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .receipt-actions .btn-secondary:hover{background:rgba(255,255,255,.22)}

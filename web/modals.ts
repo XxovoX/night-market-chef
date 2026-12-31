@@ -305,7 +305,10 @@ export function gameShell(): string {
             </div>
           </div>
           <div class="receipt-actions">
-            <button class="btn btn-primary" id="btn-again" type="button">${ico(UI_ICONS.fire, 'ico-md')} 再来一摊</button>
+            <div id="replay-actions">
+              <button class="btn btn-primary" id="btn-again" type="button">${ico(UI_ICONS.fire, 'ico-md')} 再来一摊</button>
+              <button class="btn btn-secondary hidden" id="btn-endless" type="button">通宵挑战</button>
+            </div>
             <button class="btn btn-reward-soft hidden" id="btn-double-coins" type="button">${ico(UI_ICONS.coin, 'ico-sm')} 回头客加赏 · 本局金币 ×2</button>
             <button class="btn btn-secondary btn-badge hidden" id="btn-upgrade-receipt" type="button">${ico(UI_ICONS.cart, 'ico-sm')} 去改造小吃车<span class="dot-new">可升级</span></button>
             <div class="btn-row">

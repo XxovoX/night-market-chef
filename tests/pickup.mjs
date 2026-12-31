@@ -71,6 +71,7 @@ function play(i, seek) {
       catFrames = 0;
     const from = game.level;
     while (!game.result && game.clock < end - 1e-6) {
+      if (game.nightEvent) game.choose(game.choices[0]);
       if (game.choices.length) {
         reached[game.level] ??= game.clock;
         const candy = game.passives[7];

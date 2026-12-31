@@ -151,7 +151,7 @@ assets/resources/
 
 | 概念 | 编码规则 | 同步位置 |
 | :--- | :--- | :--- |
-| **`choiceId` 区间** | `0..7` 主菜；`8..15` 经典调料；`16..23` 招牌套餐进化；`24..26` 满槽补给；`27..40` 基础绝活；`41..56` Lv.3 秘方（每菜 A/B）；`60..67` 进阶调料；`70..85` 与 `94..104` 扩充海克斯；`86..93` 万顺大师突破 | `assets/scripts/core/Engine.ts` (`offer`/`choose`), `web/meta.ts` (`CHOICE_META`), `wx/hud.ts`, `assets/scripts/data/recipes.ts`, `assets/scripts/data/augments.ts` |
+| **`choiceId` 区间** | `0..7` 主菜；`8..15` 经典调料；`16..23` 招牌套餐进化；`24..26` 满槽补给；`27..40` 基础绝活；`41..56` Lv.3 秘方（每菜 A/B）；`60..67` 进阶调料；`70..85` 与 `94..104` 扩充海克斯；`86..93` 万顺大师突破；`105..110` 夜市突发二选一 | `assets/scripts/core/Engine.ts` (`offer`/`choose`), `web/meta.ts` (`CHOICE_META`), `wx/hud.ts`, `assets/scripts/data/recipes.ts`, `assets/scripts/data/augments.ts` |
 | **`Game.hexes` 下标** | 布尔数组与 `HEX_AUGMENTS` 顺序一一对应（41 张：14 银 / 14 金 / 13 彩，零金币与单武器锁）。品阶按 `Lv.2 / Lv.7 / Lv.12` 整轮抽取，遇进化顺延一级，宝箱单独抽一张 | `assets/scripts/game.ts`, `web/meta.ts`, `wx/hud.ts` |
 | **`guests.mark`** | `0` 普通；`1` 排队长龙（直线、血量和经验 0.75）；`2/3/4` 评审团嗜辣/甜党/怕辣 | `assets/scripts/core/Engine.ts`, `web.ts`, `wx/render.ts` |
 | **槽位与等级** | 上限 4 主菜 + 4 调料；`weapons[i]`: `0` 未装、`1..5` 常规、`6` 招牌进化；`passives[i]`: `0..3` | `assets/scripts/game.ts`, `web.ts`, `wx/hud.ts`、`wx/menu.ts` |

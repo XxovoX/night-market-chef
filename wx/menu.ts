@@ -229,13 +229,13 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   if (showDiff) {
     let dx = indentX;
     unlockedDiffs.forEach((d, i) => {
-      const info = DIFF_SHORT[d.id] || { label: d.badge, sub: '' };
+      const info = DIFF_SHORT[d.id];
       const on = a.prefs.difficultyIdx === d.id;
       if (i > 0) {
         text('·', dx + 10, cy + 20, { size: 22, weight: 500, color: 'rgba(255,240,218,0.38)', align: 'center' });
         dx += 24;
       }
-      const label = save.clears[d.id] ? `${info.label}` : info.label;
+      const label = on ? info.label + ' · ' + info.threat : info.label;
       const lw = measure(label, 23, on ? 700 : 500, 'sans');
       text(label, dx, cy + 20, { size: 23, weight: on ? 700 : 500, color: on ? '#ffd65a' : 'rgba(255,240,218,0.56)', shadow: true });
       if (on) fillRect(dx, cy + 37, lw, 2, '#ffd65a');

@@ -33,13 +33,13 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   if (showDiff) rows.push(['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`]);
   rows.push(['出摊摊主', `${chef.name} · ${chef.title}`]);
   rows.push(['营业结果', game.result]);
-  rows.push(['营业时长', formatDuration(game.time + game.overtime)]);
+  rows.push(['营业时长', formatDuration(game.duration)]);
   rows.push(['喂饱食客', `${game.fed} 人`]);
   rows.push(['最高连喂', `${game.maxCombo} 连`]);
   if (game.perfectCount > 0) rows.push(['完美颠勺', `${game.perfectCount} 次`]);
   if (game.bursts > 0) rows.push(['锅气爆发', `${game.bursts} 次`]);
   rows.push(['王牌菜品', game.totalDamage ? game.ace : '暂无'],...story.build);
-  rows.push(['本局收入', `${game.coins} 金币`]);
+  rows.push(['本局收入', game.incomeText]);
 
   const tableTop = 218 + rows.length * 46;
   const tableEnd = tableTop + 72 + Math.max(1, dmgRows.length) * 32 + 10;
@@ -83,7 +83,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   g.fillText(`${heading} [${game.grade}]`, 280, 82);
   g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
   g.font = `400 18px ${mono}`;
-  g.fillText(`营业时刻 ${formatNightClock(game.time)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, 280, 118);
+  g.fillText(`营业时刻 ${formatNightClock(game.marketTime)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, 280, 118);
 
   g.strokeStyle = isBlackGold ? '#8a6d3b' : 'rgba(24,24,24,0.18)';
   g.lineWidth = 2;

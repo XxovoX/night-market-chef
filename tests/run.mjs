@@ -385,9 +385,155 @@ gEvt.spawnIn = 999;
 gEvt.time = 74.95;
 gEvt.tick(0.1, 0, 0);
 assert.equal('banquet' in gEvt, false, '公司团建大圆桌必须移除');
+assert.equal(gEvt.nightEvent.title, '城管巡查');
+assert.deepEqual(gEvt.choices, [105, 106]);
+assert.equal(gEvt.reroll(), false);
+assert.equal(gEvt.grantAdReroll(), false);
+const frozen = gEvt.clock;
+gEvt.tick(0.1);
+assert.equal(gEvt.clock, frozen);
+gEvt.choose(105);
 gEvt.time = 164.95;
 gEvt.tick(0.1, 0, 0);
 assert.ok(gEvt.guests.items.some((e) => e.kind === 9), '165 秒应刷新神秘美食探子');
+
+// 突发与升级、礼盒共用同一暂停，不吞奖励或在收摊后继续发牌。
+{
+  function event(at) {
+    const g = new Game(restore(null));
+    g.seeded = true;
+    g.spawnIn = 999;
+    g.time = g.clock = at - 0.03;
+    g.tick(0.05);
+    return g;
+  }
+  const patrol = event(75);
+  const orb = patrol.loot.add(0, 580, 0);
+  const magnet = patrol.loot.add(3, 590, 0);
+  patrol.choose(106);
+  assert.ok(patrol.guests.items.some(e => e.kind === 4 && e.wait > 0));
+  patrol.clock += 10;
+  patrol.tick(0.05);
+  assert.equal(orb.wait, 1);
+  assert.equal(magnet.wait, 0);
+  const hurt = event(75);
+  hurt.choose(106);
+  hurt.damagePlayer(5);
+  hurt.tick(0.05);
+  assert.equal(hurt.challenge, undefined);
+  assert.match(hurt.notice, /未能保持无伤/);
+  const live = event(120);
+  assert.equal(live.nightEvent.title, '网红探店');
+  live.xp = live.need;
+  live.choose(108);
+  assert.equal(live.level, 2);
+  assert.equal(live.choices.length, 3);
+  assert.equal(live.guests.items.filter(e => e.mark === 1).length, 12);
+  live.choose(live.choices[0]);
+  live.fed += 25;
+  live.tick(0.05);
+  live.tick(0.05);
+  assert.equal(live.bursts, 1);
+  const timeout = event(120);
+  timeout.choose(108);
+  timeout.clock += 12;
+  timeout.tick(0.05);
+  assert.equal(timeout.bursts, 0);
+  assert.equal(timeout.challenge, undefined);
+  const rain = event(255);
+  assert.equal(rain.nightEvent.title, '暴雨收摊');
+  rain.coins = 51;
+  const coins = rain.save.coins;
+  rain.choose(110);
+  rain.choose(110);
+  assert.equal(rain.save.coins, coins + 51);
+  assert.equal(rain.save.wins, 0);
+  assert.equal(rain.continueNight(), undefined);
+  const keep = event(255);
+  keep.boxes = 1;
+  keep.choose(109);
+  assert.ok(keep.chest && keep.choices.length === 3);
+  assert.equal(keep.result, '');
+}
+
+// 三档同人数，追拍档改为骑手两翼夹击。狂暴预警锁向后，弹道与五条亮线一致。
+for (let difficulty = 0; difficulty < 3; difficulty++) {
+  const g = new Game(restore(null), undefined, undefined, undefined, 0, difficulty);
+  g.time = 300;
+  g.spawnIn = 999;
+  const boss = g.spawn(7, 0);
+  boss.hp *= 0.42;
+  boss.next = 0;
+  g.tick(0.05);
+  assert.equal(g.guests.items.length, 5);
+  assert.equal(g.guests.items.filter(e => e.kind === 4).length, difficulty);
+  assert.equal(g.enraged, false);
+  boss.hp = boss.maxHp / 5;
+  g.bossInvuln = 0;
+  g.bossBulletCd = 0.65;
+  g.tick(0.05);
+  const aim = g.volleyAim;
+  assert.ok(g.enraged && Number.isFinite(aim));
+  g.player.y += 150;
+  g.bossBulletCd = 0.01;
+  g.tick(0.02);
+  assert.equal(g.volleyAim, undefined);
+  assert.equal(g.enemyBullets.length, 5);
+  g.enemyBullets.forEach((b, i) => {
+    const a = aim + (i - 2) * g.volleySpread;
+    assert.ok(Math.abs(b.vx - Math.cos(a) * 230) < 0.001);
+    assert.ok(Math.abs(b.vy - Math.sin(a) * 230) < 0.001);
+  });
+}
+
+{
+  const save = restore(null);
+  let writes = 0;
+  const clear = new Game(save, undefined, () => writes++);
+  clear.weapons = [6, 6, 0, 0, 4, 0, 0, 0];
+  clear.weaponBranch[0] = 2;
+  clear.passives[0] = 3;
+  clear.syncGoldenRecipes();
+  clear.hexes[mod.HEX_INDEX[35]] = true;
+  clear.coins = 129;
+  clear.finish('夜市销冠');
+  assert.equal(save.wins, 1);
+  assert.equal(clear.canContinue, true, '首次通关就能继续，无需集齐印章');
+  clear.claimDoubleCoins();
+  const original = JSON.stringify(save);
+  const night = clear.continueNight();
+  assert.equal(night.coins, 129, '翻倍激励不放大通宵战斗收益');
+  for (const k of ['weapons','passives','weaponBranch','golden','hexes']) {
+    assert.deepEqual(night[k], clear[k]);
+    assert.notEqual(night[k], clear[k]);
+  }
+  night.spawnIn = 999;
+  night.endlessLeft = 30.01;
+  night.tick(0.05);
+  assert.equal(night.guests.items.filter(e => e.kind === 5).length, 2);
+  for (let i = 1; i <= 5; i++) {
+    night.endlessLeft = 0.02;
+    night.hitstop = 0;
+    night.tick(0.05);
+    assert.equal(night.boss.kind, 7);
+    night.boss.hp = 80;
+    night.bossPopDmg = 1399;
+    night.spotlights.push({x:0,y:0,r:68});
+    night.cameraShot = { mode:'spot', x:0, y:0, remaining:1, delay:1, r:90 };
+    night.hit(night.boss, 0, 12);
+    assert.equal(night.endlessRound, i + 1, '连锁命中只能推进一轮');
+    assert.equal(night.boss, undefined);
+    assert.equal(night.cameraShot, undefined);
+    assert.equal(night.spotlights.length, 0);
+    assert.equal(night.result, '');
+  }
+  assert.equal(night.bankRunProgress(), 0);
+  night.finish('忙不过来');
+  assert.equal(night.claimDoubleCoins(), false);
+  assert.equal(night.continueNight(), undefined);
+  assert.equal(JSON.stringify(save), original);
+  assert.equal(writes, 2);
+}
 
 // 10. 催单骑手撞辣油桶触发超级爆燃
 const gRider = new Game(restore(null));
@@ -2598,7 +2744,23 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
   replay.stepHints(1);
   assert.equal(replay.hintText, '');
   assert.match(choiceMark(run, 1), /蒸汽/);
-  assert.match(choiceMark(run, 4), /重辣/);
+  assert.match(choiceMark(run, 4), /重辣2.*街头2/);
+  assert.match(choiceMark(run, 3), /街头2[\s\S]*蒸汽/);
+  const linked = new Game(restore(null));
+  linked.choices = [4];
+  linked.choose(4);
+  assert.match(linked.bond.label, /重辣川渝 2件/);
+  linked.advanceFeedback(1.7);
+  assert.match(linked.bond.label, /街头绝活 2件/);
+  linked.advanceFeedback(1.7);
+  linked.choices = [4];
+  linked.choose(4);
+  assert.equal(linked.bond, undefined);
+  assert.match(choiceMark(linked, 2), /重辣3/);
+  linked.choices = [2];
+  linked.choose(2);
+  assert.match(linked.bond.label, /重辣川渝 3件/);
+  assert.deepEqual(linked.newBonds(6), []);
   run.weapons[0] = 4;
   for (const id of [10, 62]) assert.match(choiceMark(run, id), /烤串进化/);
   run.weapons[1] = 1;

@@ -783,13 +783,13 @@ export function mountWebGame() {
         <div class="pause-chef-sub">${chef.passive}</div>
       </div>
     `;
-    $('ps-time').textContent = formatDuration(game.time + game.overtime);
+    $('ps-time').textContent = formatDuration(game.duration);
     $('ps-fed').textContent = `${game.fed} 人`;
-    $('ps-coins').textContent = `${game.coins} 金币`;
+    $('ps-coins').textContent = game.endlessRound ? '仅当局' : game.incomeText;
     const settleBtn = $('btn-settle-pause');
     const canReceipt = game.fed > 0 || game.coins > 0 || game.time >= 10;
     settleBtn.classList.toggle('hidden', !canReceipt);
-    settleBtn.textContent = game.coins > 0 ? `提前收摊看小票（${game.coins} 金币）` : '提前收摊看小票';
+    settleBtn.textContent = game.endlessRound ? '结束通宵挑战' : game.coins > 0 ? `提前收摊看小票（${game.coins} 金币）` : '提前收摊看小票';
 
     const wEl = $('ps-weapons');
     wEl.innerHTML = '';
@@ -973,12 +973,12 @@ export function mountWebGame() {
     const diffBar = $('diff-bar');
     diffBar.innerHTML = '';
     for (const d of unlockedDiffs.length > 1 ? unlockedDiffs : []) {
-      const info = DIFF_SHORT[d.id] || { label: d.badge, sub: '' };
+      const info = DIFF_SHORT[d.id];
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `diff-tab${difficultyIdx === d.id ? ' on' : ''}`;
       const subTxt = save.clears[d.id] ? `${info.sub} · 已通` : info.sub;
-      btn.innerHTML = `<span class="diff-label">${info.label}</span><i>${subTxt}</i>`;
+      btn.innerHTML = `<span class="diff-label">${info.label}${difficultyIdx === d.id ? " · " + info.threat : ""}</span><i>${subTxt}</i>`;
       btn.title = `${d.name}：${d.desc}`;
       btn.onclick = () => {
         difficultyIdx = d.id;
@@ -1260,6 +1260,10 @@ export function mountWebGame() {
   }
 
   function startRun() {
+    enterBattle();
+  }
+
+  function enterBattle(next?: Game) {
     fx.reset();
     if (!hidden) battle.prepare(fx.budget.compact);
     sound.unlock();
@@ -1272,7 +1276,7 @@ export function mountWebGame() {
     shopFromReceipt = false;
     save = loadSave();
     runStartBookCount = save.book.filter(Boolean).length;
-    game = new Game(
+    game = next ?? new Game(
       save,
       (ev) => sound.play(ev),
       () => persistSave(save),
@@ -1285,13 +1289,13 @@ export function mountWebGame() {
     game.onMoment = event => {
       if (prefs.haptics !== false) platform.haptic(event);
     };
-    game.beginService();
+    if (!next) game.beginService();
     game.height = viewH;
     // 小红书小工具暂未接入激励广告：不提供广告额外刷新与免费复活，避免“免费次数”误导玩家
     if (platform.isXhsMiniTool() || platform.rewardMode('revive') === 'unavailable') {
       game.adRerollsLeft = 0;
       game.revivesLeft = 0;
-    } else {
+    } else if (!next) {
       game.enableRevivePrompt = true;
     }
     paused = false;
@@ -1415,6 +1419,10 @@ export function mountWebGame() {
 
   $('btn-start').onclick = startRun;
   $('btn-again').onclick = startRun;
+  $('btn-endless').onclick = () => {
+    const next = game?.continueNight();
+    if (next) enterBattle(next);
+  };
   $('btn-home-receipt').onclick = () => {
     sound.play('ui_tap');
     goHome(false);
@@ -1757,7 +1765,7 @@ export function mountWebGame() {
   }
 
   function doReroll() {
-    if (!game || !game.choices.length || performance.now() < choiceUnlockAt || pickCommitTimer) return;
+    if (!game || game.nightEvent || !game.choices.length || performance.now() < choiceUnlockAt || pickCommitTimer) return;
     sound.unlock();
     const afterReroll = () => {
       if (!game) return;
@@ -1774,7 +1782,7 @@ export function mountWebGame() {
       lastChoicesKey = '';
       updateHud();
     };
-    if (game.rerolls > 0 || save.market.tickets > 0) {
+    if (game.rerolls > 0 || game.save.market.tickets > 0) {
       if (game.reroll()) afterReroll();
       return;
     }
@@ -1885,7 +1893,7 @@ export function mountWebGame() {
       if (k === '1' || k === '2' || k === '3') {
         const choice = game.choices[Number(k) - 1];
         if (choice !== undefined) commitChoice(choice);
-      } else if (k === 'r' && (game.rerolls > 0 || save.market.tickets > 0 || game.adRerollsLeft > 0)) {
+      } else if (k === 'r' && (game.rerolls > 0 || game.save.market.tickets > 0 || game.adRerollsLeft > 0)) {
         doReroll();
       }
       return;
@@ -2121,7 +2129,7 @@ export function mountWebGame() {
     } else {
       hudClock.classList.remove('boss-time');
       const remain = Math.max(0, BOSS_SPAWN_TIME - game.time);
-      setText(hudClockTxt, formatDuration(remain));
+      setText(hudClockTxt, game.endlessRound ? `${game.endlessRound}轮 ${formatDuration(game.endlessLeft)}` : formatDuration(remain));
     }
     // 高频更新数值只改缓存后的文本节点与 GPU transform，彻底避免 Layout 重排与 innerHTML 重建
     setText(hudFed, `${game.fed}`);
@@ -2145,7 +2153,7 @@ export function mountWebGame() {
       bossWrap.classList.remove('hidden');
       const fedRatio = Math.max(0, Math.min(1, 1 - game.boss.hp / Math.max(1, game.boss.maxHp)));
       lastBossScale = setBarScale(barBoss, lastBossScale, fedRatio);
-      const phaseTag = game.bossPhase === 2 ? '二阶段嘴硬' : '一阶段挑刺';
+      const phaseTag = game.phaseLabel;
       setText(txtBoss, `500万粉博主 (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`);
     } else {
       bossWrap.classList.add('hidden');
@@ -2298,7 +2306,8 @@ export function mountWebGame() {
     let noticeText = '';
     const pulse = game.time < game.pulseUntil;
     dashBtnEl.classList.toggle('teach',pulse);
-    if (pulse) noticeText='冲刺躲开可触发完美颠勺';
+    if (game.battleNews) noticeText=game.battleNews;
+    else if (pulse) noticeText='冲刺躲开可触发完美颠勺';
     else if (game.hintText) noticeText=game.hintText;
     else if (game.messageTime > 0 && game.notice) {
       noticeText = game.notice;
@@ -2307,7 +2316,7 @@ export function mountWebGame() {
     } else if (game.rush > 0) {
       noticeText = `夜宵高峰 · 剩 ${Math.ceil(game.rush)}s`;
     }
-    if (!pulse && !game.hintText && game.tauntTime > 0 && game.tauntBanner) {
+    if (!game.battleNews && !pulse && !game.hintText && game.tauntTime > 0 && game.tauntBanner) {
       setText(rivalTextEl, game.tauntBanner);
       rivalBannerEl.classList.remove('hidden');
       hudNoticeEl.classList.add('hidden');
@@ -2338,17 +2347,17 @@ export function mountWebGame() {
       }
     }
 
-    const choicesKey = `${game.level}|${game.freeDishRound}|${game.giftSerial}|${game.giftIndex}|${save.market.tickets}|${game.choices.join(',')}|${game.rerolls}|${game.adRerollsLeft}|${inputMode}`;
+    const choicesKey = `${game.level}|${game.freeDishRound}|${game.giftSerial}|${game.giftIndex}|${game.save.market.tickets}|${game.choices.join(',')}|${game.rerolls}|${game.adRerollsLeft}|${inputMode}`;
     if (choicesKey !== lastChoicesKey) {
       const wasHidden = levelOverlay.classList.contains('hidden');
       lastChoicesKey = choicesKey;
       if (game.choices.length) {
         hideEquipTip();
-        if (wasHidden || game.chest) choiceUnlockAt = performance.now() + 260;
+        if (wasHidden || game.chest || game.nightEvent) choiceUnlockAt = performance.now() + 260;
         const hasBranchChoice = game.choices.some((c) => c >= BRANCH_BASE && c < BRANCH_BASE + WEAPON_COUNT * 2);
         const hexTitle =
           game.hexTier === 'prism' ? '三棱彩绝活' : game.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
-        $('level-title').textContent = game.hexRound
+        $('level-title').textContent = game.nightEvent ? game.nightEvent.title : game.hexRound
           ? hexTitle
           : game.freeDishRound
             ? '多加一口灶 · 免费添菜'
@@ -2364,10 +2373,11 @@ export function mountWebGame() {
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>';
         const rerollBtn = $('btn-reroll') as HTMLButtonElement;
         const rKeyHint = inputMode === 'keyboard' ? '<span class="key-cap">R</span>' : '';
-        if (game.rerolls > 0 || save.market.tickets > 0) {
+        if (game.nightEvent) rerollBtn.classList.add('hidden');
+        else if (game.rerolls > 0 || game.save.market.tickets > 0) {
           rerollBtn.classList.remove('hidden', 'ad-reroll');
-          rerollBtn.innerHTML = `${rerollSvg}<span>${game.rerolls ? "换一批" : "用重随券"}</span><span class="reroll-count">${game.rerolls || save.market.tickets}</span>${rKeyHint}`;
-          rerollBtn.setAttribute('aria-label', `换一批菜牌，剩余 ${game.rerolls || save.market.tickets} 次`);
+          rerollBtn.innerHTML = `${rerollSvg}<span>${game.rerolls ? "换一批" : "用重随券"}</span><span class="reroll-count">${game.rerolls || game.save.market.tickets}</span>${rKeyHint}`;
+          rerollBtn.setAttribute('aria-label', `换一批菜牌，剩余 ${game.rerolls || game.save.market.tickets} 次`);
         } else if (game.adRerollsLeft > 0) {
           const rMode = platform.rewardMode('reroll');
           const rLabel = rMode === 'ad' ? '看短片再换' : '再换一批';
@@ -2382,6 +2392,7 @@ export function mountWebGame() {
 
         const list = $('choice-list');
         list.innerHTML = '';
+        list.classList.toggle('night-event', !!game.nightEvent);
         const best = recommend(game);
         game.choices.forEach((cid, idx) => {
           const mark = choiceMark(game!, cid);
@@ -2443,7 +2454,7 @@ export function mountWebGame() {
       victoryOverlay.classList.add('hidden');
       reviveOverlay.classList.add('hidden');
       for (const nw of game.newlyUnlocked) freshUnlockedWeapons.add(nw);
-      platform.reportScore({
+      if (!game.endlessRound) platform.reportScore({
         fed: game.fed,
         coins: game.coins,
         grade: game.grade,
@@ -2463,9 +2474,9 @@ export function mountWebGame() {
       $('rc-grade').textContent = game.grade;
       $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
       $('rc-chef').textContent = `${runChef.name} · ${runChef.title}`;
-      $('rc-sub').textContent = `营业时刻 ${formatNightClock(game.time)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
+      $('rc-sub').textContent = `营业时刻 ${formatNightClock(game.marketTime)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
       $('rc-result').textContent = game.result;
-      $('rc-time').textContent = formatDuration(game.time + game.overtime);
+      $('rc-time').textContent = formatDuration(game.duration);
       $('rc-fed').textContent = `${game.fed} 人`;
       $('rc-combo').textContent = `${game.maxCombo} 连`;
       $('rc-perfect').textContent = `${game.perfectCount} 次`;
@@ -2475,7 +2486,7 @@ export function mountWebGame() {
       $('rc-challenge').textContent=story.challenge;
       $('rc-build').innerHTML=story.build.map(([key,value])=>`<div class="r-row"><span>${key}</span><span>${value}</span></div>`).join('');
       $('rc-ace').textContent = game.totalDamage ? game.ace : '暂无';
-      $('rc-coins').textContent = `${game.coins} 金币`;
+      $('rc-coins').textContent = game.incomeText;
       $('rc-title').textContent = story.stamp;
 
       // 本局出摊阵容回显（主菜 + 调料）
@@ -2545,7 +2556,7 @@ export function mountWebGame() {
       }
 
       // 新点亮图鉴 / 首通喜报徽章
-      const newBooks = save.book.filter(Boolean).length - runStartBookCount;
+      const newBooks = game.endlessRound ? 0 : save.book.filter(Boolean).length - runStartBookCount;
       const bonusTags: string[] = [];
       if (game.firstClearTag) bonusTags.push(game.firstClearTag);
       if (newBooks > 0) bonusTags.push(`新点亮 ${newBooks} 道图鉴`);
@@ -2570,7 +2581,9 @@ export function mountWebGame() {
       syncXhsRewardEntry();
 
       const allBook = save.book.every(Boolean);
-      $('rc-foot').textContent = game.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');
+      $('replay-actions').classList.toggle('btn-row', game.canContinue);
+      $('btn-endless').classList.toggle('hidden', !game.canContinue);
+      $('rc-foot').textContent = game.nightHint || game.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');
       receiptOverlay.classList.remove('hidden');
       setTimeout(() => sound.play('stamp'), 220);
     }

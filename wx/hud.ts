@@ -117,7 +117,7 @@ export function renderHud(a: Api) {
 
   const clockX = lvX + lvW + 10;
   const bossOn = !!(g.boss && g.boss.life > 0);
-  const clockLabel = bossOn ? `决战 ${formatDuration(g.overtime)}` : formatDuration(Math.max(0, BOSS_SPAWN_TIME - g.time));
+  const clockLabel = bossOn ? `决战 ${formatDuration(g.overtime)}` : g.endlessRound ? `${g.endlessRound}轮 ${formatDuration(g.endlessLeft)}` : formatDuration(Math.max(0, BOSS_SPAWN_TIME - g.time));
   const clockW = measure(clockLabel, 28, 700) + 70;
   fillRR(clockX, rowY + 2, clockW, 52, 26, bossOn ? 'rgba(196,42,30,0.94)' : C.glass);
   drawImg(sprite('./sprites/guest_boss.png'), clockX + 12, rowY + 13, 30, 30);
@@ -194,7 +194,7 @@ export function renderHud(a: Api) {
     ctx.fillStyle = bg;
     ctx.fillRect(left, belowY, (W - 48) * fedRatio, 40);
     ctx.restore();
-    const phaseTag = g.bossPhase === 2 ? '二阶段嘴硬' : '一阶段挑刺';
+    const phaseTag = g.phaseLabel;
     text(`500万粉博主 (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`, W / 2, belowY + 21, { size: 23, weight: 700, color: '#fff', align: 'center', shadow: true });
     belowY += 50;
   }
@@ -339,7 +339,7 @@ export function renderHud(a: Api) {
 
   // 6. 固定单一消息位
   const msgY = belowY + 22;
-  if (!g.hintText && g.time>=g.pulseUntil && g.tauntTime > 0 && g.tauntBanner) {
+  if (!g.battleNews && !g.hintText && g.time>=g.pulseUntil && g.tauntTime > 0 && g.tauntBanner) {
     const maxW = W - 72;
     const lines = wrapLines(g.tauntBanner, maxW - 120, 22, 600, 'sans').slice(0, 1);
     const msg = `毒舌博主：${lines[0] || ''}`;
@@ -350,7 +350,8 @@ export function renderHud(a: Api) {
     text(msg, x + 50, msgY + 1, { size: 22, weight: 600, color: '#ffd0c2', maxWidth: tw - 64 });
   } else {
     let noticeText = '';
-    if (g.time<g.pulseUntil) noticeText='冲刺躲开可触发完美颠勺';
+    if (g.battleNews) noticeText=g.battleNews;
+    else if (g.time<g.pulseUntil) noticeText='冲刺躲开可触发完美颠勺';
     else if (g.hintText) noticeText=g.hintText;
     else if (g.messageTime > 0 && g.notice) noticeText = g.notice;
     else if (g.goldenHour) noticeText = `夜市黄金档 · 经验×1.35 增益×1.5 · 剩 ${Math.max(1, Math.ceil(200 - g.time))}s`;
@@ -474,7 +475,7 @@ export function renderChoiceOverlay(a: Api) {
 
   const hasBranch = g.choices.some((c) => c >= BRANCH_BASE && c < BRANCH_BASE + WEAPON_COUNT * 2);
   const hexTitle = g.hexTier === 'prism' ? '三棱彩绝活' : g.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
-  const title = g.hexRound ? hexTitle : g.freeDishRound ? '多加一口灶 · 免费添菜' : g.chest ? g.giftTitle : hasBranch ? '秘方二选一' : '添菜上新';
+  const title = g.nightEvent ? g.nightEvent.title : g.hexRound ? hexTitle : g.freeDishRound ? '多加一口灶 · 免费添菜' : g.chest ? g.giftTitle : hasBranch ? '秘方二选一' : '添菜上新';
 
   const safeTop = ui.safeTop;
   const titleY = safeTop + 44;
@@ -512,8 +513,8 @@ export function renderChoiceOverlay(a: Api) {
 
   // 卡牌区域
   const gap = 14;
-  const cardW = 226;
-  const totalW = cardW * 3 + gap * 2;
+  const cardW = g.nightEvent ? 278 : 226;
+  const totalW = cardW * g.choices.length + gap * (g.choices.length - 1);
   const startX = (W - totalW) / 2;
   const cardsTop = rowY + cellSz + 26;
   const rerollY = H - 164;
@@ -559,12 +560,14 @@ export function renderChoiceOverlay(a: Api) {
       text('推荐',innerX+38,y+cardH*.14+18,{size:22,weight:700,color:'#35180a',align:'center'});
     }
     const badgeSize = 21;
-    const badgeTw = measure(badge, badgeSize, 600);
+    const badges = badge.split('\n');
+    const badgeTw = Math.max(...badges.map(line => measure(line, badgeSize, 600)));
     const badgeW = Math.min(innerW, badgeTw + 24);
-    const badgeBg = m.tier === 'gold' ? 'rgba(255,196,64,0.26)' : m.tier === 'prism' ? 'rgba(140,120,255,0.34)' : 'rgba(164,212,238,0.20)';
+    const badgeBg = mark ? 'rgba(12,42,28,0.92)' : m.tier === 'gold' ? 'rgba(255,196,64,0.26)' : m.tier === 'prism' ? 'rgba(140,120,255,0.34)' : 'rgba(164,212,238,0.20)';
     const badgeFg = mark ? '#a5f5c2' : m.tier === 'gold' ? '#ffe9a8' : C.ink;
-    fillRR(x + cardW / 2 - badgeW / 2, ty, badgeW, 38, 12, badgeBg);
-    text(badge, x + cardW / 2, ty + 20, { size: badgeSize, weight: 600, color: badgeFg, align: 'center', maxWidth: badgeW - 12 });
+    const extra = (badges.length - 1) * 24;
+    fillRR(x + cardW / 2 - badgeW / 2, ty - extra / 2, badgeW, 38 + extra, 12, badgeBg);
+    badges.forEach((line, row) => text(line, x + cardW / 2, ty + 20 - extra / 2 + row * 24, { size: badgeSize, weight: 600, color: badgeFg, align: 'center', maxWidth: badgeW - 12 }));
     ty += 94;
     // 图标
     ctx.fillStyle = m.tier === 'gold' ? 'rgba(28,16,10,0.55)' : m.tier === 'prism' ? 'rgba(24,14,44,0.55)' : 'rgba(12,18,24,0.55)';
@@ -583,7 +586,7 @@ export function renderChoiceOverlay(a: Api) {
     // 描述
     const descColor = m.tier === 'gold' ? 'rgba(250,235,204,0.92)' : m.tier === 'prism' ? 'rgba(240,230,255,0.94)' : 'rgba(220,238,248,0.9)';
     const maxDescY = y + cardH * 0.9;
-    const descLines = HEX_INDEX[cid] !== undefined ? m.desc.split('\n') : wrapLines(m.desc, innerW, 22, 500, 'sans');
+    const descLines = g.nightEvent || HEX_INDEX[cid] !== undefined ? m.desc.split('\n') : wrapLines(m.desc, innerW, 22, 500, 'sans');
     for (const ln of descLines) {
       if (ty + 16 > maxDescY) break;
       text(ln, x + cardW / 2, ty + 14, { size: 22, weight: 500, color: descColor, align: 'center', maxWidth: innerW });
@@ -605,7 +608,7 @@ export function renderChoiceOverlay(a: Api) {
 
   // 刷新按钮
   const rerollCount = g.rerolls > 0 ? g.rerolls : g.save.market.tickets || g.adRerollsLeft;
-  if (rerollCount > 0) {
+  if (!g.nightEvent && rerollCount > 0) {
     const mode = platform.rewardMode('reroll');
     const label = g.rerolls > 0 ? '换一批' : g.save.market.tickets ? '用重随券' : mode === 'ad' ? '看短片再换' : '再换一批';
     const adStyle = g.rerolls <= 0 && !g.save.market.tickets;
@@ -726,9 +729,9 @@ export function renderPause(a: Api) {
 
   // 三项统计
   const stats: [string, string][] = [
-    [formatDuration(g.time + g.overtime), '已营业'],
+    [formatDuration(g.duration), '已营业'],
     [`${g.fed} 人`, '已喂饱'],
-    [`${g.coins} 金币`, '本局收入'],
+    [g.endlessRound ? '仅当局' : g.incomeText, '本局收入'],
   ];
   const statW = (w - 20) / 3;
   stats.forEach(([v, k], i) => {
@@ -841,7 +844,7 @@ export function renderPause(a: Api) {
       y: fy,
       w,
       h: 84,
-      label: g.coins > 0 ? `提前收摊看小票（${g.coins} 金币）` : '提前收摊看小票',
+      label: g.endlessRound ? '结束通宵挑战' : g.coins > 0 ? `提前收摊看小票（${g.coins} 金币）` : '提前收摊看小票',
       kind: 'secondary',
       size: 28,
       onTap: () => a.settleFromPause(),
@@ -1106,10 +1109,16 @@ export function renderReceipt(a: Api) {
       },
     });
   }
+  const canContinue = g.canContinue && !!a.continueNight;
+  if (canContinue) button({
+    x: W / 2 + 6, y: curTop - btnH, w: (W - 60) / 2, h: btnH,
+    label: '通宵挑战', kind: 'secondary', size: 32,
+    onTap: () => a.continueNight?.(),
+  });
   button({
     x: 24,
     y: curTop - btnH,
-    w: W - 48,
+    w: canContinue ? (W - 60) / 2 : W - 48,
     h: btnH,
     label: '再来一摊',
     kind: 'primary',
@@ -1150,7 +1159,7 @@ export function renderReceipt(a: Api) {
   fillRR(cxMid + measure(heading, 44, 700, 'display') / 2 + 10, cy - 18, gw, 54, 16, accent);
   text(g.grade, cxMid + measure(heading, 44, 700, 'display') / 2 + 10 + gw / 2, cy + 10, { size: 34, weight: 700, color: isBlackGold ? '#1c1410' : '#fff', align: 'center' });
   cy += 58;
-  text(`营业时刻 ${formatNightClock(g.time)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, cxMid, cy, { size: 21, weight: 500, family: 'mono', color: muted, align: 'center', maxWidth: viewW });
+  text(`营业时刻 ${formatNightClock(g.marketTime)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, cxMid, cy, { size: 21, weight: 500, family: 'mono', color: muted, align: 'center', maxWidth: viewW });
   cy += 40; // 下方 0.37 further
 
   text(story.line,cxMid,cy,{size:25,weight:600,color:accent,align:'center',maxWidth:viewW});
@@ -1196,13 +1205,13 @@ export function renderReceipt(a: Api) {
   if (showDiff) rows.push(['夜市档位', `${g.diffCfg.name} (${g.diffCfg.badge})`]);
   rows.push(['出摊摊主', `${chef.name} · ${chef.title}`]);
   rows.push(['营业结果', g.result]);
-  rows.push(['营业时长', formatDuration(g.time + g.overtime)]);
+  rows.push(['营业时长', formatDuration(g.duration)]);
   rows.push(['喂饱食客', `${g.fed} 人`]);
   rows.push(['最高连喂', `${g.maxCombo} 连`]);
   if (g.perfectCount > 0) rows.push(['完美颠勺', `${g.perfectCount} 次`]);
   if (g.bursts > 0) rows.push(['锅气爆发', `${g.bursts} 次`]);
   rows.push(['王牌菜品', g.totalDamage ? g.ace : '暂无'],...story.build);
-  rows.push(['本局收入', `${g.coins} 金币`]);
+  rows.push(['本局收入', g.incomeText]);
   for (const [k, v] of rows) {
     text(k, viewX, cy + 18, { size: 25, weight: 500, color: muted });
     text(v, viewX + viewW, cy + 18, { size: 25, weight: 600, color: ink, align: 'right', maxWidth: viewW * 0.64 });
@@ -1327,7 +1336,7 @@ export function renderReceipt(a: Api) {
   cy+=36;
   // 结语
   const allBook = save.book.every(Boolean);
-  const foot = g.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');
+  const foot = (a.continueNight && g.nightHint) || g.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');
   const footLines = wrapLines(foot, viewW - 20, 22, 500, 'sans');
   for (const ln of footLines) {
     text(ln, cxMid, cy + 14, { size: 22, weight: 500, family: 'mono', color: muted, align: 'center' });
