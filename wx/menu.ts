@@ -20,7 +20,7 @@ import {
   formatPickupLine,
   formatStoveLine,
   isAdvancedSpiceUnlocked,
-  isCharacterUnlocked,
+  canChooseChef, dailyChef, modNodes,
   isDifficultyUnlocked,
   isWeaponUnlocked,
   lore,
@@ -280,7 +280,7 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   // 4. 极简出战备菜行：摊主小图+名字 · 主菜小图+名字 ›（两段独立可点，直达对应选择器）
   if (!isWeaponUnlocked(save, a.prefs.starterIdx)) a.prefs.starterIdx = 0;
   const starterIdx = a.prefs.starterIdx;
-  if (!isCharacterUnlocked(save, save.chef || 0)) save.chef = 0;
+  if (!canChooseChef(save, save.chef || 0)) save.chef = 0;
   const chefIdx = save.chef || 0;
   const chef = CHARACTERS[chefIdx];
   const anyFresh = Array.from(fresh).some((i) => isWeaponUnlocked(save, i));
@@ -292,7 +292,10 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   drawImg(sprite(CHEF_ICONS[chefIdx]), lx, loadMidY - icoSz / 2, icoSz, icoSz);
   const chefW = measure(chef.name, 25, 500, 'sans');
   text(chef.name, lx + icoSz + 10, loadMidY, { size: 25, weight: 500, color: 'rgba(255,244,228,0.88)', shadow: true });
-  const chefHitW = icoSz + 10 + chefW + 10;
+  const free = dailyChef(save);
+  const badge = free === chefIdx ? '今日限免' : free >= 0 ? CHARACTERS[free].name + '限免' : '';
+  const chefHitW = icoSz + 10 + chefW + 10 + (badge ? measure(badge, 22, 700, 'sans') + 12 : 0);
+  if (badge) text(badge, lx + icoSz + chefW + 20, loadMidY, { size: 22, weight: 700, color: C.gold });
   hot(lx - 8, cy, chefHitW + 12, loadoutH, () => {
     a.play('ui_tap');
     a.openModal('chef');
@@ -442,8 +445,9 @@ function pickerCard(o: {
 export function renderChefPicker(a: Api) {
   const save = a.save;
   syncCharacterUnlocks(save);
-  if (!isCharacterUnlocked(save, save.chef || 0)) save.chef = 0;
-  const openCount = CHARACTERS.filter((_, i) => isCharacterUnlocked(save, i)).length;
+  if (!canChooseChef(save, save.chef || 0)) save.chef = 0;
+  const free = dailyChef(save);
+  const openCount = CHARACTERS.filter((_, i) => canChooseChef(save, i)).length;
   const box = centeredBox(700, ui.H - 96);
   const close = () => {
     a.play('ui_tap');
@@ -454,7 +458,7 @@ export function renderChefPicker(a: Api) {
   beginScroll('chef', c.x, c.y, c.w, c.h);
   let cy = c.y + 4;
   CHARACTERS.forEach((chef, i) => {
-    const unlocked = isCharacterUnlocked(save, i);
+    const unlocked = canChooseChef(save, i);
     const selected = (save.chef || 0) === i;
     pickerCard({
       x: c.x,
@@ -464,7 +468,7 @@ export function renderChefPicker(a: Api) {
       icon: CHEF_ICONS[i],
       cart: i,
       name: chef.name,
-      line1: i===3 && unlocked && !save.chefs[i] ? `体验剩 ${save.market.trials} 局` : unlocked ? `${chef.title} · ${chef.active}` : chef.unlock,
+      line1: i === free ? '今日限免 1 局 · 不盖章' : i===3 && unlocked && !save.chefs[i] ? `体验剩 ${save.market.trials} 局` : unlocked ? `${chef.title} · ${chef.active}` : chef.unlock,
       line2: chef.blurb,
       selected,
       locked: !unlocked,
@@ -576,6 +580,10 @@ export function renderShopModal(a: Api) {
           return modStatText(i, lv).split(' · ')[j] + ' → ' + line.slice(line.lastIndexOf(' ') + 1);
         })
       : wrapLines(statLine, w - 232, 21, 500, 'sans');
+    for (let j = 0; j < modNodes[i].length; j++) {
+      const level = 4 * (j + 1);
+      statLines.push(...wrapLines((lv >= level ? '已开' : 'Lv.' + level) + ' · ' + modNodes[i][j], w - 232, 22, 500, 'sans'));
+    }
     const rowH = 158 + Math.max(0, statLines.length - 1) * 30;
     fillRR(x, cy, w, rowH, 24, menuState.justBoughtIdx === i ? 'rgba(255,214,90,0.12)' : 'rgba(255,255,255,0.045)');
     if (menuState.justBoughtIdx === i) {

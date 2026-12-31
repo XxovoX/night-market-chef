@@ -79,6 +79,7 @@ export const UI_ICONS = {
 /** 离线采样音频清单（总控 < 200KB，纯器乐/拟声无机械AI人声，纯相对路径） */
 export const AUDIO_FILES = {
   bgm: './audio/bgm_nightmarket.m4a',
+  boss: './audio/bgm_boss_live.m4a',
   dash: './audio/sfx_dash.m4a',
   sizzle: './audio/sfx_sizzle.m4a',
   coin: './audio/sfx_coin.m4a',
@@ -559,6 +560,12 @@ export class FxPool {
 export class SoundEngine {
   ctx?: AudioContext;
   muted = false;
+  private output?: GainNode;
+  private level = 2;
+  set effectsLevel(level: number) {
+    this.level = level;
+    if (this.output) this.output.gain.value = level / 2;
+  }
   private noiseBuf?: AudioBuffer;
   private master?: AudioNode;
   private reverbSend?: GainNode;
@@ -601,7 +608,7 @@ export class SoundEngine {
 
   private preloadSamples() {
     const native = (globalThis as any).tt || (globalThis as any).wx;
-    if (this.samplesRequested || !native?.getFileSystemManager || !this.ctx?.decodeAudioData) return;
+    if (this.samplesRequested || !this.ctx?.decodeAudioData) return;
     this.samplesRequested = true;
     const ctx = this.ctx;
     // 微信 / 抖音小游戏从包内读取，解码失败的单个音效继续用程序合成。
@@ -618,6 +625,20 @@ export class SoundEngine {
         done = true;
       };
       try {
+        if (!native?.getFileSystemManager) {
+          // 离线网页只读包内音乐，短音效仍沿用原有合成音色。
+          if (key !== 'bgm' && key !== 'boss') return;
+          const request = new XMLHttpRequest();
+          request.open('GET', AUDIO_FILES[key]);
+          request.responseType = 'arraybuffer';
+          request.onerror = fail;
+          request.onload = () => {
+            try { ctx.decodeAudioData(request.response, save, fail)?.then(save, fail); }
+            catch { fail(); }
+          };
+          request.send();
+          return;
+        }
         native.getFileSystemManager().readFile({
           filePath: AUDIO_FILES[key].slice(2),
           success: ({ data }: { data: ArrayBuffer }) => {
@@ -659,7 +680,10 @@ export class SoundEngine {
     comp.ratio.value = 4.5;
     comp.attack.value = 0.003;
     comp.release.value = 0.16;
-    comp.connect(this.ctx.destination);
+    this.output = this.ctx.createGain();
+    this.output.gain.value = this.level / 2;
+    this.output.connect(this.ctx.destination);
+    comp.connect(this.output);
     this.master = comp;
 
     // 1.35 秒真实立体声海克斯大厅卷积混响（ConvolverNode Impulse Response）
@@ -1157,51 +1181,70 @@ export class NightMarketBGM {
   private readonly melody = [523.25, 587.33, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33, 659.25, 523.25, 0, 659.25, 783.99, 880, 1046.5];
   private readonly bass = [130.81, 0, 196, 0, 146.83, 0, 196, 0, 174.61, 0, 196, 0, 164.81, 0, 196, 0];
 
-  private stopSample() {
-    if (this.src) {
-      try {
-        this.src.stop();
-      } catch {}
-      this.src.disconnect();
-      this.src = undefined;
+  private filter?: BiquadFilterNode;
+  private state = -1;
+
+  private stopSample(fade = false) {
+    const src = this.src, gain = this.gain, filter = this.filter;
+    if (!src || !gain) return;
+    this.src = this.gain = this.filter = undefined;
+    this.state = -1;
+    const release = () => { src.disconnect(); gain.disconnect(); filter?.disconnect(); };
+    if (fade && src.context && gain.gain.setTargetAtTime) {
+      const now = src.context.currentTime;
+      gain.gain.setTargetAtTime(0, now, 0.09);
+      src.onended = release;
+      try { src.stop(now + 0.55); return; } catch {}
     }
-    if (this.gain) {
-      this.gain.disconnect();
-      this.gain = undefined;
-    }
+    try { src.stop(); } catch {}
+    release();
   }
 
-  tick(dt: number, ctx: AudioContext | undefined, active: boolean, muted: boolean, fever: boolean, bgmBuf?: AudioBuffer) {
-    if (!active || muted || !ctx || ctx.state !== 'running') {
+  tick(dt: number, ctx: AudioContext | undefined, active: boolean, muted: boolean, fever: boolean,
+       normal?: AudioBuffer, boss?: AudioBuffer, phase = 0, quiet = false, level = 2) {
+    if (!active || muted || !level || !ctx || ctx.state !== 'running') {
       this.stopSample();
       return;
     }
-    if (bgmBuf) {
-      if (!this.src) {
-        const s = ctx.createBufferSource();
-        s.buffer = bgmBuf;
-        s.loop = true;
-        const g = ctx.createGain();
-        // BGM 轻柔铺底，确保原始吸豆音效和所有武器打击音清澈通透
-        g.gain.value = fever ? 0.062 : 0.045;
-        s.playbackRate.value = fever ? 1.1 : 1.0;
-        s.connect(g);
-        g.connect(ctx.destination);
-        s.start(ctx.currentTime);
-        this.src = s;
-        this.gain = g;
-      } else if (this.gain) {
-        const targetRate = fever ? 1.1 : 1.0;
-        const targetVol = fever ? 0.062 : 0.045;
-        const rate = this.src.playbackRate;
-        const gain = this.gain.gain;
-        if (rate.setTargetAtTime) rate.setTargetAtTime(targetRate, ctx.currentTime, 0.15);
-        else rate.value = targetRate;
-        if (gain.setTargetAtTime) gain.setTargetAtTime(targetVol, ctx.currentTime, 0.15);
-        else gain.value = targetVol;
+    const fight = !!(phase && boss);
+    const buf = fight ? boss : normal;
+    if (buf) {
+      const rate = fight ? (phase === 2 ? 1.08 : 1) : (fever ? 1.1 : 1);
+      const volume = (fight ? 0.066 : fever ? 0.062 : 0.045) * (quiet ? 0.55 : 1) * level / 2;
+      if (this.src?.buffer !== buf) {
+        this.stopSample(true);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.playbackRate.value = rate;
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        src.connect(gain);
+        try {
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = quiet ? 900 : 20000;
+          filter.connect(ctx.destination);
+          gain.connect(filter);
+          this.filter = filter;
+        } catch { gain.connect(ctx.destination); }
+        src.start(ctx.currentTime);
+        this.src = src;
+        this.gain = gain;
       }
+      const state = phase * 16 + Number(quiet) * 8 + Number(fever) * 4 + level;
+      if (this.state === state) return;
+      this.state = state;
+      const smooth = (p: AudioParam, value: number) => {
+        if (p.setTargetAtTime) p.setTargetAtTime(value, ctx.currentTime, 0.12);
+        else p.value = value;
+      };
+      smooth(this.src.playbackRate, rate);
+      smooth(this.gain!.gain, volume);
+      if (this.filter) smooth(this.filter.frequency, quiet ? 900 : 20000);
       return;
     }
+    if (quiet) return;
     // 采样尚未解码完成时的纯离线五声音阶兜底
     const stepDur = fever ? 0.21 : 0.26;
     this.accum += dt;

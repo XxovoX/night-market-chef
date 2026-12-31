@@ -2467,6 +2467,29 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
     assert.equal(s.chefs[3], false);
   }
   assert.equal(new Game(restore(serializeSave(s))).characterId, 0);
+  const trialSave = restore(null);
+  const free = mod.dailyChef(trialSave);
+  assert.ok(free >= 2 && !trialSave.chefs[free]);
+  trialSave.chef = free;
+  const preview = new Game(trialSave);
+  assert.equal(preview.characterId, free);
+  assert.equal(mod.dailyChef(trialSave), free);
+  const real = new Game(restore(serializeSave(trialSave)));
+  real.beginService();
+  real.beginService();
+  real.coins = 90;
+  real.fed = 310;
+  real.finish('夜市销冠');
+  const after = restore(serializeSave(real.save));
+  assert.equal(after.totalFed, 310);
+  assert.ok(after.wins && after.coins >= 90 && after.chefs[2]);
+  assert.deepEqual(after.stamps, []);
+  assert.equal(mod.dailyChef(after), -1);
+  assert.equal(mod.dailyChef(after, Date.now() - day), -1);
+  assert.ok(mod.dailyChef(after, Date.now() + day) >= 2);
+  after.chefs.fill(true);
+  assert.equal(mod.dailyChef(after, Date.now() + day), -1);
+
   const nowSave = restore(null);
   refreshDay(nowSave);
   const list = orders(nowSave);
@@ -2707,6 +2730,63 @@ assert.equal(updatesMem.get('night_market_chef_updates_wx'), '20991231001', '旧
   };
   assert.equal(await plat.canXhsRewardAuthor(), true);
   assert.equal(await plat.xhsRewardAuthor(), 'failed');
+}
+
+{
+  function cart(lv) {
+    const save = restore(null);
+    save.mods.fill(lv);
+    return new Game(save);
+  }
+  for (const lv of [3, 4, 7, 8]) {
+    const g = cart(lv);
+    const events = [];
+    g.onMoment = e => events.push(e);
+    assert.equal(g.heat, lv >= 4 ? g.heatThreshold * 0.2 : 0);
+    g.ignite();
+    assert.equal(g.fever, lv === 8 ? 9 : 8);
+    assert.equal(g.dashTarget(1,0).x, lv >= 4 ? 165 : 150);
+    const e = g.guests.add(0, 30, 10);
+    e.hp = e.maxHp = 1000;
+    g.noteTaste(e,'fresh');
+    g.noteTaste(e,'spicy');
+    assert.equal(e.reactCd, lv >= 4 ? 1.35 : 1.5);
+    assert.equal(g.tasteFx[0].kind, 'steam');
+    g.hp -= 20;
+    g.choices = [16];
+    g.choose(16);
+    assert.equal(g.max - g.hp, lv === 8 ? 5 : 20);
+    assert.deepEqual(events, ['evolution']);
+    g.dashInvuln = 0;
+    g.shield = 10;
+    g.damagePlayer(10);
+    assert.equal(events.length, 1);
+    g.damagePlayer(g.hp + 2);
+    assert.equal(g.hp, lv >= 4 ? 1 : 0);
+    assert.equal(events[1], 'hurt');
+    if (lv >= 4) {
+      assert.equal(g.dashInvuln, 1.2);
+      g.dashInvuln = 0;
+      g.damagePlayer(2);
+      assert.equal(g.hp, 0);
+    }
+    const dash = cart(lv);
+    const rider = dash.guests.add(4, 50, 0);
+    rider.wait = 0;
+    dash.dash(1, 0);
+    assert.equal(dash.perfectCount, 1);
+    assert.equal(dash.loot.items.filter(q => !q.kind && q.power === 1).length, lv === 8 ? 1 : 0);
+    const h = cart(lv);
+    const buff = h.loot.add(mod.LOOT_BUFF, 206 * (1 + lv * 0.12) * mod.BUFF_PICKUP_RATIO * 1.1, 0);
+    buff.magnetic = false;
+    buff.label = 'buff_chili_oil';
+    h.clock = 59.99;
+    h.tick(1/60);
+    assert.equal(h.shield, lv === 8 ? 10 : 0);
+    assert.equal(h.buffPicked, lv >= 4 ? 1 : 0);
+    h.collectMagnet();
+    assert.equal(h.magnetHaste, lv === 8 ? 2 : 0);
+  }
 }
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、角色/秘方/增益/味觉反应/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);

@@ -410,6 +410,66 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     ctx.globalAlpha = 1;
   }
 
+  function tasteBursts(ctx: Brush, g: Game, l: number, t: number, r: number, b: number) {
+    let flash = 0;
+    for (const fx of g.tasteFx) {
+      const age = g.clock - fx.at;
+      if (age >= 0.6) continue;
+      const u = age / 0.6, a = 1 - u;
+      const { x, y, kind, target } = fx;
+      if (kind !== 'relief' && (x < l - 180 || x > r + 180 || y < t - 180 || y > b + 180)) continue;
+      ctx.globalAlpha = a;
+      if (kind === 'caramel') {
+        const follow = target && target.id === fx.id && target.fire > 0 && !target.leave;
+        const dx = follow ? target.x - x : 0, dy = follow ? target.y + target.r - y : 0;
+        for (let i = 0; i < 6; i++) {
+          const f = i / 5, size = 16 + i * 3;
+          const px = x + dx * f + sin(i * 2 + u * 5) * (1 - f) * 54;
+          const py = y + dy * f - (1 - f) * (24 + u * 65);
+          paint(ctx, 10, px, py, size * 1.6);
+          oval(ctx, i % 2 ? '#ffe28b' : '#ff9e20', px, py, 3 + f * 3);
+        }
+      } else if (kind === 'relief') {
+        for (let i = 0; i < 3; i++) {
+          const f = min(1, max(0, u * 1.6 - i * 0.11));
+          const px = x + (g.player.x - x) * f, py = y + (g.player.y - y) * f - sin(f * PI) * (65 + 30 * i);
+          ctx.globalAlpha = min(1, a * 3);
+          oval(ctx, '#36f59d', px, py, 10);
+          oval(ctx, '#deffcf', px, py, 5);
+        }
+        if (u < 0.62) continue;
+        ctx.globalAlpha = a * 1.8;
+        ctx.strokeStyle = '#60ffc1';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(g.player.x, g.player.y, 28 + 105 * (u - 0.62), 0, TAU);
+        ctx.stroke();
+      } else {
+        const nuke = kind === 'nuke', radius = 22 + (1 - a * a) * 114;
+        if (nuke) flash = max(flash, 0.12 - u);
+        paint(ctx, nuke ? 14 : 5, x, y, radius * 1.65);
+        for (let j = 0; j < 2; j++) {
+          ctx.strokeStyle = nuke ? (j ? '#ff4786' : '#c888ff') : (j ? '#e2ffff' : '#74eadf');
+          ctx.lineWidth = j ? 3 : nuke ? 7 : 13;
+          ctx.globalAlpha = a * (nuke || j ? 0.94 : 0.46);
+          ctx.beginPath();
+          ctx.arc(x, y, radius * (j ? 0.78 : 1), 0, TAU);
+          ctx.stroke();
+        }
+        if (!nuke) for (let i = -1; i <= 1; i++) {
+          steam(ctx, x + i * (25 + u * 34), y - 76 * u - (i ? 0 : 22), 36, 80);
+          oval(ctx, '#caffff', x + i * 45, y - (i ? 96 : 125) * u, 5);
+        }
+      }
+    }
+    if (flash > 0) {
+      ctx.globalAlpha = flash;
+      ctx.fillStyle = '#280434';
+      ctx.fillRect(l, t, r - l, b - t);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function focus(ctx: Brush, g: Game) {
     if (!art) return;
     const shot = g.cameraShot;
@@ -811,6 +871,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       b: number,
       reduced = false,
     ) {
+      tasteBursts(ctx, g, l, t, r, b);
       g.orbit((pt, outer) => {
         const dx = pt.x - g.player.x,
           dy = pt.y - g.player.y;

@@ -483,13 +483,3 @@ export function bindVisibility(onHide: () => void, onShow: () => void, onBlur: (
   window.addEventListener('blur', onBlur);
   if (document.hidden) onHide();
 }
-
-/** 触感反馈（微信 / 抖音真机） */
-export function hapticLight() {
-  if (!IS_MINIGAME) return;
-  try {
-    if (typeof miniHost.vibrateShort === 'function') miniHost.vibrateShort({ type: 'light' });
-  } catch {
-    // 忽略
-  }
-}

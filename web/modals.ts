@@ -233,6 +233,9 @@ export function gameShell(): string {
             <div class="pause-sub-row">
               <button class="btn btn-ghost" id="btn-swipe-dash" type="button"></button>
               <button class="btn btn-ghost" id="btn-quality" type="button"></button>
+              <button class="btn btn-ghost" id="btn-haptics" type="button"></button>
+              <button class="btn btn-ghost" id="btn-music" type="button"></button>
+              <button class="btn btn-ghost" id="btn-effects" type="button"></button>
             </div>
             <div class="pause-chef-bar" id="ps-chef"></div>
             <div class="pause-summary">

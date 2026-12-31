@@ -11,7 +11,7 @@ import {
   type HexOfferContext,
   type HexTier,
 } from '../data/augments'
-import { refreshDay, settleMarket } from '../save/market'
+import { dailyChef, refreshDay, settleMarket } from '../save/market'
 import { isCharacterUnlocked } from '../data/characters'
 import { pairReaction, type ReactionId } from '../data/reactions'
 import { gambleHexesOpen, isAdvancedSpiceUnlocked, mechanismHexesOpen, nextRunHook, stampId, unlockKeys } from '../data/unlocks'
@@ -291,6 +291,16 @@ export class Game {
   /** 城市限定招牌菜的倒计时（秒）：首站杭州为龙井虾仁茶香回甘 */
   cityDishCd = 7
 
+  readonly dailyTrial: boolean
+  private savedOnce = false
+  private magnetHaste = 0
+  onMoment?: (event: 'perfect' | 'blast' | 'evolution' | 'prism' | 'hurt' | 'victory' | 'golden') => void
+  // 复用少量反应记录，目标离场后仍能画完，避免对象池复用时尾迹跳到新食客。
+  readonly tasteFx = Array.from({ length: 12 }, () => ({
+    at: -1, kind: 'steam' as ReactionId, x: 0, y: 0, target: undefined as Thing | undefined, id: 0,
+  }))
+  private tasteCursor = 0
+
   constructor(
     public save: Save,
     public sound = (_id: number | SoundEvent) => {},
@@ -307,7 +317,9 @@ export class Game {
     this.waveShape = this.difficulty && rand(1) < 0.5 ? 'arc' : 'flank'
     this.firstCombo = this.difficulty && rand(1) < 0.5 ? 'sweep' : 'burst'
     const requested = characterId < 0 ? save.chef || 0 : characterId | 0
-    const cid = isCharacterUnlocked(save,requested) ? requested : 0
+    this.dailyTrial = requested >= 2 && requested === dailyChef(save)
+    const cid = this.dailyTrial || isCharacterUnlocked(save, requested) ? requested : 0
+    if (save.mods[5] >= 4) this.heat = this.heatThreshold * 0.2
     this.characterId = Math.max(0, Math.min(CHARACTERS.length - 1, cid))
     this.max = this.hp = 100 + 15 * (save.mods[3] || 0) + (sw === 1 ? 30 : 0)
     const kit = CHARACTERS[this.characterId]
@@ -333,7 +345,12 @@ export class Game {
     this.firstRun = m.starter && !m.started && !this.save.totalFed && !this.difficulty
     if (this.firstRun) this.nextBarrel = 6
     m.started = true
-    if (this.characterId === 3 && !this.save.chefs[3] && m.trials) m.trials--
+    if (this.dailyTrial) {
+      m.trialDay = m.day
+      this.save.chef = 0
+    } else if (this.characterId === 3 && !this.save.chefs[3] && m.trials) {
+      if (!--m.trials) this.save.chef = 0
+    }
     this.persist()
   }
 
@@ -716,7 +733,8 @@ export class Game {
   /** 2.0 主动技：颠勺滑步（Wok Dash） */
   dashTarget(ix: number, iy: number) {
     const a = ix !== 0 || iy !== 0 ? Math.atan2(iy, ix) : this.facing
-    const reach = this.characterId === 3 ? 250 : this.characterId === 2 ? 110 : this.characterId === 5 ? 130 : 150
+    const base = this.characterId === 3 ? 250 : this.characterId === 2 ? 110 : this.characterId === 5 ? 130 : 150
+    const reach = this.save.mods[1] >= 4 ? base * 1.1 : base
     return {
       x: Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, this.player.x + Math.cos(a) * reach)),
       y: Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, this.player.y + Math.sin(a) * reach)),
@@ -764,7 +782,7 @@ export class Game {
     const { x: nx, y: ny, a } = this.dashTarget(ix, iy)
     this.facing = a
     this.dashCd = this.dashMaxCd
-    this.dashInvuln = this.characterId === 3 ? 0.34 : 0.25
+    this.dashInvuln = Math.max(this.dashInvuln, this.characterId === 3 ? 0.34 : 0.25)
     this.dashTrail = 0.26
     this.dashStart = { x: this.player.x, y: this.player.y }
     if ((this.passives[12] || 0) >= 3) this.dashHaste = 2
@@ -881,6 +899,8 @@ export class Game {
     }
     if (perfect) {
       this.perfectCount++
+      this.onMoment?.('perfect')
+      if (this.save.mods[1] >= 8) this.loot.add(0, nx, ny).power = 1
       this.dashCd = Math.max(DASH_PERFECT_CD_MIN, this.dashCd * 0.5)
       if (this.hasHex(81)) this.heal(6)
       if (this.characterId === 0) {
@@ -1363,6 +1383,7 @@ export class Game {
     if (!this.choices.includes(i)) return
     if (this.hexRound) this.pendingHexLevel = 0
     const tier = this.tierOf(i)
+    if (tier === 'prism' && (i < 16 || i >= 24)) this.onMoment?.('prism')
     this.sound(tier === 'prism' ? 'hex_select_prism' : tier === 'gold' ? 'hex_select_gold' : 'hex_select_silver')
     if (i >= MASTERY_BASE && i < MASTERY_BASE + WEAPON_COUNT) {
       const idx = i - MASTERY_BASE
@@ -1393,6 +1414,14 @@ export class Game {
     } else if (i < WEAPON_COUNT * 3) {
       const idx = i - WEAPON_COUNT * 2
       this.weapons[idx] = 6
+      this.onMoment?.('evolution')
+      if (this.save.mods[0] >= 8) {
+        this.heal(15)
+        for (const e of this.guests.items) {
+          if (e.life > 0 && !e.leave && e.kind !== 8 && dist(e, this.player) <= 175 ** 2)
+            this.knockback(e, aim(this.player, e), 58, true)
+        }
+      }
       this.syncGoldenRecipes()
       this.save.book[idx] = true
       this.checkWeaponUnlocks()
@@ -1435,7 +1464,10 @@ export class Game {
     if (!this.choices.length) this.grantBriefGrace(0.4)
   }
 
-  ignite(duration = 8) {
+  feverDuration = 8
+
+  ignite(duration = this.save.mods[5] >= 8 ? 9 : 8) {
+    if (duration >= this.fever) this.feverDuration = duration
     this.heat = 0
     this.fever = Math.max(this.fever, duration)
     this.bursts++
@@ -1487,7 +1519,7 @@ export class Game {
         this.save.clears[this.difficulty] = true
       }
       const stamp = stampId(this.characterId)
-      if (!(this.save.stamps || []).includes(stamp)) this.save.stamps = [...(this.save.stamps || []), stamp]
+      if (!this.dailyTrial && !(this.save.stamps || []).includes(stamp)) this.save.stamps = [...(this.save.stamps || []), stamp]
     }
     syncCharacterUnlocks(this.save)
     this.writeHook()
@@ -1873,6 +1905,7 @@ export class Game {
     this.sound('boom')
     this.hitstop = Math.max(this.hitstop, superBlast ? 0.06 : 0.045)
     this.onEffect('boom', e.x, e.y, 2)
+    if (superBlast) this.onMoment?.('blast')
     this.popup(e, superBlast ? '骑手撞桶！超级爆燃！' : '辣油爆燃！', '#ff8a3d', -3)
     this.grid.around(e, r, (b) => {
       if (b !== e && b.life > 0) this.hit(b, 2, dmg, true, undefined, false)
@@ -1953,7 +1986,14 @@ export class Game {
       (1 + 0.22 * pepperLv) * (this.hasHex(78) ? 1.45 : 1) * (alchemy ? 1.55 : 1)
     const reactR = pepperLv >= 3 ? 1.3 : 1
     const baseReactCd = alchemy ? 0.7 : this.hasHex(76) ? 1.1 : 1.5
-    e.reactCd = Math.max(0.55, baseReactCd - (pepperLv >= 3 ? 0.3 : 0))
+    e.reactCd = Math.max(0.55, baseReactCd - (pepperLv >= 3 ? 0.3 : 0) - (this.save.mods[0] >= 4 ? 0.15 : 0))
+    const fx = this.tasteFx[this.tasteCursor++ % this.tasteFx.length]
+    fx.at = this.clock
+    fx.kind = kind
+    fx.x = e.x
+    fx.y = e.y
+    fx.target = kind === 'caramel' ? e : undefined
+    fx.id = e.id
     this.reactions++
     if (this.flavours.size < 4) this.flavours.add(kind)
     if (this.reactions === 1) this.hint(2)
@@ -2371,6 +2411,7 @@ export class Game {
       this.coins += clearBonus
       if (this.coins > (this.save.bestCoins || 0)) this.save.bestCoins = this.coins
       if (this.coins >= 350) this.save.chefs[5] = true
+      this.onMoment?.('victory')
       this.finish('夜市销冠')
       return
     }
@@ -2448,6 +2489,7 @@ export class Game {
   }
 
   private collectMagnet() {
+    if (this.save.mods[2] >= 8) this.magnetHaste = 2
     // 只锁定此刻在地上的经验和金币。近处先到，远处稍晚，保留连续回吸。
     for (const orb of this.loot.items) {
       if (orb.life <= 0 || orb.wait || !orb.magnetic || (orb.kind !== 0 && orb.kind !== 1)) continue
@@ -2570,7 +2612,7 @@ export class Game {
     stepWeapons(this, dt)
   }
 
-  private damagePlayer(amount: number) {
+  private damagePlayer(amount: number, voluntary = false) {
     if (this.dashInvuln > 0 || amount <= 0) return
     let left = amount
     if (this.shield > 0) {
@@ -2582,9 +2624,17 @@ export class Game {
     if (left > 0) {
       this.damageSerial++
       this.hp -= left
+      if (!voluntary) this.onMoment?.('hurt')
       this.sound('hurt')
       this.onEffect('hurt', this.player.x, this.player.y)
       if (this.hp <= 0) {
+        if (this.save.mods[3] >= 4 && !this.savedOnce) {
+          this.savedOnce = true
+          this.hp = 1
+          this.dashInvuln = 1.2
+          this.popup(this.player, '招牌稳住了！', '#ffe066')
+          return
+        }
         this.hp = 0
         if (this.enableRevivePrompt && this.revivesLeft > 0) {
           this.pendingRevive = true
@@ -2622,7 +2672,12 @@ export class Game {
     }
 
     // 2.0 Boss 登场后暂停营业倒计时，进入加时决战
+    const before = this.clock
     this.clock += dt
+    if (this.save.mods[3] >= 8 && Math.floor(before / 60) !== Math.floor(this.clock / 60))
+      this.shield = Math.min(MAX_SHIELD, this.shield + 10)
+    if (before < 180 && this.clock >= 180 && !this.boss) this.onMoment?.('golden')
+    this.magnetHaste = Math.max(0, this.magnetHaste - dt)
     this.advanceFeedback(dt)
     if (this.boss && this.boss.life > 0) this.overtime += dt
     else this.time += dt
@@ -2633,7 +2688,7 @@ export class Game {
       if (this.glassCd <= 0) {
         this.glassCd = EMPTY_POT.interval
         // 赌注先扣盾，至少保留 1 点耐心。
-        this.damagePlayer(Math.min(EMPTY_POT.cost, this.shield + Math.max(0, this.hp - 1)))
+        this.damagePlayer(Math.min(EMPTY_POT.cost, this.shield + Math.max(0, this.hp - 1)), true)
       }
     }
 
@@ -2779,6 +2834,7 @@ export class Game {
         (this.effects.has('buff_chili_oil') ? 1.25 : 1) *
         (this.fever > 0 ? 1.2 : 1) *
         (this.characterId === 1 && this.fever > 0 ? 1.3 : 1) *
+        (this.magnetHaste > 0 ? 1.15 : 1) *
         (this.dashHaste > 0 ? 1.2 : 1) *
         (this.blindTimer > 0 && !this.effects.has('buff_plum_juice') ? 0.65 : 1)
     )
@@ -3199,7 +3255,7 @@ export class Game {
         if (q.label === 'cat_bell') q.life -= dt
         q.next = Math.max(0, q.next - dt)
         if (q.wait > 0) q.wait = Math.max(0, q.wait - dt)
-        const reach = pickupR * BUFF_PICKUP_RATIO
+        const reach = pickupR * BUFF_PICKUP_RATIO * (q.label !== 'cat_bell' && this.save.mods[2] >= 4 ? 1.2 : 1)
         if (q.life > 0 && q.wait <= 0 && d < reach * reach) {
           if (q.label === 'cat_bell') {
             this.heal(5)

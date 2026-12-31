@@ -16,6 +16,9 @@ const FakeDate = class extends Date {
 let startCb, stopCb, errorCb;
 let startCalls = 0, stopCalls = 0;
 let sharedPayload = null;
+const clips = [];
+let clipResult;
+let held = false;
 let navigatedScene = '';
 let loginCalls = 0;
 let submittedRank = null;
@@ -25,6 +28,10 @@ const tt = {
   createCanvas() { return {}; },
   getGameRecorderManager() {
     return {
+      pause() { held = true; },
+      resume() { held = false; },
+      recordClip({timeRange}) { clips.push([...timeRange]); },
+      clipVideo(opts) { clipResult = opts; },
       onStart(fn) { startCb = fn; },
       onStop(fn) { stopCb = fn; },
       onError(fn) { errorCb = fn; },
@@ -100,6 +107,32 @@ assert.equal(stopCalls, 2);
 assert.equal(api.ttCanShareVideo(), true);
 assert.equal(api.ttShareVideo('一局喂饱 88 人'), 'shared');
 assert.equal(sharedPayload.channel, 'video');
+assert.equal(sharedPayload.extra.videoPath, '/tmp/clip.mp4');
+
+nowMs += 600;
+api.ttStartRecording();
+api.ttSyncRecording(20, true);
+assert.equal(held, true);
+api.ttHighlight('evolution');
+api.ttSyncRecording(90, true);
+assert.equal(held, false);
+assert.equal(clips.length, 1, '选卡停录后应在恢复战斗时记录首次进化');
+for (const event of ['hurt','evolution','evolution','blast','golden','victory']) api.ttHighlight(event);
+assert.deepEqual(clips, [[6,3],[6,3],[6,1]]);
+nowMs += 200000;
+api.ttStopRecording();
+assert.equal(clipResult.path, '/tmp/clip.mp4');
+clipResult.success({videoPath: '/tmp/highlight.mp4'});
+assert.equal(api.ttVideoLabel(), '发抖音晒高光');
+api.ttShareVideo('高光');
+assert.equal(sharedPayload.extra.videoPath, '/tmp/highlight.mp4');
+nowMs += 600;
+api.ttStartRecording();
+nowMs += 25000;
+api.ttHighlight('golden');
+api.ttStopRecording();
+clipResult.fail();
+api.ttShareVideo('原片');
 assert.equal(sharedPayload.extra.videoPath, '/tmp/clip.mp4');
 
 // 官方托管排行榜：先 tt.login，再上报分数和打开榜单，不重复登录

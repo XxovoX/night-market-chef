@@ -1,6 +1,6 @@
 import type { Save } from '../core/types'
 import { MEDAL_BUDGET } from '../data/meta'
-import { CHARACTERS } from '../data/characters'
+import { CHARACTERS, isCharacterUnlocked } from '../data/characters'
 import type { Game } from '../core/Engine'
 
 type Metric = 'fed' | 'bursts' | 'buffPicked' | 'reactions' | 'perfectCount' | 'elitesFed'
@@ -39,6 +39,7 @@ export function readMarket(raw: unknown, fresh: boolean) {
     counts: values(m.counts, 3),
     giftDay: n(m.giftDay),
     gifts: n(m.gifts, 7),
+    trialDay: n(m.trialDay),
     trials: n(m.trials, 2),
     best: values(m.best, 8),
     paid: n(m.paid, MEDAL_BUDGET),
@@ -52,6 +53,24 @@ export function readMarket(raw: unknown, fresh: boolean) {
 export function marketDay(now: number) {
   const d = new Date(now)
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000)
+}
+
+// 与营业委托共用本地日历，已领的万顺体验次数优先使用。
+export function dailyChef(s: Save, now = Date.now()) {
+  const day = marketDay(now)
+  if (day < s.market.day || s.market.trialDay >= day) return -1
+  let count = 0
+  for (let i = 2; i < CHARACTERS.length; i++) if (!isCharacterUnlocked(s, i)) count++
+  if (!count) return -1
+  let index = day % count
+  for (let i = 2; i < CHARACTERS.length; i++) {
+    if (!isCharacterUnlocked(s, i) && !index--) return i
+  }
+  return -1
+}
+
+export function canChooseChef(s: Save, i: number) {
+  return isCharacterUnlocked(s, i) || (i >= 0 && dailyChef(s) === i)
 }
 
 export function refreshDay(s: Save, now = Date.now()) {

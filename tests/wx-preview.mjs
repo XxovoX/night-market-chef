@@ -15,10 +15,19 @@ const outDir = process.env.WX_SHOT_DIR || join(root, '.workbuddy', 'wx-shots');
 mkdirSync(outDir, { recursive: true });
 const port = 41000 + process.pid % 10000;
 const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: join(root, 'dist-wx-preview'), stdio: 'ignore' });
-await new Promise((r) => setTimeout(r, 900));
+// 同机多端构建时，预览服务可能晚于浏览器启动。
+async function waitForPreview() {
+  for (let i = 0; i < 150; i++) {
+    if (server.exitCode !== null) break;
+    try { if ((await fetch(`http://127.0.0.1:${port}/`, { method: 'HEAD' })).ok) return; } catch {}
+    await new Promise(r => setTimeout(r, 200));
+  }
+  throw Error('微信预览服务未启动，请检查 Python 和 dist-wx-preview');
+}
 
 let browser;
 try {
+await waitForPreview();
 browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 const page = await ctx.newPage();

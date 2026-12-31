@@ -7,9 +7,9 @@ import { Steamer } from '../web/steamer';
 import { dashGesture, dashButton } from '../web/dash';
 import { submitGlobal } from './global-rank';
 import { bindPrivacy, privacyVisible, renderPrivacy } from './privacy';
-import { ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank } from './tt-platform';
+import { ttHighlight, ttSyncRecording, ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank } from './tt-platform';
 import { log, renderUpdates, syncFeedback } from './updates';
-import { IS_MINIGAME, IS_TT, IS_WX, miniHost, hapticLight, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
+import { IS_MINIGAME, IS_TT, IS_WX, miniHost, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
 import { hot, beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
 import { lowEndDevice } from '../web/frame-budget';
 import { initGfx, prepareBattle, releaseBattle } from './gfx';
@@ -109,6 +109,9 @@ function loadPrefs(): Prefs {
       starterIdx: Math.max(0, Math.min(WEAPON_COUNT - 1, Number(raw?.starterIdx) | 0)),
       difficultyIdx: Math.max(0, Math.min(DIFFICULTIES.length - 1, Number(raw?.difficultyIdx) | 0)),
       muted: raw?.muted === true,
+      haptics: raw?.haptics !== false,
+      music: raw?.music === 0 || raw?.music === 1 ? raw.music : 2,
+      effects: raw?.effects === 0 || raw?.effects === 1 ? raw.effects : 2,
       swipeDash: raw?.swipeDash === true,
       smooth: raw?.smooth === true,
     };
@@ -149,6 +152,7 @@ function persistSave() {
 }
 
 function persistPrefs() {
+  sound.effectsLevel = prefs.effects ?? 2;
   if (smooth !== !!prefs.smooth) {
     smooth = !!prefs.smooth;
     fx.budget.configure(smooth, lowEnd);
@@ -204,6 +208,10 @@ function startRun() {
     save.chef || 0
   );
   steamer.reset();
+  game.onMoment = event => {
+    if (prefs.haptics !== false) platform.haptic(event);
+    if (IS_TT) ttHighlight(event);
+  };
   game.beginService();
   game.height = viewH;
   game.enableRevivePrompt = platform.rewardMode('revive') === 'ad';
@@ -378,7 +386,6 @@ function triggerDash(aim?: { x: number; y: number }) {
   if (!game || paused || game.result || game.choices.length || game.pendingRevive || victoryPhase === 'playing') return;
   if (game.dash(aim?.x ?? inputX(), aim?.y ?? inputY())) {
     hudState.dashedInRun = true;
-    hapticLight();
   }
 }
 
@@ -769,6 +776,7 @@ function frame(now: number) {
 
   const playing = !privacyVisible() && !!(game && !paused && !game.result && !game.choices.length && !game.pendingRevive && modal === null && victoryPhase !== 'playing');
 
+  if (IS_TT && game) ttSyncRecording(game.clock, playing || victoryPhase === 'playing');
   if (playing) fx.sampleFrame(rawDt * 1000);
   if (game && compact !== fx.budget.compact) {
     compact = fx.budget.compact;
@@ -844,8 +852,9 @@ function frame(now: number) {
     fx.update(dt);
   }
 
-  // BGM 仅局内战斗播放
-  bgm.tick(dt, sound.ctx, playing && !paused, sound.muted, !!(game && game.fever > 0), sound.getSample('bgm'));
+  bgm.tick(dt, sound.ctx, !hidden, sound.muted, !!(game && game.fever > 0),
+    sound.getSample('bgm'), sound.getSample('boss'), game?.boss && !game.result ? game.bossPhase : 0,
+    !playing, prefs.music ?? 2);
 
   // ===== 绘制 =====
   beginFrame(now);
@@ -906,6 +915,7 @@ function boot() {
   initGfx(save.chef || 0, compact);
   sound = new SoundEngine();
   sound.muted = prefs.muted;
+  sound.effectsLevel = prefs.effects ?? 2;
   bgm = new NightMarketBGM();
   menuHooks.isMuted = () => sound.muted;
   freshHook.has = (i) => freshUnlocked.has(i);
