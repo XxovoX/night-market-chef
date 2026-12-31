@@ -163,7 +163,7 @@ export const G = {
   get plazaMap() { return battle.plazaMap; },
   get plazaBaked() { return battle.plazaBaked; },
   get cartPacks() { return battle.cartPacks; },
-  get drawWalker() { return battle.drawWalker; },
+  get actors() { return battle.actors; },
   get guestPacks() { return battle.guestPacks; },
   get jade() { return battle.jade; },
   get guestSprites() { return battle.guestSprites; },

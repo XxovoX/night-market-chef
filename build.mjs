@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import sharp from 'sharp';
+import { chengduArt } from './chengdu-art.mjs';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,14 +31,33 @@ const bundle = await build({
   outfile: join(distDir, 'app.js'),
 });
 
-// 只转网页中静态引用的透明贴图。按实际引用替换后缀，保留预加载的默认摊车。
+// 仅打包网页实际使用的贴图。原画无损转换，新增动作帧按手机显示尺寸单独导出。
 let script = bundle.outputFiles[0].text;
-const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact|guest_\w+|wh_\w+|cd_\w+|prop_barrel|cart_\d+)\.png/g));
+const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact|cart_\d|guest_\w+|prop_barrel|wh_\w+|poses_\w+|cd_\w+)\.png/g));
 rmSync(spritesDist, { recursive: true, force: true });
 cpSync(spritesSrc, spritesDist, { recursive: true });
+// 街道路砖已由城市大地图替代。
+if (!script.includes('street_tile.jpg')) rmSync(join(spritesDist, 'street_tile.jpg'), {force: true});
+const poses = { './sprites/poses_guests.png': 52, './sprites/poses_special.png': 72, './sprites/poses_chefs.png': 84 };
 for (const src of pngs) {
   const original = join(distDir, src);
   const webp = src.replace(/\.png$/, '.webp');
+  if (chengduArt[src]) {
+    const svg = src.replace(/\.png$/, '.svg');
+    writeFileSync(join(distDir, svg), chengduArt[src]);
+    script = script.replaceAll(src, svg);
+    rmSync(original);
+    continue;
+  }
+  const cell = poses[src];
+  if (cell) {
+    const {width, height} = await sharp(original).metadata();
+    if (width !== height * 2 || width % 6) throw Error(src + ' 应为六列三行动作图');
+    await sharp(original).resize(cell * 6, cell * 3).webp({quality: 72, alphaQuality: 50, effort: 6}).toFile(join(distDir, webp));
+    script = script.replaceAll(src, webp);
+    rmSync(original);
+    continue;
+  }
   const encoded = await sharp(original).webp({ lossless: true, effort: 5 }).toBuffer();
   if (encoded.length >= statSync(original).size) continue;
   // 透明像素的隐藏 RGB 允许被编码器清空，其余颜色和透明度必须逐像素一致。
@@ -88,7 +108,7 @@ try {
   if (existsSync(spritesDist)) entries.push('sprites');
   if (existsSync(fontsDist)) entries.push('fonts');
   rmSync(zipPath, { force: true });
-  execFileSync('zip', ['-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });
+  execFileSync('zip', ['-9', '-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });
   if (statSync(zipPath).size > 3.5 * 1024 * 1024) {
     console.error('离线包超过 3.5 MB，请检查新增资源');
     process.exitCode = 1;

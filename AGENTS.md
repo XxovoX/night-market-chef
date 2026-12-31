@@ -69,6 +69,7 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── web/wuhan.ts                三端共用江景、风向和站点绘制
   ├── web/battle-assets.ts        首屏图片重试、地图与变色贴图、战斗图集分档和释放
   ├── web/battle-draw.ts          共用阴影、飘字缓存、预警剔除和屏外箭头
+  ├── web/actors.ts               双城食客、橘猫、首领和六位摊主的动作与退场
   ├── web/frame-budget.ts         低配判定、内存告警、粒子和清晰度分档
   ├── web/combat-fx.ts            共用战斗特效图集、主菜弹道、汤池与拾取反馈
   └── web/renderer.ts             增益掉落几何图标与屏外标记字
