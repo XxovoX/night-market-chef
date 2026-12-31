@@ -7,6 +7,9 @@ export interface Prefs {
   starterIdx: number;
   difficultyIdx: number;
   muted: boolean;
+  haptics?: boolean;
+  music?: number;
+  effects?: number;
   swipeDash?: boolean;
   smooth?: boolean;
 }

@@ -33,6 +33,6 @@ npm run preview:wx # Playwright 在 390×844 手机视口逐屏截图验收（�
 - **抖音小游戏**：
   1. 在 [抖音开放平台](https://developer.open-douyin.com/) 注册个人/企业开发者并创建小游戏，获取 `TT_APPID`（可写入本机 `local/tt-appid` 或通过环境变量传入）。
   2. 运行 `TT_APPID=你的AppID npm run build:tt` 生成 `dist-tt/`，用「抖音开发者工具」导入 `dist-tt/` 预览与上传。
-  3. 已内置抖音录屏与「发抖音炫耀」视频分享、首页「侧边栏」复访入口、以及零服务器的官方托管排行榜（`tt.setImRankData` / `tt.getImRankList`）；激励视频通过 `TT_AD_REVIVE`、`TT_AD_REROLL`、`TT_AD_DOUBLE_COINS` 配置，未配置时自动隐藏。
+  3. 已内置抖音高光剪辑与「发抖音晒高光」分享（剪辑不可用时可分享原录屏）、首页「侧边栏」复访入口、以及零服务器的官方托管排行榜（`tt.setImRankData` / `tt.getImRankList`）；激励视频通过 `TT_AD_REVIVE`、`TT_AD_REROLL`、`TT_AD_DOUBLE_COINS` 配置，未配置时自动隐藏。
 
 > 备注：项目早期规划的 Cocos Creator 3.8 入口 `assets/scripts/NightMarket.ts` 只是无界面的旧占位，不参与微信构建；微信小游戏正式发布走 `wx/` 原生 Canvas 客户端。

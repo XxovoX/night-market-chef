@@ -98,11 +98,11 @@ assets/resources/
   ├── sprites/impact.png      八道菜命中和喂饱爆点，3×3 格，每格 192 像素
   ├── sprites/icons/          dish_0..7.png、spice_0..7.png、ui_*.png
   ├── sprites/ui/             三阶手绘卡框 card_silver.png / card_gold.png / card_prism.png
-  ├── audio/                  bgm_nightmarket.m4a 与 sfx_*.m4a（离线网页将短音打入脚本）
+  ├── audio/                  bgm_*.m4a 与 sfx_*.m4a（离线网页将音乐和短音打入脚本）
   └── fonts/                  离线字体 smiley-sans-subset.woff2 / geist-latin.woff2 / geist-mono-latin.woff2
 ```
 
-- 所有运行时静态资源都用相对路径 `./sprites/...`、`./audio/...`、`./fonts/...`，由 `build.mjs` / `build-wx.mjs` 从 `assets/resources/` 原样复制到产出目录（微信端字体额外转成 ttf 供 `wx.loadFont` 使用）。
+- 所有运行时静态资源都用相对路径 `./sprites/...`、`./audio/...`、`./fonts/...`，三端从 `assets/resources/` 打包。网页把音频嵌入脚本供本地直接打开，小游戏复制音频并转换字体。
 
 ---
 

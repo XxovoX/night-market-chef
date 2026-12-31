@@ -16,6 +16,7 @@ export interface ICloudScore {
 }
 
 interface WxMiniGameLike {
+  vibrateShort?: (opts: { type: 'heavy' | 'medium' | 'light' }) => void;
   getMenuButtonBoundingClientRect?: () => { top: number; bottom: number; left: number; right: number; width: number; height: number };
   getSystemInfoSync?: () => { windowWidth: number; windowHeight: number; statusBarHeight?: number };
   shareAppMessage?: (opts: { title: string; query?: string; imageUrl?: string }) => void;
@@ -137,6 +138,9 @@ function getWx(): WxMiniGameLike | null {
 function getMiniHost(): WxMiniGameLike | null {
   return getTt() || getWx();
 }
+
+let lastHaptic = -Infinity;
+const vibration = { perfect: 'medium', blast: 'heavy', evolution: 'medium', prism: 'medium', hurt: 'light', victory: 'heavy' } as const;
 
 export const platform = {
   isWechat(): boolean {
@@ -389,15 +393,15 @@ export const platform = {
     }
   },
 
-  /** 关键节点触感反馈（颠勺/完美/爆发），避免高频调用。 */
-  xhsHaptic(type: 'heavy' | 'medium' | 'light' = 'medium'): void {
-    const mt = getXhsMiniTool();
-    if (!mt?.vibrateShort) return;
+  haptic(event: keyof typeof vibration | 'golden') {
+    if (event === 'golden') return;
+    const host = getMiniHost() || getXhsMiniTool();
+    const now = Date.now();
+    if (!host?.vibrateShort || (now >= lastHaptic && now - lastHaptic < 120)) return;
+    lastHaptic = now;
     try {
-      void mt.vibrateShort({ type });
-    } catch {
-      // 无马达或系统关闭触感时静默
-    }
+      Promise.resolve(host.vibrateShort({ type: vibration[event] })).catch(() => {});
+    } catch {}
   },
 
   /** 是否具备官方分享能力（用于 UI 决定是否展示分享按钮）。 */

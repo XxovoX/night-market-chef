@@ -6,6 +6,22 @@ async function bundle(entry) {
   const result = await build({ entryPoints: [entry], write: false, bundle: true, format: 'cjs' });
   return result.outputFiles[0].text;
 }
+for (const host of ['wx', 'tt', 'xhs']) {
+  let now = 1000;
+  const levels = [];
+  const device = { createCanvas() {}, vibrateShort({ type }) { levels.push(type); } };
+  const runtime = { exports: {} };
+  runInNewContext(await bundle('assets/scripts/platform.ts'), {
+    [host]: host === 'xhs' ? { miniTool: device } : device, Date: { now: () => now }, module: runtime,
+  });
+  for (const event of ['golden','hurt','perfect','blast','evolution','prism','victory']) {
+    runtime.exports.platform.haptic(event);
+    now += 119;
+    runtime.exports.platform.haptic(event);
+    now++;
+  }
+  assert.deepEqual(levels, ['light','medium','heavy','medium','medium','heavy']);
+}
 const wx = {};
 const mod = { exports: {} };
 runInNewContext(await bundle('assets/scripts/platform.ts'), { wx, module: mod, setTimeout, clearTimeout });

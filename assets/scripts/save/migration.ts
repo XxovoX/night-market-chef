@@ -1,11 +1,11 @@
-import { isCharacterUnlocked, syncCharacterUnlocks } from '../data/characters'
+import { syncCharacterUnlocks } from '../data/characters'
 import { MAX_MOD_LEVEL, WEAPON_COUNT } from '../data/constants'
 import { CHARACTER_IDS, DIFF_IDS, MILESTONE_IDS, MOD_IDS, WEAPON_IDS } from '../data/ids'
 import { MEDAL_BUDGET, MILESTONES, MOD_COSTS, mods } from '../data/meta'
 import { DEFAULT_UNLOCKED_WEAPONS } from '../data/weapons'
 import type { Save } from '../core/types'
 
-import { readMarket } from './market'
+import { readMarket, canChooseChef } from './market'
 
 function emptySave(): Save {
   return {
@@ -105,7 +105,7 @@ export function restore(raw: string | null): Save {
     save.chef = Math.min(CHARACTER_IDS.length - 1, chefRaw | 0)
   }
   syncCharacterUnlocks(save)
-  if (!isCharacterUnlocked(save, save.chef)) save.chef = 0
+  if (!canChooseChef(save, save.chef)) save.chef = 0
   return save
 }
 

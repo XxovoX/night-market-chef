@@ -21,6 +21,82 @@ let stoppedAt = 0;
 let lastVideoPath = '';
 let lastDurationMs = 0;
 
+let generation = 0;
+let stopping = false;
+let paused = false;
+let queuedEvo = false;
+let recordingRun = 0;
+let heldAt = 0;
+let heldMs = 0;
+let clipped = '';
+let editing = false;
+let marked = 0;
+let peak = false;
+let evolved = false;
+
+function resetVideo() {
+  generation++;
+  clipped = lastVideoPath = '';
+  marked = lastDurationMs = 0;
+  peak = evolved = editing = paused = queuedEvo = false;
+  heldAt = heldMs = 0;
+}
+
+export function ttVideoLabel() {
+  return editing || stopping ? '高光剪辑中' : clipped ? '发抖音晒高光' : '发抖音晒录屏';
+}
+
+// 录屏最多 300 秒，保留开场和决战，跳过前期发育、选卡及暂停。
+export function ttSyncRecording(clock: number, playing: boolean) {
+  if (!recording || stopping || !recorder.pause || !recorder.resume) return;
+  const hold = !playing || (clock >= 15 && clock < 85);
+  if (hold === paused) return;
+  try {
+    if (hold) recorder.pause();
+    else recorder.resume();
+    paused = hold;
+    if (hold) heldAt = Date.now();
+    else {
+      heldMs += Date.now() - heldAt;
+      heldAt = 0;
+      if (queuedEvo) {
+        queuedEvo = false;
+        ttHighlight('evolution');
+      }
+    }
+  } catch {}
+}
+
+export function ttHighlight(event: string) {
+  if (paused && event === 'evolution' && !evolved) queuedEvo = true;
+  if (!recording || stopping || paused || !recorder.recordClip || !recorder.clipVideo) return;
+  if (event === 'evolution' && !evolved) evolved = true;
+  else if ((event === 'blast' || event === 'golden') && !peak) peak = true;
+  else if (event !== 'victory') return;
+  const run = generation;
+  // 三段合计不超过 25 秒，平台自动合并重叠时间。
+  const timeRange = event === 'victory' ? [6, 1] : [6, 3];
+  try {
+    marked++;
+    recorder.recordClip({ timeRange, fail: () => { if (run === generation) marked--; } });
+  } catch { marked--; }
+}
+
+function editVideo(path: string) {
+  if (!marked || !path || !recorder.clipVideo) return;
+  const run = generation;
+  editing = true;
+  const finish = (video?: { videoPath?: string }) => {
+    if (run !== generation || !editing) return;
+    editing = false;
+    clipped = video?.videoPath || '';
+  };
+  try {
+    recorder.clipVideo({ path, success: finish, fail: () => finish() });
+    if (editing) setTimeout(() => finish(), 6000);
+  } catch { finish(); }
+}
+
 let sidebarAvailable = false;
 let fromSidebar = false;
 
@@ -48,13 +124,15 @@ export function ttInit(onSidebarEnter?: () => void) {
         lastDurationMs = 0;
       });
       recorder?.onStop?.((res?: { videoPath?: string }) => {
-        recording = false;
+        recording = stopping = false;
         stoppedAt = Date.now();
-        lastDurationMs = startedAt > 0 ? Math.max(0, stoppedAt - startedAt) : 0;
+        if (recordingRun !== generation) return;
+        lastDurationMs = startedAt > 0 ? Math.max(0, (heldAt || stoppedAt) - startedAt - heldMs) : 0;
         lastVideoPath = lastDurationMs >= MIN_VIDEO_MS && res?.videoPath ? res.videoPath : '';
+        editVideo(lastVideoPath);
       });
       recorder?.onError?.(() => {
-        recording = false;
+        recording = stopping = false;
         stoppedAt = Date.now();
       });
     }
@@ -95,12 +173,13 @@ export function ttInit(onSidebarEnter?: () => void) {
 }
 
 export function ttStartRecording(): boolean {
+  if (stopping) { resetVideo(); return false; }
   if (!recorder || recording) return false;
+  resetVideo();
   // Android 连续 stop 后立刻 start 容易丢片，保留 500ms 冷却锁
   if (stoppedAt > 0 && Date.now() - stoppedAt < STOP_COOLDOWN_MS) return false;
   try {
-    lastVideoPath = '';
-    lastDurationMs = 0;
+    recordingRun = generation;
     recorder.start({ duration: 300 });
     return true;
   } catch {
@@ -110,11 +189,12 @@ export function ttStartRecording(): boolean {
 }
 
 export function ttStopRecording() {
-  if (!recorder || !recording) return;
+  if (!recorder || !recording || stopping) return;
   try {
+    stopping = true;
     recorder.stop();
   } catch {
-    recording = false;
+    recording = stopping = false;
     stoppedAt = Date.now();
   }
 }
@@ -142,7 +222,7 @@ export function ttShareVideo(title: string, onResult?: (ok: boolean, reason?: st
       channel: 'video',
       title,
       extra: {
-        videoPath: lastVideoPath,
+        videoPath: clipped || lastVideoPath,
         videoTopics: ['真香幸存者', '抖音小游戏'],
         hashtag_list: ['真香幸存者', '抖音小游戏'],
       },
@@ -269,6 +349,8 @@ export async function ttOpenRank(onStatus?: (msg: string) => void): Promise<bool
 
 /** 仅供单测重置内部状态 */
 export function __resetTtStateForTest() {
+  resetVideo();
+  stopping = false;
   initialized = false;
   recorder = null;
   recording = false;

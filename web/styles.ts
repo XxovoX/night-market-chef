@@ -234,6 +234,7 @@ button.stall-row span,#formula summary{color:#ffcc70}
 .starter-ico-wrap img.starter-ico,.chef-ico-wrap img.chef-ico{width:24px;height:24px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.9))}
 .starter-pick-info{display:inline-flex;align-items:center;min-width:0}
 .starter-pick-name{font-size:13px;font-weight:500;color:rgba(255,244,228,.88);line-height:1.25;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.98);transition:color .15s}
+#chef-sub{margin-left:4px;color:var(--gold);white-space:nowrap}
 .starter-pick-sub{font-size:12px;font-weight:400;color:var(--ink-muted)}
 .starter-pick-go{flex-shrink:0;display:inline-flex;align-items:center;gap:4px;font-size:15px;font-weight:500;color:#ffd65a;text-shadow:0 2px 6px rgba(0,0,0,.95)}
 .starter-chev{font-style:normal;font-size:15px;line-height:1}
@@ -508,6 +509,7 @@ button.stall-row span,#formula summary{color:#ffcc70}
 .build-right.evo{color:var(--gold);font-weight:600}
 .pause-spice-row{display:flex;flex-wrap:wrap;gap:8px}
 .pause-spice-chip{background:var(--surface-soft);border:none;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:500;color:var(--ink);display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+#btn-haptics{grid-column:1/-1;grid-row:2}
 .pause-sub-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
 /* 适龄提示正文 */

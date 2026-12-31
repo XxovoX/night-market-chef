@@ -33,7 +33,7 @@ import {
   dishes,
   effects,
   isAdvancedSpiceUnlocked,
-  isCharacterUnlocked,
+  canChooseChef, dailyChef, modNodes,
   isDifficultyUnlocked,
   isWeaponUnlocked,
   prepBansOpen,
@@ -96,6 +96,9 @@ interface Prefs {
   starterIdx: number;
   difficultyIdx: number;
   muted: boolean;
+  haptics?: boolean;
+  music?: number;
+  effects?: number;
   swipeDash?: boolean;
   smooth?: boolean;
 }
@@ -107,6 +110,9 @@ function loadPrefs(): Prefs {
       starterIdx: Math.max(0, Math.min(WEAPON_COUNT - 1, Number(raw?.starterIdx) | 0)),
       difficultyIdx: Math.max(0, Math.min(DIFFICULTIES.length - 1, Number(raw?.difficultyIdx) | 0)),
       muted: raw?.muted === true,
+      haptics: raw?.haptics !== false,
+      music: raw?.music === 0 || raw?.music === 1 ? raw.music : 2,
+      effects: raw?.effects === 0 || raw?.effects === 1 ? raw.effects : 2,
       swipeDash: raw?.swipeDash === true,
       smooth: raw?.smooth === true,
     };
@@ -191,6 +197,7 @@ export function mountWebGame() {
   let compact = fx.budget.compact;
   let hidden = false;
   sound.muted = prefs.muted;
+  sound.effectsLevel = prefs.effects ?? 2;
 
   let game: Game | null = null;
   let paused = false;
@@ -990,12 +997,14 @@ export function mountWebGame() {
     const selectedFresh = freshUnlockedWeapons.has(starterIdx);
     const anyFresh = unlockedWeapons.some((i) => freshUnlockedWeapons.has(i));
     $('starter-pick-ico').innerHTML = `<img class="starter-ico" src="${DISH_ICONS[starterIdx]}" alt="" />${selectedFresh ? '<span class="starter-new">新</span>' : ''}`;
-    if (!isCharacterUnlocked(save, save.chef || 0)) save.chef = 0;
+    if (!canChooseChef(save, save.chef || 0)) save.chef = 0;
     const chefIdx = save.chef || 0;
     const chef = CHARACTERS[chefIdx];
     $('chef-pick-ico').innerHTML = `<img class="chef-ico" src="${CHEF_ICONS[chefIdx]}" alt="" />`;
     $('chef-desc').textContent = chef.name;
-    $('chef-sub').textContent = chef.title;
+    const free = dailyChef(save);
+    $('chef-sub').textContent = free === chefIdx ? '今日限免' : free >= 0 ? CHARACTERS[free].name + '限免' : '';
+    $('chef-sub').classList.toggle('hidden', free < 0);
     $('btn-chef-pick').setAttribute('aria-label', `更换摊主：当前 ${chef.name}，${chef.title}，${chef.blurb}`);
     $('starter-desc').textContent = dishes[starterIdx];
     $('starter-sub').textContent = DISH_SHORT_ROLES[starterIdx];
@@ -1041,13 +1050,14 @@ export function mountWebGame() {
 
   function renderChefPicker() {
     syncCharacterUnlocks(save);
-    if (!isCharacterUnlocked(save, save.chef || 0)) save.chef = 0;
+    if (!canChooseChef(save, save.chef || 0)) save.chef = 0;
     const grid = $('chef-picker-grid');
-    const openCount = CHARACTERS.filter((_, i) => isCharacterUnlocked(save, i)).length;
+    const free = dailyChef(save);
+    const openCount = CHARACTERS.filter((_, i) => canChooseChef(save, i)).length;
     $('chef-picker-count').textContent = `${openCount} 位可选`;
     grid.innerHTML = '';
     CHARACTERS.forEach((chef, i) => {
-      const unlocked = isCharacterUnlocked(save, i);
+      const unlocked = canChooseChef(save, i);
       const selected = (save.chef || 0) === i;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1055,7 +1065,7 @@ export function mountWebGame() {
       btn.disabled = !unlocked;
       btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
       btn.setAttribute('aria-label', unlocked ? `${selected ? '当前摊主 ' : '选择摊主 '}${chef.name}：${chef.blurb}` : `${chef.name}未解锁：${chef.unlock}。${chef.blurb}`);
-      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img class="chef-portrait" src="${CHEF_CARTS[i]}" alt="" /></span><span class="starter-card-body"><span class="starter-card-name">${chef.name}</span><span class="starter-card-role">${i===3 && !save.chefs[i] && unlocked ? `体验剩 ${save.market.trials} 局` : unlocked ? `${chef.title} · ${chef.active}` : chef.unlock}</span><span class="starter-card-trait">${chef.blurb}</span></span>`;
+      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img class="chef-portrait" src="${CHEF_CARTS[i]}" alt="" /></span><span class="starter-card-body"><span class="starter-card-name">${chef.name}</span><span class="starter-card-role">${i === free ? '今日限免 1 局 · 不盖章' : i===3 && !save.chefs[i] && unlocked ? `体验剩 ${save.market.trials} 局` : unlocked ? `${chef.title} · ${chef.active}` : chef.unlock}</span><span class="starter-card-trait">${chef.blurb}</span></span>`;
       btn.onclick = () => {
         if (!unlocked) return;
         sound.play('ui_tap');
@@ -1122,6 +1132,7 @@ export function mountWebGame() {
           <div class="shop-title-row">${ico(MOD_ICONS[i] || UI_ICONS.fire, 'ico-md')}<span class="shop-name">${mods[i]}</span><span class="shop-lv">Lv.${lv}/${MAX_MOD_LEVEL}</span></div>
           <div class="shop-pips">${pips}</div>
           <div class="shop-stat">${statLine}</div>
+          ${modNodes[i].map((label, j) => `<div class="shop-stat">${lv >= 4*(j+1) ? '<strong>已开</strong>' : 'Lv.' + 4*(j+1)} · ${label}</div>`).join('')}
         </div>
         <button class="${btnCls}" type="button"${maxed ? ' disabled' : ''}>${btnLabel}</button>
       `;
@@ -1271,6 +1282,9 @@ export function mountWebGame() {
       save.chef || 0
     );
     steamer.reset();
+    game.onMoment = event => {
+      if (prefs.haptics !== false) platform.haptic(event);
+    };
     game.beginService();
     game.height = viewH;
     // 小红书小工具暂未接入激励广告：不提供广告额外刷新与免费复活，避免“免费次数”误导玩家
@@ -1794,11 +1808,31 @@ export function mountWebGame() {
     if (keys.has('d') || keys.has('arrowright')) ix += 1;
     if (game.dash(aim?.x ?? ix, aim?.y ?? iy)) {
       dashedInRun = true;
-      // 颠勺成功给一次轻量触感反馈（用户主动、低频）
-      platform.xhsHaptic('light');
     }
   }
 
+  const vibration = $('btn-haptics');
+  function syncHaptics() {
+    vibration.textContent = '震动反馈 · ' + (prefs.haptics !== false ? '已开' : '已关');
+    vibration.setAttribute('aria-pressed', String(prefs.haptics !== false));
+  }
+  vibration.onclick = () => {
+    prefs.haptics = prefs.haptics === false;
+    persistPrefs(prefs);
+    syncHaptics();
+  };
+  syncHaptics();
+  for (const key of ['music', 'effects'] as const) {
+    const btn = $('btn-' + key);
+    const sync = () => { btn.textContent = (key === 'music' ? '音乐' : '音效') + ' · ' + ['关','轻','标准'][prefs[key] ?? 2]; };
+    btn.onclick = () => {
+      prefs[key] = ((prefs[key] ?? 2) + 1) % 3;
+      sound.effectsLevel = prefs.effects ?? 2;
+      persistPrefs(prefs);
+      sync();
+    };
+    sync();
+  }
   const qualityButton = $('btn-quality');
   function syncQuality() {
     qualityButton.textContent = '画质 · ' + (prefs.smooth ? '流畅' : '自动');
@@ -2103,7 +2137,7 @@ export function mountWebGame() {
     const shieldTxt = game.shield > 0 ? ` +盾${Math.ceil(game.shield)}` : '';
     setText(txtHp, `耐心 ${Math.ceil(game.hp)}/${game.max}${shieldTxt}`);
 
-    const heatRatio = game.fever > 0 ? Math.min(1, game.fever / 8) : Math.min(1, game.heat / game.heatThreshold);
+    const heatRatio = game.fever > 0 ? Math.min(1, game.fever / game.feverDuration) : Math.min(1, game.heat / game.heatThreshold);
     lastHeatScale = setBarScale(barHeat, lastHeatScale, heatRatio);
     setText(txtHeat, game.fever > 0 ? `锅气爆发 ${game.fever.toFixed(1)}s` : `锅气 ${Math.floor(heatRatio * 100)}%`);
 
@@ -3295,9 +3329,10 @@ export function mountWebGame() {
       // 暂停 / 三选一 / 结算时不推进粒子，省掉被遮罩盖住时的无效更新
       fx.update(dt);
     }
-    // BGM 仅在局内战斗播放；首页/大厅按需求不放 BGM（音效仍可在界面操作触发）
     const menuCover = !menuOverlay.classList.contains('hidden');
-    bgm.tick(dt, sound.ctx, playing && !paused, sound.muted, !!(game && game.fever > 0), sound.getSample('bgm'));
+    bgm.tick(dt, sound.ctx, !hidden, sound.muted, !!(game && game.fever > 0),
+      sound.getSample('bgm'), sound.getSample('boss'), game?.boss && !game.result ? game.bossPhase : 0,
+      !playing, prefs.music ?? 2);
 
     // 仅战斗与关底烟花演出逐帧重绘；暂停、三选一、弹窗、结算与首页时把画布刷新降到 10fps / 跳过
     const activeScene = playing || victoryPhase === 'playing' || steamer.active;

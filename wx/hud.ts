@@ -1,6 +1,7 @@
 /**
  * 局内界面：HUD、颠勺按钮、触屏引导、三选一卡牌、暂停、倒地续摊、关底胜利演出、结算小票与小票预览。
  */
+import { ttVideoLabel } from './tt-platform';
 import { feedbackArea } from './updates';
 import { dashButton } from '../web/dash';
 import {
@@ -159,7 +160,7 @@ export function renderHud(a: Api) {
   const shieldTxt = g.shield > 0 ? ` +盾${Math.ceil(g.shield)}` : '';
   text(`耐心 ${Math.ceil(g.hp)}/${g.max}${shieldTxt}`, left + hpW / 2, barY + 19, { size: 22, weight: 700, color: '#fff', align: 'center', shadow: true });
 
-  const heatRatio = g.fever > 0 ? Math.min(1, g.fever / 8) : Math.min(1, g.heat / Math.max(1, g.heatThreshold));
+  const heatRatio = g.fever > 0 ? Math.min(1, g.fever / g.feverDuration) : Math.min(1, g.heat / Math.max(1, g.heatThreshold));
   const heatX = left + hpW + 12;
   fillRR(heatX, barY, heatW, barH, 18, 'rgba(14,12,11,0.82)');
   if (heatRatio > 0.01) {
@@ -701,6 +702,18 @@ export function renderPause(a: Api) {
     },
   });
   cy += 82;
+  button({ x, y: cy, w, h: 68, kind: 'ghost', size: 26,
+    label: '震动反馈 · ' + (a.prefs.haptics !== false ? '已开' : '已关'),
+    onTap: () => { a.prefs.haptics = a.prefs.haptics === false; a.persistPrefs(); },
+  });
+  cy += 82;
+  for (const key of ['music', 'effects'] as const) {
+    button({ x: key === 'music' ? x : x + (w + 12) / 2, y: cy, w: (w - 12) / 2, h: 68, kind: 'ghost', size: 26,
+      label: (key === 'music' ? '音乐' : '音效') + ' · ' + ['关', '轻', '标准'][a.prefs[key] ?? 2],
+      onTap: () => { a.prefs[key] = ((a.prefs[key] ?? 2) + 1) % 3; a.persistPrefs(); },
+    });
+  }
+  cy += 82;
   // 摊主信息条
   const passiveLines = wrapLines(chef.passive, w - 116, 21, 500, 'sans');
   const chefBarH = Math.max(96, 34 + passiveLines.length * 28 + 30);
@@ -977,7 +990,7 @@ export function renderReceipt(a: Api) {
   const showUpgrade = hasAffordableUpgrade(save);
   const btnH = 80;
   let ay = ui.H - topPad;
-  // 从下往上排：保存小票/返回首页（抖音端含发抖音炫耀）-> 去改造 -> 加倍 -> 再来一摊
+  // 从下往上排：保存小票/返回首页（抖音端含高光分享）-> 去改造 -> 加倍 -> 再来一摊
   ay -= 70;
   if (IS_TT) {
     const triBtn = (W - 48 - 24) / 3;
@@ -986,7 +999,8 @@ export function renderReceipt(a: Api) {
       y: ay,
       w: triBtn,
       h: 70,
-      label: '发抖音炫耀',
+      label: ttVideoLabel(),
+      disabled: ttVideoLabel() === '高光剪辑中',
       kind: 'reward',
       size: 25,
       onTap: () => {

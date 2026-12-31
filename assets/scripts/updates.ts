@@ -7,6 +7,15 @@ interface Release {
 
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
+  const highlights = {
+    date: '2026-12-31', revision: 3,
+    lines: [
+      '每天可免费体验一位未解锁摊主一局。金币和进度照常结算，正式解锁后再来盖章。',
+      '五项小吃车改造在四级、八级获得新效果，已升级的摊主自动生效。',
+      '四种味觉反应有了不同的光效，博主登场时会换战曲。暂停可调音乐、音效和震动。',
+      ...(edition === 'tt' ? ['收摊时可把自动剪好的高光发到抖音，剪辑不可用时可分享原录屏。'] : []),
+    ],
+  };
   const market = {
     date: '2026-12-31', revision: 2,
     lines: [
@@ -62,8 +71,8 @@ export function releases(edition: Edition): Release[] {
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
   return edition === 'web'
-    ? [market, carts, xhsReward, latest, lastNight, previous[edition]]
-    : [market, carts, latest, lastNight, previous[edition]];
+    ? [highlights, market, carts, xhsReward, latest, lastNight, previous[edition]]
+    : [highlights, market, carts, latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {
