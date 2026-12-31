@@ -69,6 +69,7 @@ export function unlockKeys(save: Save): string[] {
   for (let i = 0; i < CHARACTERS.length; i++) if (save.chefs?.[i]) keys.push(`chef:${i}`)
   for (const stamp of save.stamps || []) keys.push(`stamp:${stamp}`)
   if (save.clears.some(Boolean)) keys.push('city:wuhan')
+  if (save.wuhanClears.some(Boolean)) keys.push('city:chengdu')
   if (prepBansOpen(save)) keys.push('ban')
   if (gambleHexesOpen(save)) keys.push('gamble')
   return keys
@@ -100,19 +101,21 @@ function progressLine(save: Save): string {
   if (!weaponOpen(save, 5)) return '下局目标 · 单局喂饱 1 只大胃王解锁' + cityMenu(save).dishes[5]
   if (!weaponOpen(save, 3)) return '下局目标 · 单局 30 连喂解锁' + cityMenu(save).dishes[3]
   if (!isAdvancedSpiceUnlocked(save, 4)) return '下局目标 · 累计拾取 5 个增益解锁快手铁板油'
+  if (save.cityId === 'chengdu') return '换位摊主来盖成都章'
   return save.cityId === 'wuhan' ? '换位摊主来盖武汉章' : '六位摊主菜单齐了 · 换人再盖一枚西湖章'
 }
 
 /** 小票底部只留一行：刚解锁的摊主、印章、主菜，否则是最接近的进度。 */
 export function nextRunHook(save: Save, fresh: string[]): string {
   const chef = fresh.find((key) => key.startsWith('chef:') && LABELS[key])
+  if (fresh.includes('city:chengdu')) return '成都站已解锁 · 点首页站牌换城'
   if (fresh.includes('city:wuhan')) return chef ? `已解锁武汉站和${LABELS[chef]}` : '武汉站已解锁 · 点首页站牌换城'
   if (chef) return `刚解锁摊主：${LABELS[chef]}`
   const stamp = fresh.find((key) => key.startsWith('stamp:'))
   if (stamp) {
     const chefId = stamp.slice('stamp:'.length).split('@')[0]
     const found = CHARACTERS.find((c) => c.id === chefId)
-    return `${found?.name || '摊主'} · ${stamp.endsWith('@wuhan') ? '武汉' : '西湖'}已真香`
+    return `${found?.name || '摊主'} · ${stamp.endsWith('@chengdu') ? '成都' : stamp.endsWith('@wuhan') ? '武汉' : '西湖'}已真香`
   }
   const item = fresh.find((key) => LABELS[key])
   if (item) return `刚解锁：${item.startsWith('weapon:') ? cityMenu(save).dishes[Number(item.slice(7))] : LABELS[item]}`

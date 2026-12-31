@@ -114,8 +114,18 @@ const wh = {
   ],
   portrait: './sprites/wh_master.png',
 }
+const sichuan = cityMenu({cityId:'chengdu'})
+const cd = {
+  ...sichuan,
+  icons: ['./sprites/icons/cd_0.png','./sprites/icons/cd_1.png','./sprites/icons/cd_2.png','./sprites/icons/cd_3.png',...DISH_ICONS.slice(4)],
+  short: [...sichuan.dishes.slice(0,4), ...DISH_SHORT_NAMES.slice(4)],
+  roles: ['竹签穿透减速','水饺环绕护体','冒菜落地泼油','三弹擂鼓震退', ...DISH_ROLES.slice(4)],
+  brief: ['穿透减速','环绕护体','红油灼烧','弹射震退', ...DISH_SHORT_ROLES.slice(4)],
+  cards: ['竹签扇形连发\n穿透减速','水饺环绕\n推开近身食客','抛碗泼油\n持续灼烧','糯米团连弹\n每三弹震退一圈',...DISH_CARD_ROLES.slice(4)],
+  portrait: './sprites/cd_master.png',
+}
 export function menuView(source: { cityId: CityId }) {
-  return source.cityId === 'wuhan' ? wh : standard
+  return source.cityId === 'chengdu' ? cd : source.cityId === 'wuhan' ? wh : standard
 }
 
 export const SPICE_DELTA_DESC = [
@@ -157,7 +167,7 @@ export const CHOICE_META = (game: Game, id: number) => {
   if (card) {
     const featured = card.action === 'patrol' || card.action === 'live' || card.action === 'continue';
     const icon = card.icon === 'wheel' ? MOD_ICONS[1] : UI_ICONS[card.icon];
-    return { ...card, icon, tier: featured ? 'gold' as const : 'silver' as const };
+    return { ...card, desc: card.action === 'continue' ? card.desc.replace('探店博主', game.rivalName) : card.desc, icon, tier: featured ? 'gold' as const : 'silver' as const };
   }
   if (id >= MASTERY_BASE && id < MASTERY_BASE + WEAPON_COUNT) {
     const idx = id - MASTERY_BASE;
@@ -202,6 +212,13 @@ export const CHOICE_META = (game: Game, id: number) => {
     let desc = '';
     if (lv === 0) {
       desc = menuView(game).cards[id];
+    } else if (game.cityId === 'chengdu' && id < 4) {
+      desc = [
+        '多一根竹签\n投喂与攻速提升' + (next % 2 ? '' : '\n穿透 +1'),
+        next <= 3 ? '水饺 +1 只\n转速与投喂提升' : '转速与投喂提升',
+        (next === 3 || next === 5 ? '冒菜 +1 碗' : '红油持续更久') + '\n范围与灼烧提升',
+        (next === 4 ? '糯米团 +1 颗' : '投喂与攻速提升') + (next <= 4 ? '\n弹射 +1 次' : ''),
+      ][id]
     } else if (game.cityId === 'wuhan' && id < 6) {
       const extra = next === 3 || next === 5
       desc = [
@@ -261,7 +278,9 @@ export const CHOICE_META = (game: Game, id: number) => {
   }
   if (id < WEAPON_COUNT * 3) {
     const idx = id - WEAPON_COUNT * 2;
-    const shortEvo = game.cityId === 'wuhan' && idx < 6 ? [
+    const shortEvo = game.cityId === 'chengdu' && idx < 4 ? [
+      '竹签环射\n聚焦首领','双盘溅汁减速\n命中回复耐心','九碗齐沸\n红油连片灼烧','三弹擂鼓震退\n五弹爆香掉金',
+    ][idx] : game.cityId === 'wuhan' && idx < 6 ? [
       '环射面束缠脚\n聚焦首领','双圈加力推开\n命中回复耐心','九罐煨汤齐沸\n落地减速更久',
       '弹射叠辣\n第五弹爆香掉金','四张豆皮横扫\n回程高伤减速','三道桂花酒瀑\n对首领 +20%',
     ][idx] : [

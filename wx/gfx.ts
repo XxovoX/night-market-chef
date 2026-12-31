@@ -165,6 +165,7 @@ export const G = {
   get cartPacks() { return battle.cartPacks; },
   get actors() { return battle.actors; },
   get guestPacks() { return battle.guestPacks; },
+  get jade() { return battle.jade; },
   get guestSprites() { return battle.guestSprites; },
   get catSprite() { return battle.catSprite; },
   buffSprites: {} as Record<string, any>,
@@ -330,7 +331,7 @@ export function initGfx(selected = 0, compact = false) {
 }
 
 export function selectKitchen(source: { cityId: CityId }) {
-  battle.selectGuests(source.cityId === 'wuhan');
+  battle.selectGuests(source.cityId);
   G.dishSprites = menuView(source).icons.map(src => sprite(src));
 }
 

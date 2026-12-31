@@ -324,7 +324,7 @@ export class Actors {
       this.previousHurt = 0;
     }
     if (g.hp > 0 && this.downAt >= 0) this.hurtAt = -1;
-    else if (g.hurt > this.previousHurt) this.hurtAt = g.time;
+    else if (g.hurt > this.previousHurt) this.hurtAt = g.clock;
     this.previousHurt = g.hurt;
     if (g.hp > 0 || (!g.pendingRevive && g.result !== '忙不过来')) this.downAt = -1;
     else if (this.downAt < 0) this.downAt = now;
@@ -333,6 +333,8 @@ export class Actors {
   }
 
   guest(ctx: Brush, e: Thing, g: Game, row: Pose, size: number) {
+    // 变脸班主沿用动作位移，面具由当前判定决定，不能被杭州首领的动作帧覆盖。
+    if (g.cityId === 'chengdu' && e.kind === 7) return false;
     const id = actorId(e.kind, g.cityId === 'wuhan');
     if (id < 0) return false;
     if (row >= Pose.Step) return this.steps?.draw(ctx, e.kind, row - Pose.Step, size) || false;
@@ -374,13 +376,13 @@ export class Actors {
   cart(ctx: Brush, g: Game, wheel: number, pack: SpritePack) {
     const id = g.characterId;
     const move = Math.min(1, Math.hypot(g.moveVx, g.moveVy));
-    const age = g.time - this.hurtAt;
+    const age = g.clock - this.hurtAt;
     const cast = g.dashTrail > 0 || (g.fever > 0 && g.feverDuration - g.fever < 0.38);
     let row = Pose.Rest;
     const [turn, rate, bounce, kick] = cartMotion[id];
     let lean = g.moveVx * turn;
     let lift = move * Math.sin(wheel * rate) * bounce;
-    lift += (1 - move) * Math.sin(g.time * (id === 5 ? 4 : 2.5) + id) * 1.25;
+    lift += (1 - move) * Math.sin(g.clock * (id === 5 ? 4 : 2.5) + id) * 1.25;
     let squash = 0;
     if (this.downAt >= 0) {
       const p = this.down;

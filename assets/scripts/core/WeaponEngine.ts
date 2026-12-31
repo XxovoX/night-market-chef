@@ -611,6 +611,15 @@ export function stepWeapons(game: Game, dt: number) {
         if (i === 0 && !isSplit) game.applySlow(e, up ? 0.65 : 0.28)
         if (i === 3 && !isBranchSub && !isSataySub && q.power >= 2) game.applyFragile(e, 1, 0.08)
       }
+      if (game.cityId === 'chengdu' && !isSplit && !isBranchSub && !isSataySub) {
+        if (i === 0 && e.kind < 4) game.applySlow(e, up ? 0.8 : 0.35)
+        if (i === 3 && q.power % 3 === 2) {
+          game.grid.around(q, 92, other => {
+            if (other.kind < 4 && !other.mark && !other.leave) game.knockback(other, aim(q, other), 25)
+          })
+          game.onEffect('crit', q.x, q.y, 3)
+        }
+      }
       baseHit *= q.volleyMul
       game.hit(e, i, baseHit, isSplit || isSataySub || isBranchSub || q.volleyMul < 1)
       // 未进化的牛肉丸弹射时兼顾相邻食客，单个目标不会重复吃到溅射。

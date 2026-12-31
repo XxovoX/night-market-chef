@@ -112,14 +112,41 @@ const wuhan: typeof base = {
   ),
 }
 
+const chengdu: typeof base = {
+  ...base,
+  dishes: ['串串香', '钟水饺', '冒菜', '三大炮', ...dishes.slice(4)],
+  packageNames: ['藤椒钵钵鸡', '双盘红油钟水饺', '沸腾牛肉冒菜', '擂鼓三大炮', ...packageNames.slice(4)],
+  packageEffects: [
+    '竹签环射聚焦首领，穿过普通食客时短暂麻痹减速',
+    '双盘环绕，溅汁减速，每命中 8 次回复 1 点耐心',
+    '九碗齐沸，落地爆溅并留下红油',
+    '每第三弹震退周围食客，第五弹爆香掉金币', ...packageEffects.slice(4),
+  ],
+  lore: [
+    '竹签串起荤素，藤椒油浮在红汤上，一把捞起才过瘾。',
+    '薄皮裹着猪肉馅，碗底一勺复制酱油，拌入红油和蒜泥。',
+    '一篓菜在滚汤里冒熟，倒进大碗，再浇一勺热油。',
+    '糯米团摔在案上砰砰砰，滚过黄豆面，淋上红糖汁。', ...lore.slice(4),
+  ],
+  guests: names.map((s, i) => i === 7 ? '变脸班主' : s),
+  comments: ['再来把串串！', '班主要变脸了！', '盖碗茶续上！', '锣鼓敲起来！', '好巴适！', '打爆辣油桶！'],
+  bonds: { ...SYNERGY_INFO, street: { ...SYNERGY_INFO.street, name: '川味三样', weapons: [0, 1, 2, 3],
+    desc3: '每 25 连喂送串串和三大炮，钵钵鸡清弹范围扩大' } },
+  branches: [['藤椒满把', '竹签穿云'], ['红油溅香', '双盘疾转'], ['鸳鸯冒菜', '热油爆溅'], ['豆粉飞花', '连环擂鼓'], ...BRANCH_NAME.slice(4)],
+  descriptions: [BRANCH_DESC[0], [BRANCH_DESC[1][0], '水饺转速 +40%\n环绕暴击 +15%'], BRANCH_DESC[2],
+    ['每弹射 3 次\n分出一颗糯米团', BRANCH_DESC[3][1]], ...BRANCH_DESC.slice(4)],
+}
+
 export function cityMenu({ cityId }: { cityId: CityId }) {
-  return cityId === 'wuhan' ? wuhan : base
+  return cityId === 'chengdu' ? chengdu : cityId === 'wuhan' ? wuhan : base
 }
 export function cityBook(s: Save, id = s.cityId) {
-  return id === 'wuhan' ? s.wuhanBook : s.book
+  return id === 'chengdu' ? s.chengduBook : id === 'wuhan' ? s.wuhanBook : s.book
 }
 
 // 勋章和摊主认已学会的菜，通用菜只算一次。单局投喂加成只取当前城。
 export function learnedRecipes(s: Save) {
-  return s.book.filter(Boolean).length + s.wuhanBook.filter((lit, i) => lit && (i < 6 || !s.book[i])).length
+  return s.book.filter(Boolean).length +
+    s.wuhanBook.filter((lit, i) => lit && (i < 6 || !s.book[i])).length +
+    s.chengduBook.filter((lit, i) => lit && (i < 4 || (!s.book[i] && (i < 6 || !s.wuhanBook[i])))).length
 }

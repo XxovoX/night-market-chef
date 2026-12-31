@@ -281,12 +281,14 @@ export interface Save {
   totalFed: number
   totalBursts: number
   mods: number[]
+  chengduBook: boolean[]
   wuhanBook: boolean[]
   book: boolean[]
   unlocked: boolean[]
   claimed: boolean[]
   cityId: import('../data/chapters').CityId
   clears: boolean[]
+  chengduClears: boolean[]
   wuhanClears: boolean[]
   /** 6 名摊主是否解锁。运行时布尔数组，落盘写成 chef_* 字符串。 */
   chefs: boolean[]

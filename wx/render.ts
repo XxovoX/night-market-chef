@@ -1,3 +1,4 @@
+import { drawChengdu, drawFace } from '../web/chengdu';
 import { drawWuhan } from '../web/wuhan';
 import { drawStallDetails, lotus } from '../web/steamer';
 import { drawTile, drawPlaza, makeVignette } from '../web/battle-assets';
@@ -119,6 +120,7 @@ export function drawWorld(o: SceneOpts) {
 
   if (G.plazaBaked || (G.plazaMap && (G.plazaMap.naturalWidth || G.plazaMap.width) > 0)) {
     drawPlaza(ctx, G.plazaBaked, G.plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
+    if (game.cityId === 'chengdu') drawChengdu(ctx, game);
     if (game.marketMap) drawWuhan(ctx, game, G.plazaMap, visL, visR, visT);
     G.combat.kitchen(ctx, game, G.warmGlowTex);
   }
@@ -326,7 +328,7 @@ export function drawWorld(o: SceneOpts) {
     if (ready) {
       const size = e.r * 2.55;
       const imgSrc = e.flash > 0 ? (pack && pack.flash) || sp : e.fire > 0 ? (pack && pack.fire) || sp : e.slow > 0 ? (pack && pack.slow) || sp : sp;
-      if (!G.actors.guest(ctx, e, game, action, size)) drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
+      if (!G.actors.guest(ctx, e, game, action, size)) drawTile(ctx, e.kind === 7 && game.face?.red === false ? (G.jade ?? imgSrc) : imgSrc, -size / 2, -size / 2, size);
     } else if (!ready) {
       ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
       ctx.strokeStyle = '#241218';
@@ -543,6 +545,7 @@ export function drawWorld(o: SceneOpts) {
   }
 
   drawPopups(ctx, game.texts.items, getTextSprite, visL, visT, visR, visB);
+  if (game.face) drawFace(ctx, game);
 
   G.light.drawCameraShot(ctx, game.cameraShot);
   dashGesture.draw(ctx, game);

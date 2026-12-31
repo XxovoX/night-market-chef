@@ -94,16 +94,18 @@ export function drawDim(onTap?: () => void) {
   if (onTap) hot(0, 0, W, ui.H, onTap);
 }
 
-export function drawBackdrop(wuhan = false) {
+export function drawBackdrop(local = false) {
   const ctx = ui.ctx;
   ctx.fillStyle = '#0e0b0a';
   ctx.fillRect(0, 0, W, ui.H);
   ctx.save();
-  // 两城首页共用竖屏画幅。
-  const scale = Math.max(W / 576, ui.H / 1024);
-  const width = 576 * scale;
-  const height = 1024 * scale;
-  drawImg(wuhan ? menuHooks.wuhanHome() : sprite('sprites/home_bg.jpg'), (W - width) / 2, (ui.H - height) / 2, width, height);
+  // 按城市底图原比例铺满竖屏。
+  const img = local ? menuHooks.cityHome() : sprite('sprites/home_bg.jpg');
+  const w = img?.width || 576, h = img?.height || 1024;
+  const scale = Math.max(W / w, ui.H / h);
+  const width = w * scale;
+  const height = h * scale;
+  drawImg(img, (W - width) / 2, (ui.H - height) / 2, width, height);
   const shade = ctx.createLinearGradient(0, 0, 0, ui.H);
   shade.addColorStop(0, 'rgba(10,9,10,0.72)');
   shade.addColorStop(0.26, 'rgba(10,9,10,0.14)');
@@ -124,7 +126,7 @@ export function drawBackdrop(wuhan = false) {
 
 /** 静音状态由 main 注入，用于切换喇叭图标 */
 export const menuHooks = {
-  wuhanHome: (): HTMLImageElement | undefined => undefined,
+  cityHome: (): HTMLImageElement | undefined => undefined,
   isMuted: () => false,
 };
 
@@ -146,7 +148,7 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   const save = a.save;
   const H = ui.H;
   const ctx = ui.ctx;
-  drawBackdrop(save.cityId === 'wuhan');
+  drawBackdrop(save.cityId !== 'hangzhou');
 
   // 左上角：纯净金币读数（无胶囊、零边框；右上完全留给平台系统胶囊）
   const topY = Math.max(32, ui.safeTop - 10);
@@ -438,7 +440,7 @@ function pickerCard(o: {
 
 export function renderCityPicker(a: Api) {
   drawDim(a.closeModal);
-  const box = centeredBox(690, 512);
+  const box = centeredBox(690, 694);
   ui.toastY = Math.min(ui.toastY, box.y - 76);
   const c = modalFrame({ ...box, title: '选择城市', onClose: a.closeModal });
   cityRows(a.save).forEach((row, i) => {
@@ -1104,7 +1106,7 @@ export function renderAge(a: Api) {
     '1. 本游戏是一款动作游戏，适用于年满8周岁及以上用户，建议未成年人在家长监护下使用游戏产品。',
     '2. 本游戏基于现代都市故事背景，画面风格为卡通/动漫风格，无基于历史和真实事件改编内容，有着积极快乐的氛围体验。游戏主要玩法为单人模式，没有基于语音和文字的陌生人社交系统。',
     '3. 根据国家相关要求，游戏中用户实名认证系统，未通过实名认证的用户不可进入游戏；认证为未成年人的用户除周五、周六、周日及法定节假日每日20时至21时外其他时间均不可进入游戏；游戏中无付费内容。',
-    '4. 本游戏以夜市美食为游戏主题。通过判断食客口味、搭配地方名菜与规划升级路线，锻炼玩家的反应能力和策略规划能力；同时展现杭州西湖、武汉江汉路等城市夜市美食文化，传递积极乐观的烟火气。',
+    '4. 本游戏以夜市美食为游戏主题。通过判断食客口味、搭配地方名菜与规划升级路线，锻炼玩家的反应能力和策略规划能力；同时展现杭州西湖、武汉江汉路、成都锦里等城市夜市美食文化，传递积极乐观的烟火气。',
   ];
   const contentW = 670 - 72;
   let contentH = 8;
@@ -1138,6 +1140,7 @@ export function renderStall(a: Api) {
   drawDim(close);
   const box = centeredBox(704, ui.H - 96);
   const c = modalFrame({ ...box, title: '今日营业', meta: '金币 ' + s.coins, onClose: close });
+  ui.toastY = Math.max(8, c.y - 76);
   const rows = stallRows(s);
   const height = (r: (typeof rows)[number]) => (r.head || r.choose !== undefined ? 80 : 60);
   if (showMedals) {

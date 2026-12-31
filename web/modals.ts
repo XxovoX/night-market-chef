@@ -83,7 +83,7 @@ export function gameShell(): string {
           <div class="menu-bar">
             <div class="menu-chip" id="menu-coins" aria-label="当前金币">${ico(UI_ICONS.coin, 'ico-sm')}<span class="menu-coin-val">0</span></div>
             <button type="button" class="menu-chip" id="jar">小费罐</button>
-            <button type="button" class="menu-chip" id="stall-open">今日委托</button>
+            <button type="button" class="menu-chip" id="stall-open">赛季委托</button>
           </div>
           <div class="menu-hero" id="menu-city">
             <button class="menu-kicker" id="city-open" type="button" aria-haspopup="dialog" aria-controls="cities"></button>
@@ -313,7 +313,7 @@ export function gameShell(): string {
           <div class="receipt-actions">
             <div id="replay-actions">
               <button class="btn btn-primary" id="btn-again" type="button">${ico(UI_ICONS.fire, 'ico-md')} 再来一摊</button>
-              <button class="btn btn-secondary hidden" id="btn-endless" type="button">通宵挑战</button>
+              <button class="btn btn-secondary hidden" id="btn-endless" type="button">无尽模式</button>
             </div>
             <button class="btn btn-reward-soft hidden" id="btn-double-coins" type="button">${ico(UI_ICONS.coin, 'ico-sm')} 回头客加赏 · 本局金币 ×2</button>
             <button class="btn btn-secondary btn-badge hidden" id="btn-upgrade-receipt" type="button">${ico(UI_ICONS.cart, 'ico-sm')} 去改造小吃车<span class="dot-new">可升级</span></button>

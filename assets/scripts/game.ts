@@ -19,4 +19,5 @@ export * from './save/migration'
 export { Game } from './core/Engine'
 
 export * from './save/market'
+export { seasonInfo, seasonPrizes } from './save/season'
 export * from './data/cityMenu'

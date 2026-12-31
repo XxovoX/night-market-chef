@@ -1042,7 +1042,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         for (let j = 0; j < 3; j++) {
           const a = u * 4 + j * TAU / 3;
           ctx.beginPath();
-          ctx.arc(0, 0, g.mixRadius * (1 - u * 0.68), a, a + 1.8);
+          ctx.arc(0, 0, g.mixRadius * (g.cityId === 'chengdu' ? u : 1 - u * 0.68), a, a + 1.8);
           ctx.stroke();
         }
         ctx.restore();
@@ -1074,7 +1074,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           batch = false;
         }
         if (q.kind === 2) {
-          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b, base, g.cityId === 'wuhan' ? icons[2] : undefined);
+          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b, base, g.cityId !== 'hangzhou' ? icons[2] : undefined);
           continue;
         }
         const pad = q.kind === 0 ? 96 : q.kind === 4 ? q.r * 1.9 + 8 : q.r + 116;

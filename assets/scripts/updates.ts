@@ -7,6 +7,15 @@ interface Release {
 
 // 每端按发布时间倒序排列。同日追加更新时递增 revision，旧包不会覆盖新版的已读状态。
 export function releases(edition: Edition): Release[] {
+  const chengdu = {
+    date: '2027-01-01', revision: 3,
+    lines: [
+      '通关武汉后，点换城去成都锦里。串串香、钟水饺、冒菜和三大炮都能练成招牌。',
+      '红锅添锅气，盖碗茶回耐心，两处共用 25 秒。班主变红脸要出圈，变青脸要进圈。',
+      '胜利小票可续玩无尽模式。每轮选一次对策，按城市和难度记录本机最佳。无尽不计榜、不发金币。',
+      '首页营业单可看赛季进度。每 28 天换季，任选三项目标拿满金币和当季小票章。',
+    ],
+  };
   const wuhan = {
     date: '2027-01-01', revision: 2,
     lines: [
@@ -90,8 +99,8 @@ export function releases(edition: Edition): Release[] {
     web: {date: '2026-12-18', revision: 1, lines: ['在小红书里可以查看排行，分享收摊小票。']},
   };
   return edition === 'web'
-    ? [wuhan, night, highlights, market, carts, xhsReward, latest, lastNight, previous[edition]]
-    : [wuhan, night, highlights, market, carts, latest, lastNight, previous[edition]];
+    ? [chengdu, wuhan, night, highlights, market, carts, xhsReward, latest, lastNight, previous[edition]]
+    : [chengdu, wuhan, night, highlights, market, carts, latest, lastNight, previous[edition]];
 }
 
 export function updateLog(edition: Edition) {

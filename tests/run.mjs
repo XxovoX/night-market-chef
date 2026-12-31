@@ -229,7 +229,8 @@ for (let round = 0; round < 10; round++) {
 
 // 5. 8 把武器定位互补平衡、零进化倒挂与「严禁 Lv.1 满改一击秒怪」守卫
 function simDps(w, lv, isBoss = false, branch = 0, cityId = 'hangzhou') {
-  const gw = new Game(restore(cityId === 'wuhan' ? '{"wins":1,"cityId":"wuhan"}' : null), () => {}, () => {}, () => {}, w, 0);
+  const gw = new Game(restore(JSON.stringify({wins:1, wuhanClears:[true], cityId})), () => {}, () => {}, () => {}, w, 0);
+  assert.equal(gw.cityId, cityId);
   gw.seeded = true;
   gw.spawnIn = 999; // 单靶木桩测试不混入波次刷怪
   gw.weapons[w] = lv;
@@ -266,7 +267,7 @@ for (const city of CITY_CHAPTERS) for (let w = 0; w < WEAPON_COUNT; w++) {
   }
 
   // 严禁满改造 Lv.1 单次攻击一击秒杀基础怪（大学生 38 HP / 打工人 48 HP）
-  const gOne = new Game(restore(JSON.stringify({ ...maxMetaSave, cityId: city.id, wins: 1, wuhanBook: maxMetaSave.book })), () => {}, () => {}, () => {}, w, 0);
+  const gOne = new Game(restore(JSON.stringify({ ...maxMetaSave, cityId: city.id, wins: 1, wuhanClears:[true], chengduBook:maxMetaSave.book, wuhanBook: maxMetaSave.book })), () => {}, () => {}, () => {}, w, 0);
   gOne.seeded = true;
   gOne.spawnIn = 999;
   const mob = gOne.spawn(1, 0, 0); // 大学生 38 HP（最脆怪）
@@ -506,7 +507,7 @@ for (let difficulty = 0; difficulty < 3; difficulty++) {
   clear.claimDoubleCoins();
   const original = JSON.stringify(save);
   const night = clear.continueNight();
-  assert.equal(night.coins, 129, '翻倍激励不放大通宵战斗收益');
+  assert.equal(night.coins, 129, '翻倍激励不放大无尽战斗收益');
   for (const k of ['weapons','passives','weaponBranch','golden','hexes']) {
     assert.deepEqual(night[k], clear[k]);
     assert.notEqual(night[k], clear[k]);
@@ -537,6 +538,47 @@ for (let difficulty = 0; difficulty < 3; difficulty++) {
   assert.equal(night.continueNight(), undefined);
   assert.equal(JSON.stringify(save), original);
   assert.equal(writes, 2);
+}
+
+// 无尽只写入本城同档最高通过轮次，轮间清除对策和上轮首领效果。
+{
+  const s = restore(JSON.stringify({wins: 1, wuhanClears: [true], cityId:'chengdu'}));
+  const win = new Game(s);
+  win.finish('夜市销冠');
+  const before = serializeSave(s);
+  const records = [];
+  win.onNightRecord = n => records.push(n);
+  const g = win.continueNight();
+  g.spawnIn = 999;
+  let hp = 0;
+  for (const [i, pick] of [111,114,116,112,113,115].entries()) {
+    g.endlessLeft = 52.01;
+    g.hitstop = 0;
+    g.tick(.05);
+    assert.ok(g.choices.includes(pick), '长队、骑手、评审按顺序轮换');
+    const time = g.clock;
+    g.tick(.05);
+    assert.equal(time,g.clock);
+    assert.ok(!g.reroll());
+    g.choose(pick);
+    if (pick === 111) assert.equal(g.shield,20);
+    if (pick === 114) assert.equal(g.dashMaxCd,3);
+    if (pick === 116) assert.equal(g.reviewLeft,3);
+    if (pick === 112) assert.ok(g.fever > 0);
+    g.endlessLeft = .01;
+    g.hitstop = 0;
+    g.tick(.05);
+    assert.ok(g.boss.maxHp > hp);
+    hp = g.boss.maxHp;
+    g.boss.hp = 1;
+    g.hit(g.boss,0,100);
+    assert.equal(g.endlessRound,i+2);
+    assert.equal(g.dashMaxCd,4);
+    assert.ok(!g.face);
+  }
+  g.finish('提前打烊');
+  assert.deepEqual(records,[1,2,3,4,5,6]);
+  assert.equal(serializeSave(s),before);
 }
 
 // 10. 催单骑手撞辣油桶触发超级爆燃
@@ -610,7 +652,7 @@ assert.equal(claimMilestone(sMile, 0), false);
 
 // 11.4 8 把主菜全量防挂机与开局新手保护红线：前 15 秒原地不动不得直接暴毙；0 改造全程站桩不得存活超过 180 秒
 for (const city of CITY_CHAPTERS) for (let w = 0; w < WEAPON_COUNT; w++) {
-  const gZero = new Game(restore(city.id === 'wuhan' ? '{"cityId":"wuhan","wins":1}' : null), () => {}, () => {}, () => {}, w, 0);
+  const gZero = new Game(restore(JSON.stringify({wins:1, wuhanClears:[true], cityId:city.id})), () => {}, () => {}, () => {}, w, 0);
   for (let s = 0; s < 3600; s++) {
     if (gZero.choices.length) gZero.choose(gZero.choices[0]);
     gZero.tick(0.05, 0, 0);
@@ -2817,6 +2859,39 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
   assert.equal(ladle.desc.replace(/\s/g, ''), '全菜范围+15%');
   assert.ok(receiptLocation(run).includes(mod.CURRENT_CITY.mapName) && !/\d+:\d+/.test(receiptLocation(run)));
   const wh = new Game(restore(JSON.stringify({ wins: 1, cityId: 'wuhan' })));
+  const seasonRun = new Game(restore(null));
+  seasonRun.maxCombo = 120;
+  seasonRun.bursts = 25;
+  seasonRun.fed = 3600;
+  seasonRun.elitesFed = 18;
+  seasonRun.finish('提前打烊');
+  assert.equal(receiptStory(seasonRun).stamp,mod.seasonInfo(seasonRun.save.market).name);
+  assert.equal(seasonRun.seasonBonus,360);
+  const cd = restore(JSON.stringify({ wins: 2, wuhanClears: [true], cityId:'chengdu' }));
+  for (const [i, dish] of ['串串香','钟水饺','冒菜','三大炮'].entries()) {
+    const local = new Game(cd, undefined, undefined, undefined, i);
+    const card = CHOICE_META(local, i);
+    assert.equal(card.title, dish);
+    assert.ok(card.icon.includes('cd_') && existsSync('assets/resources/' + card.icon));
+    for (const id of [41+i*2,42+i*2,16+i,86+i]) {
+      assert.equal(CHOICE_META(local, id).icon, card.icon);
+      assert.notEqual(CHOICE_META(local,id).title, CHOICE_META(run,id).title);
+    }
+    local.weapons[i] = 5;
+    local.passives[i] = 1;
+    local.xp = local.need;
+    local.offer();
+    assert.ok(local.choices.includes(16+i));
+    local.choose(16+i);
+    assert.equal(receiptDish(i,6,undefined,local).label, local.menu.packageNames[i]);
+  }
+  assert.equal(mod.learnedRecipes(restore(serializeSave(cd))),4);
+  assert.ok(!cd.book.some(Boolean) && !cd.wuhanBook.some(Boolean));
+  cd.book.fill(true);
+  cd.wuhanBook.fill(true);
+  cd.chengduBook.fill(true);
+  assert.equal(mod.learnedRecipes(cd),18,'三地同一道通用菜不得重复计算');
+  assert.match(receiptLocation(new Game(cd)), /成都/);
   const localDishes = ['热干面','面窝','藕汤','鸭脖','豆皮','蛋酒'];
   assert.deepEqual(wh.menu.dishes.slice(0, 6), localDishes);
   const book = wh.save;
@@ -3231,3 +3306,121 @@ assert.equal(updatesMem.get('night_market_chef_updates_wx'), '20991231001', '旧
 }
 
 console.log(`全部 2.0 单元测试（含 8 武器 DPS 平衡守卫、角色/秘方/增益/味觉反应/双阶段Boss/6x8改造退回、工程红线与 UI/UX 守卫、AGENTS 骨架防漂移守卫，${HEX_AUGMENTS.length} 张招牌绝活，离线音频 ${(audioBytes / 1024).toFixed(1)} KB，离线字体 ${(fontBytes / 1024).toFixed(1)} KB）通过！`);
+
+// 成都老档、普通/进阶/地狱分城存储、两处补给与变脸安全区。
+{
+  const bad = restore(JSON.stringify({wins:1,cityId:'chengdu',chengduClears:[true],chengduBook:[true],stamps:['chef_zhang@chengdu']}));
+  assert.equal(bad.cityId,'hangzhou');
+  assert.ok(!mod.selectCity(bad,'chengdu') && !bad.chengduBook.some(Boolean) && !bad.stamps.length);
+  mod.selectCity(bad,'wuhan');
+  const wh = new Game(bad);
+  wh.finish('夜市销冠');
+  assert.match(wh.firstClearTag,/成都/);
+  assert.ok(mod.selectCity(bad,'chengdu'));
+  const s = restore(serializeSave(bad));
+  for (let i=0; i<3; i++) {
+    assert.ok(isDifficultyUnlocked(s,i));
+    const g = new Game(s,undefined,undefined,undefined,0,i);
+    assert.equal(g.rivalName,'变脸班主');
+    assert.equal(g.menu.guests[7],g.rivalName);
+    g.time = 300;
+    const boss = g.spawn(7);
+    boss.hp = 1;
+    g.hit(boss,0,100);
+    assert.equal(g.cityBonus,[60,80,100][i]);
+    assert.equal(g.result,'夜市销冠');
+    assert.equal(g.save.market.history[6+i].length,1);
+  }
+  const back = restore(serializeSave(s));
+  assert.deepEqual(back.chengduClears,[true,true,true]);
+  assert.deepEqual(back.wuhanClears,[true,false,false]);
+  assert.deepEqual(back.clears,[true,false,false]);
+  assert.ok(back.stamps.includes('chef_zhang@chengdu'));
+  const g = new Game(back);
+  g.seeded = true;
+  g.spawnIn = 999;
+  Object.assign(g.player,g.teaTables[0]);
+  g.tick(.04);
+  assert.ok(g.heat >= 24);
+  g.hp -= 20;
+  Object.assign(g.player,g.teaTables[1]);
+  g.tick(.04);
+  assert.equal(g.hp,g.max-20);
+  g.clock += 26;
+  g.tick(.04);
+  assert.equal(g.hp,g.max-20,'一直停在茶座不可自动续杯');
+  g.player.x = 0;
+  g.tick(.04);
+  Object.assign(g.player,g.teaTables[1]);
+  g.tick(.04);
+  assert.equal(g.hp,g.max-8);
+  const shot = d => ({x:g.player.x+d,y:g.player.y,vx:0,vy:0,r:10,life:3,kind:'boss',dmg:12});
+  g.enemyBullets.push(shot(180),shot(320),shot(400));
+  g.cityDishCd=.01;
+  g.tick(.04);
+  assert.equal(g.enemyBullets.length,2);
+  g.weapons[1]=g.weapons[2]=1;
+  g.cityDishCd=.01;
+  g.tick(.04);
+  assert.equal(g.enemyBullets.length,1);
+  const boss = g.spawn(7);
+  boss.hp = boss.maxHp / 2;
+  g.tick(.04);
+  assert.equal(g.bossPhase,2);
+  assert.equal(g.spotlights.length,0);
+  for (const [red, inside, cost] of [[true,true,14],[false,true,0],[true,false,0],[false,false,14]]) {
+    g.clock += 4;
+    g.changeFace(.04,boss);
+    assert.equal(g.face.red,red);
+    const f = g.face;
+    g.player.x = f.x + (inside ? 0 : f.r + 1);
+    g.player.y = f.y;
+    const hp = g.hp;
+    g.changeFace(1.6,boss);
+    assert.equal(g.hp,hp-cost);
+    assert.equal(g.face,undefined);
+  }
+}
+
+// 营业日只前进。把测试日期放在未来，防止本机日期推进到别的赛季。
+{
+  const s = restore(null);
+  const start = new Date(2027,0,1,12).getTime() + 84 * 365 * 86400000;
+  const day = 86400000;
+  mod.refreshDay(s,start);
+  assert.equal(mod.seasonInfo(s.market).left,28);
+  assert.equal(mod.seasonInfo(s.market).name,'锦里灯会');
+  const g = new Game(s);
+  g.fed = 3600;
+  g.reactions = 120;
+  g.maxCombo = 120;
+  g.finish('提前打烊');
+  assert.equal(g.seasonBonus,360);
+  assert.equal(s.market.season[4],0);
+  const wallet = s.coins;
+  g.finish('提前打烊');
+  g.bankRunProgress();
+  assert.equal(s.coins,wallet);
+  const back = restore(serializeSave(s));
+  const next = new Game(back);
+  next.fed = 3600;
+  next.bursts = 25;
+  next.finish('提前打烊');
+  assert.equal(next.seasonBonus,0);
+  mod.refreshDay(back,start+27*day);
+  assert.equal(mod.seasonInfo(back.market).left,1);
+  assert.equal(mod.seasonInfo(back.market).done,4);
+  mod.refreshDay(back,start+28*day);
+  assert.equal(mod.seasonInfo(back.market).name,'江城早市');
+  assert.equal(mod.seasonInfo(back.market).done,0);
+  const last = new Game(back);
+  last.buffPicked = 48;
+  last.bankRunProgress();
+  assert.equal(last.seasonBonus,60);
+  mod.refreshDay(back,start);
+  assert.equal(mod.seasonInfo(back.market).done,1);
+  mod.refreshDay(back,start+56*day);
+  assert.equal(mod.seasonInfo(back.market).name,'湖滨茶会');
+  assert.equal(mod.seasonInfo(back.market).done,0);
+}
+console.log('成都三档、专属菜品、变脸、无尽六轮与三季轮换检查通过');

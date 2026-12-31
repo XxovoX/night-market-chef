@@ -187,7 +187,7 @@ export function renderHud(a: Api) {
     ctx.fillRect(left, belowY, (W - 48) * fedRatio, 40);
     ctx.restore();
     const phaseTag = g.phaseLabel;
-    text(`${g.cityId === 'wuhan' ? g.rivalName : '500万粉博主'} (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`, W / 2, belowY + 21, { size: 23, weight: 700, color: '#fff', align: 'center', shadow: true });
+    text(`${g.cityId !== 'hangzhou' ? g.rivalName : '500万粉博主'} (${phaseTag}) · 喂服 ${Math.floor(fedRatio * 100)}%`, W / 2, belowY + 21, { size: 23, weight: 700, color: '#fff', align: 'center', shadow: true });
     belowY += 50;
   }
 
@@ -822,7 +822,7 @@ export function renderPause(a: Api) {
       y: fy,
       w,
       h: 84,
-      label: g.endlessRound ? '结束通宵挑战' : g.coins > 0 ? `提前收摊看小票（${g.coins} 金币）` : '提前收摊看小票',
+      label: g.endlessRound ? '结束无尽模式' : g.coins > 0 ? `提前收摊看小票（${g.coins} 金币）` : '提前收摊看小票',
       kind: 'secondary',
       size: 28,
       onTap: () => a.settleFromPause(),
@@ -1091,7 +1091,7 @@ export function renderReceipt(a: Api) {
   const canContinue = g.canContinue && !!a.continueNight;
   if (canContinue) button({
     x: W / 2 + 6, y: curTop - btnH, w: (W - 60) / 2, h: btnH,
-    label: '通宵挑战', kind: 'secondary', size: 32,
+    label: '无尽模式', kind: 'secondary', size: 32,
     onTap: () => a.continueNight?.(),
   });
   button({

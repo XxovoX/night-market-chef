@@ -47,6 +47,7 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── assets/scripts/data/unlocks.ts
   ├── assets/scripts/data/meta.ts
   ├── assets/scripts/data/combat.ts
+  ├── assets/scripts/save/season.ts        赛季轮换、目标与分档入账
   ├── assets/scripts/save/market.ts        离线小费、委托、开摊礼与勋章统计
   ├── web/market.ts                        各端营业与勋章列表
   ├── web/steamer.ts                       礼盒转盘、首桶引导与荷花车灯
@@ -63,7 +64,8 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── web/modals.ts               页面骨架 gameShell
   ├── web/receipt.ts              小票文案与小票 PNG
   ├── web/dash.ts                 三端共用的颠勺手势与落点预览
-  ├── web/city-art.ts             武汉分包、图片加载及换城
+  ├── web/chengdu.ts              成都茶座、红锅与变脸预警
+  ├── web/city-art.ts             武汉分包、成都戏台、图片加载及换城
   ├── web/wuhan.ts                三端共用江景、风向和站点绘制
   ├── web/battle-assets.ts        首屏图片重试、地图与变色贴图、战斗图集分档和释放
   ├── web/battle-draw.ts          共用阴影、飘字缓存、预警剔除和屏外箭头
@@ -157,7 +159,7 @@ assets/resources/
 
 | 概念 | 编码规则 | 同步位置 |
 | :--- | :--- | :--- |
-| **`choiceId` 区间** | `0..7` 主菜；`8..15` 经典调料；`16..23` 招牌套餐进化；`24..26` 满槽补给；`27..40` 基础绝活；`41..56` Lv.3 秘方（每菜 A/B）；`60..67` 进阶调料；`70..85` 与 `94..104` 扩充海克斯；`86..93` 万顺大师突破；`105..110` 夜市突发二选一 | `assets/scripts/core/Engine.ts` (`offer`/`choose`), `web/meta.ts` (`CHOICE_META`), `wx/hud.ts`, `assets/scripts/data/recipes.ts`, `assets/scripts/data/augments.ts` |
+| **`choiceId` 区间** | `0..7` 主菜；`8..15` 经典调料；`16..23` 招牌套餐进化；`24..26` 满槽补给；`27..40` 基础绝活；`41..56` Lv.3 秘方（每菜 A/B）；`60..67` 进阶调料；`70..85` 与 `94..104` 扩充海克斯；`86..93` 万顺大师突破；`105..110` 夜市突发二选一；`111..116` 无尽抉择 | `assets/scripts/core/Engine.ts` (`offer`/`choose`), `web/meta.ts` (`CHOICE_META`), `wx/hud.ts`, `assets/scripts/data/recipes.ts`, `assets/scripts/data/augments.ts` |
 | **`Game.hexes` 下标** | 布尔数组与 `HEX_AUGMENTS` 顺序一一对应（41 张：14 银 / 14 金 / 13 彩，零金币与单武器锁）。品阶按 `Lv.2 / Lv.7 / Lv.12` 整轮抽取，遇进化顺延一级，宝箱单独抽一张 | `assets/scripts/game.ts`, `web/meta.ts`, `wx/hud.ts` |
 | **`guests.mark`** | `0` 普通；`1` 排队长龙（直线、血量和经验 0.75）；`2/3/4` 评审团嗜辣/甜党/怕辣 | `assets/scripts/core/Engine.ts`, `web.ts`, `wx/render.ts` |
 | **槽位与等级** | 上限 4 主菜 + 4 调料；`weapons[i]`: `0` 未装、`1..5` 常规、`6` 招牌进化；`passives[i]`: `0..3` | `assets/scripts/game.ts`, `web.ts`, `wx/hud.ts`、`wx/menu.ts` |
@@ -196,7 +198,7 @@ assets/resources/
 ## 7. 专项文档分工（按需查阅）
 
 - `EXPANSION_PLAN.md`：核心框架扩充与四阶段重构路线（角色×主菜解耦、增益掉落、Lv.3 秘方、16 调料、全概率海克斯与长线复玩）。
-- `WORLDVIEW.md`：世界观、叙事“三不原则”、杭州、武汉文案与后续城市规划模板。
+- `WORLDVIEW.md`：世界观、叙事“三不原则”、杭州、武汉、成都文案与后续城市规划模板。
 - `UI_DESIGN_SPEC.md`：双字体体系、5 级字号阶梯、暖夜材质、4px 栅格与渲染验收标准。
 - `ART_PROMPTS.md`：中式文旅手绘美术规范与地图/卡框生图提示词。
 - `PROGRESS.md`：已完成玩法/体验盘点与微信小游戏原生客户端进展。

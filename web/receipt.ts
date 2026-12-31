@@ -1,3 +1,4 @@
+import { seasonInfo } from '../assets/scripts/game';
 import { pairReaction, MILESTONES, HEX_AUGMENTS, CHARACTERS, DIFFICULTIES, Game, Save, isDifficultyUnlocked } from '../assets/scripts/game';
 import { menuView, formulas, recipeLabel, GAME_TITLE } from './meta';
 
@@ -243,15 +244,16 @@ function makeStory(game: Game) {
   if (branch) build.push(['王牌秘方', branch]);
   if (skills.length) build.push(['关键绝活', skills.map((h) => h.name).join(' · ')]);
   const wuhan = game.cityId === 'wuhan';
-  const market = wuhan ? '江汉路夜市' : '西湖夜市';
+  const market = game.cityId === 'chengdu' ? '锦里夜市' : wuhan ? '江汉路夜市' : '西湖夜市';
   if (game.endlessRound) {
-    const line = `通宵第${game.endlessRound}轮 · 喂饱 ${game.fed} 人`;
+    const line = `无尽第${game.endlessRound}轮 · 喂饱 ${game.fed} 人`;
     const title = market + '，' + line;
-    const challenge = '来挑战 · 通宵坚持 ' + formatDuration(game.clock);
-    return { line, build, stamp: '通宵营业', title, content: title + '，' + challenge, challenge, share: title };
+    const challenge = '来挑战 · 无尽坚持 ' + formatDuration(game.clock);
+    return { line, build, stamp: '无尽营业', title, content: title + '，' + challenge, challenge, share: title };
   }
   const earned = MILESTONES.filter((m) => m.stamp && (!m.stampCity || m.stampCity === game.cityId) && m.progress(game.save) >= m.target);
-  const stamp = earned.find((m) => !game.save.claimed[m.id])?.stamp || earned.pop()?.stamp || game.title;
+  const season = seasonInfo(game.save.market);
+  const stamp = (season.done >= 3 && season.name) || earned.find((m) => !game.save.claimed[m.id])?.stamp || earned.pop()?.stamp || game.title;
   const line =
     game.percentile ||
     (won
@@ -263,7 +265,7 @@ function makeStory(game: Game) {
         : market + ' · 喂饱 ' + game.fed + ' 人');
   const score = ace ? ace.name + ' 扛了 ' + ace.share + '% 的投喂量。' : '';
   const headline = won
-    ? [lead + '让' + game.rivalName + '改口了', market + '，靠' + lead + '拿下销冠', wuhan ? '今晚在武汉排队过早！' : '谁说杭州是美食荒漠？'][
+    ? [lead + '让' + game.rivalName + '改口了', market + '，靠' + lead + '拿下销冠', game.cityId === 'chengdu' ? '班主吃完又来了一把！' : wuhan ? '今晚在武汉排队过早！' : '谁说杭州是美食荒漠？'][
         (ace?.id ?? game.starterWeapon) % 3
       ]
     : game.result === '提前打烊'

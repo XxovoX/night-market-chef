@@ -113,7 +113,8 @@ for (let id = 0; id < 6; id++) {
   const g = {
     player: { x: 0, y: 0 },
     characterId: id,
-    time: 3,
+    time: 300,
+    clock: 3,
     hp: 80,
     hurt: 0,
     moveVx: 1,
@@ -129,9 +130,12 @@ for (let id = 0; id < 6; id++) {
   assert.deepEqual(draw, [actors.chefs, id, 0]);
   g.hurt = 0.6;
   actors.update(g, 10);
-  g.time += 0.1;
+  g.clock += 0.1;
   actors.cart(ctx, g, 0.3, pack);
   assert.deepEqual(draw, [actors.chefs, id, 1]);
+  g.clock += 0.2;
+  actors.cart(ctx, g, 0.3, pack);
+  assert.deepEqual(draw, [actors.chefs, id, 0], '决战与无尽受击后要恢复动作');
   g.hp = 0;
   if (id % 2) g.pendingRevive = true;
   else g.result = '忙不过来';
@@ -149,3 +153,9 @@ actors.companion(ctx, { cat: 2, player: { x: 0, y: 0 } }, pack.base);
 assert.deepEqual(draw, [actors.special, 0, 0]);
 assert.equal(new Actors().guest(ctx, { kind: 0 }, {}, 1, 50), false, '动作图未解码时应走原图');
 console.log('两城 12 位食客和 6 位摊主动作、吸金猫、续摊及 54 格透明边缘通过');
+
+const troupe = new Actors();
+troupe.special = {};
+for (const pose of [0, 1, 2, 3]) {
+  assert.equal(troupe.guest(ctx, { kind: 7 }, {cityId: 'chengdu'}, pose, 60), false, '班主动作应使用成都脸谱');
+}

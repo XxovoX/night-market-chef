@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import sharp from 'sharp';
+import { chengduArt } from './chengdu-art.mjs';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,7 +33,7 @@ const bundle = await build({
 
 // 仅打包网页实际使用的贴图。原画无损转换，新增动作帧按手机显示尺寸单独导出。
 let script = bundle.outputFiles[0].text;
-const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact|cart_\d|guest_\w+|prop_barrel|wh_\w+|poses_\w+)\.png/g));
+const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact|cart_\d|guest_\w+|prop_barrel|wh_\w+|poses_\w+|cd_\w+)\.png/g));
 rmSync(spritesDist, { recursive: true, force: true });
 cpSync(spritesSrc, spritesDist, { recursive: true });
 // 街道路砖已由城市大地图替代。
@@ -41,11 +42,18 @@ const poses = { './sprites/poses_guests.png': 52, './sprites/poses_special.png':
 for (const src of pngs) {
   const original = join(distDir, src);
   const webp = src.replace(/\.png$/, '.webp');
+  if (chengduArt[src]) {
+    const svg = src.replace(/\.png$/, '.svg');
+    writeFileSync(join(distDir, svg), chengduArt[src]);
+    script = script.replaceAll(src, svg);
+    rmSync(original);
+    continue;
+  }
   const cell = poses[src];
   if (cell) {
     const {width, height} = await sharp(original).metadata();
     if (width !== height * 2 || width % 6) throw Error(src + ' 应为六列三行动作图');
-    await sharp(original).resize(cell * 6, cell * 3).webp({quality: 80, alphaQuality: 54, effort: 6}).toFile(join(distDir, webp));
+    await sharp(original).resize(cell * 6, cell * 3).webp({quality: 72, alphaQuality: 50, effort: 6}).toFile(join(distDir, webp));
     script = script.replaceAll(src, webp);
     rmSync(original);
     continue;
@@ -100,7 +108,7 @@ try {
   if (existsSync(spritesDist)) entries.push('sprites');
   if (existsSync(fontsDist)) entries.push('fonts');
   rmSync(zipPath, { force: true });
-  execFileSync('zip', ['-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });
+  execFileSync('zip', ['-9', '-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });
   if (statSync(zipPath).size > 3.5 * 1024 * 1024) {
     console.error('离线包超过 3.5 MB，请检查新增资源');
     process.exitCode = 1;
