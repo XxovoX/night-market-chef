@@ -4,13 +4,14 @@ import { makeCombatFx } from './combat-fx';
 import { makeBattleLight } from './renderer';
 
 // 保留调用方已经持有的图片引用。每次失败只安排一次重试，成功后移除回调。
-export function requestImage(img: HTMLImageElement, src: string, ready?: (img: HTMLImageElement) => void) {
+export function requestImage(img: HTMLImageElement, src: string, ready?: (img: HTMLImageElement) => void, onError?: () => void) {
   let attempts = 0;
   function request() {
     attempts++;
     const failed = () => {
       img.onload = img.onerror = null;
       if (attempts < 3) setTimeout(request, attempts * 160);
+      else onError?.();
     };
     img.onerror = failed;
     img.onload = () => {
@@ -303,8 +304,9 @@ export function makeBattleAssets(
     return pack;
   }
 
+  let mapSurface: HTMLCanvasElement | undefined;
   function bakeMap(img: HTMLImageElement) {
-    if (active && !compact && !plazaBaked) plazaBaked = makeMapCache(img, allocate);
+    if (active && !compact && !plazaBaked) plazaBaked = makeMapCache(img, () => mapSurface ??= create(1, 1));
   }
   let impacts: HTMLImageElement | undefined;
   afterPaint(() => load('./sprites/impact.png', image => {
@@ -316,7 +318,17 @@ export function makeBattleAssets(
     art = image;
     combat?.loadArt(image);
   }));
-  const plazaMap = load('./sprites/plaza_map.jpg', bakeMap);
+  let useWuhan = false;
+  const lake = load('./sprites/plaza_map.jpg', img => { if (!useWuhan) bakeMap(img); });
+  let plazaMap = lake;
+  function setPlaza(wuhan?: HTMLImageElement) {
+    const image = wuhan ?? lake;
+    if (image === plazaMap) return;
+    useWuhan = !!wuhan;
+    plazaMap = image;
+    plazaBaked = null;
+    bakeMap(image);
+  }
   const cartPacks: SpritePack[] = [];
   cartPacks[0] = loadSpritePack(carts[0], ['flash']);
   if (selected && carts[selected]) cartPacks[selected] = loadSpritePack(carts[selected], ['flash']);
@@ -385,6 +397,7 @@ export function makeBattleAssets(
     combat = undefined;
     light = undefined;
     plazaBaked = null;
+    if (mapSurface) mapSurface.width = mapSurface.height = 1;
     for (const canvas of surfaces) canvas.width = canvas.height = 1;
     surfaces.length = 0;
   }
@@ -413,7 +426,8 @@ export function makeBattleAssets(
     guestSprites,
     drawWalker,
     catSprite: guestSprites[6],
-    plazaMap,
+    setPlaza,
+    get plazaMap() { return plazaMap; },
     get plazaBaked() {
       return plazaBaked;
     },

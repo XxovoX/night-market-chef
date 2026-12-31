@@ -157,6 +157,7 @@ export const G = {
   ready: false,
   get light() { return battle.light; },
   get combat() { return battle.combat; },
+  setPlaza(image?: HTMLImageElement) { battle.setPlaza(image); },
   get plazaMap() { return battle.plazaMap; },
   get plazaBaked() { return battle.plazaBaked; },
   get cartPacks() { return battle.cartPacks; },

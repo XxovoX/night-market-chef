@@ -24,6 +24,10 @@
 - **9:16 首页背景图**：
   > Vertical mobile game title screen illustration of Hangzhou West Lake lakeside night market in China, cozy hand-painted Chinese gouache illustration style, crisp dark-brown ink outlines, warm inviting atmosphere. Top one-third is a clean deep indigo night sky with subtle stars left open for UI title space. Midground and background show the shimmering night water of West Lake with glowing Three Pools Mirroring the Moon tiny stone pagodas, a distant silhouette of Broken Bridge, and the iconic illuminated golden Leifeng Pagoda glowing softly on a wooded hill across the lake, framed by drooping willow branches and warm lakeside lanterns. Foreground lower-center on weathered blue-grey cobblestones stands a cozy vintage wooden Chinese street food cart with a red-and-white striped awning, glowing red lanterns, and rising savory steam from a wok and bamboo steamers, with a chubby orange tabby cat wearing a red bandana resting happily on a small straw mat beside the cart. NO people, NO text, NO Chinese characters, NO letters, NO watermark. --ar 9:16
 
+### 第二站 · 武汉江滩夜市
+- 战斗底图保留 1536×1024 原构图。以青灰石板和鹤纹留出整片空场，北侧三成画入江滩石栏、白色渡轮、钢桁梁长江大桥和五层金瓦黄鹤楼。左侧是江汉路红砖街楼，右侧与南侧是户部巷的灯笼、热干面和蒸笼。面摊和渡轮同时供交互标记取景。
+- 首页保留 941×1672 竖幅。深蓝夜空留给标题，左下留给菜单，右下是原来的摊车与橘猫，灶台上换成芝麻酱拌热干面。
+
 ### 后续备选 A：重庆·洪崖洞青石板夜市广场
 > Top-down 2D game battle map background of a famous Chongqing Hongyadong Chinese night-market ancient stone plaza at warm twilight, seamless tileable cozy hand-painted Studio Ghibli / Animal Restaurant gouache illustration style, warm weathered blue-grey flagstone cobblestones with subtle moss and warm golden lantern light pools on the ground, decorative ancient wooden eaves and glowing red paper lanterns subtly framing the very outer edges, warm inviting atmosphere, flat top-down orthographic camera, open walkable central plaza, NO characters, NO stalls in the middle, NO text, NO watermark.
 

@@ -31,6 +31,7 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── assets/scripts/core/types.ts         Thing / Pool / SpatialGrid / Save
   ├── assets/scripts/core/StatPipeline.ts  三乘区伤害、血量曲线、护栏
   ├── assets/scripts/core/EffectBus.ts     五种增益掉落与持续时间
+  ├── assets/scripts/core/WuhanMarket.ts  武汉江风、渡轮、过早摊位
   ├── assets/scripts/core/WeaponEngine.ts  stepWeapons 八把主菜发射
   ├── assets/scripts/data/constants.ts
   ├── assets/scripts/data/ids.ts
@@ -61,6 +62,8 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── web/modals.ts               页面骨架 gameShell
   ├── web/receipt.ts              小票文案与小票 PNG
   ├── web/dash.ts                 三端共用的颠勺手势与落点预览
+  ├── web/city-art.ts             武汉分包、图片加载及换城
+  ├── web/wuhan.ts                三端共用江景、风向和站点绘制
   ├── web/battle-assets.ts        首屏图片重试、地图与变色贴图、战斗图集分档和释放
   ├── web/battle-draw.ts          共用阴影、飘字缓存、预警剔除和屏外箭头
   ├── web/frame-budget.ts         低配判定、内存告警、粒子和清晰度分档
@@ -94,7 +97,8 @@ tests/perf-soak.mjs             640 秒战斗的离屏峰值、脚本堆与绘�
 tests/wx-preview.mjs            微信端浏览器同构逐屏截图脚本（Playwright，390×844）
 settings/v2/packages/project.json 旧 Cocos 750×1334 FIT_WIDTH 设计分辨率
 assets/resources/
-  ├── sprites/                大地图 plaza_map.jpg、首页 home_bg.jpg、摊车/食客/道具贴图
+  ├── wuhan/                 武汉首页 home.jpg、夜市地图 market.jpg，小游戏按需分包
+  ├── sprites/                杭州大地图 plaza_map.jpg、首页 home_bg.jpg、摊车/食客/道具贴图
   ├── sprites/impact.png      八道菜命中和喂饱爆点，3×3 格，每格 192 像素
   ├── sprites/icons/          dish_0..7.png、spice_0..7.png、ui_*.png
   ├── sprites/ui/             三阶手绘卡框 card_silver.png / card_gold.png / card_prism.png
@@ -102,7 +106,7 @@ assets/resources/
   └── fonts/                  离线字体 smiley-sans-subset.woff2 / geist-latin.woff2 / geist-mono-latin.woff2
 ```
 
-- 所有运行时静态资源都用相对路径 `./sprites/...`、`./audio/...`、`./fonts/...`，三端从 `assets/resources/` 打包。网页把音频嵌入脚本供本地直接打开，小游戏复制音频并转换字体。
+- 所有运行时静态资源都用相对路径 `./wuhan/...`、`./sprites/...`、`./audio/...`、`./fonts/...`，三端从 `assets/resources/` 打包。网页把音频嵌入脚本供本地直接打开，小游戏复制音频并转换字体。
 
 ---
 
@@ -190,7 +194,7 @@ assets/resources/
 ## 7. 专项文档分工（按需查阅）
 
 - `EXPANSION_PLAN.md`：核心框架扩充与四阶段重构路线（角色×主菜解耦、增益掉落、Lv.3 秘方、16 调料、全概率海克斯与长线复玩）。
-- `WORLDVIEW.md`：世界观、叙事“三不原则”、首站杭州文案闭环与后续 8 站规划模板。
+- `WORLDVIEW.md`：世界观、叙事“三不原则”、杭州、武汉文案与后续城市规划模板。
 - `UI_DESIGN_SPEC.md`：双字体体系、5 级字号阶梯、暖夜材质、4px 栅格与渲染验收标准。
 - `ART_PROMPTS.md`：中式文旅手绘美术规范与地图/卡框生图提示词。
 - `PROGRESS.md`：已完成玩法/体验盘点与微信小游戏原生客户端进展。

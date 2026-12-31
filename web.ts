@@ -1,3 +1,5 @@
+import { cityArt } from './web/city-art';
+import { drawWuhan } from './web/wuhan';
 import { Steamer, drawStallDetails, lotus } from './web/steamer';
 import { stallLabel, stallRows } from './web/market';
 import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
@@ -252,7 +254,7 @@ export function mountWebGame() {
   const battle = makeBattleAssets(
     webSurface, (src, ready) => requestImage(new Image(), src, ready), CHEF_CARTS, save.chef || 0, compact,
   );
-  const { cartPacks, guestPacks, guestSprites, catSprite, plazaMap } = battle;
+  const { cartPacks, guestPacks, guestSprites, catSprite } = battle;
 
   // 低分辨率全屏光幕离屏缓存（160x280 硬件双线性拉伸铺满全屏，省掉每帧 4 层全屏径向渐变逐像素计算）
   function makeScreenGlowTex(innerRatio: number, stops: [number, string][]): HTMLCanvasElement {
@@ -575,9 +577,23 @@ export function mountWebGame() {
   const danmakuItemEl = $('danmaku-item');
   const buffTextNodes = new Map<string, HTMLElement>();
   const menuOverlay = $('menu-overlay');
-  requestImage(new Image(), './sprites/home_bg.jpg', () => {
-    menuOverlay.style.setProperty('--home-photo', "url('./sprites/home_bg.jpg')");
+  const art = cityArt(() => new Image(), undefined, showToast, () => {
+    menuOverlay.style.setProperty('--home-photo', "url('./wuhan/home.jpg')");
   });
+  let homePath = '';
+  function refreshArt() {
+    const wuhan = 'cityId' in save && save.cityId === 'wuhan';
+    art.select(wuhan);
+    if (!wuhan) battle.setPlaza();
+    const path = wuhan ? './wuhan/home.jpg' : './sprites/home_bg.jpg';
+    if (homePath === path) return;
+    homePath = path;
+    menuOverlay.style.removeProperty('--home-photo');
+    if (wuhan) return;
+    requestImage(new Image(), path, () => {
+      if (homePath === path) menuOverlay.style.setProperty('--home-photo', "url('" + path + "')");
+    }, () => { if (homePath === path) homePath = ''; });
+  }
   const levelOverlay = $('level-overlay');
   const pauseOverlay = $('pause-overlay');
   const victoryOverlay = $('victory-overlay');
@@ -923,6 +939,7 @@ export function mountWebGame() {
 
   function refreshMenu() {
     refreshDay(save);
+    refreshArt();
     $('jar').textContent = jar(save) ? '收小费 +'+jar(save) : '小费罐';
     $('stall-open').textContent = stallLabel(save);
     // 小红书容器展示官方分享与赞赏入口（赞赏需客户端 9.53.3+）
@@ -1266,6 +1283,10 @@ export function mountWebGame() {
   }
 
   function enterBattle(next?: Game) {
+    const owner = game;
+    if (art.waitForMap(() => {
+      if (game === owner && !hidden && !document.querySelector('dialog[open]')) enterBattle(next);
+    })) return;
     fx.reset();
     if (!hidden) battle.prepare(fx.budget.compact);
     sound.unlock();
@@ -1287,6 +1308,7 @@ export function mountWebGame() {
       difficultyIdx,
       save.chef || 0
     );
+    battle.setPlaza(game.marketMap ? art.market : undefined);
     steamer.reset();
     game.onMoment = event => {
       if (prefs.haptics !== false) platform.haptic(event);
@@ -2570,7 +2592,7 @@ export function mountWebGame() {
   }
 
   function drawScene(now: number) {
-    const { combat, light, plazaBaked } = battle;
+    const { combat, light, plazaBaked, plazaMap } = battle;
     const cx = VIEW_W / 2;
     const cy = viewH / 2;
     const mapHalfW = 1280;
@@ -2604,6 +2626,7 @@ export function mountWebGame() {
 
     if (plazaBaked || (plazaMap.complete && plazaMap.naturalWidth > 0)) {
       drawPlaza(ctx, plazaBaked, plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
+      if (game.marketMap) drawWuhan(ctx, game, plazaMap, visL, visR, visT);
       combat.kitchen(ctx, game, warmGlowTex);
     }
 

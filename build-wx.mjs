@@ -96,7 +96,13 @@ for (const [woff, ttf, prevWoff] of fontPairs) {
 }
 
 // 4. 微信小游戏配置
+const district = join(outDir, 'wuhan');
+for (const dir of [outDir, prevDir]) {
+  cpSync(join(resDir, 'wuhan'), join(dir, 'wuhan'), { recursive: true });
+}
+writeFileSync(join(district, 'game.js'), "'use strict';\n");
 const gameJson = {
+  subpackages: [{ name: 'wuhan', root: 'wuhan/' }],
   openDataContext: 'openData',
   deviceOrientation: 'portrait',
   showStatusBar: false,
@@ -169,7 +175,10 @@ function fmt(bytes) {
   return (bytes / 1024).toFixed(1) + ' KB';
 }
 
-const total = dirSize(outDir);
+const extra = dirSize(district);
+const total = dirSize(outDir) - extra;
+console.log('武汉分包 ' + fmt(extra));
+if (extra > 4 * 1024 * 1024) throw Error('武汉分包超过 4MB，请按场景拆分');
 const gameJs = statSync(join(outDir, 'game.js')).size;
 console.log(`微信小游戏工程已生成：dist-wx/（主包 ${fmt(total)}，game.js ${fmt(gameJs)}，AppID=${appid}）`);
 console.log('  ├─ game.js / game.json / project.config.json');

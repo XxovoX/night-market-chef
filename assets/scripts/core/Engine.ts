@@ -1,3 +1,4 @@
+import { WuhanMarket } from './WuhanMarket'
 import {
   HEX_AUGMENTS,
   EMPTY_POT,
@@ -483,6 +484,7 @@ export class Game {
 
   readonly dailyTrial: boolean
   private savedOnce = false
+  readonly marketMap?: WuhanMarket
   private magnetHaste = 0
   onMoment?: (event: 'perfect' | 'blast' | 'evolution' | 'prism' | 'hurt' | 'victory' | 'golden') => void
   // 复用少量反应记录，目标离场后仍能画完，避免对象池复用时尾迹跳到新食客。
@@ -502,6 +504,7 @@ export class Game {
   ) {
     const sw = Math.max(0, Math.min(WEAPON_COUNT - 1, starterWeapon | 0))
     this.starterWeapon = sw
+    if ('cityId' in save && save.cityId === 'wuhan') this.marketMap = new WuhanMarket()
     this.difficulty = Math.max(0, Math.min(DIFFICULTIES.length - 1, difficulty | 0))
     // 普通不额外消耗随机数，保留同种子下的发牌、掉落与战斗节奏。
     this.waveShape = this.difficulty && rand(1) < 0.5 ? 'arc' : 'flank'
@@ -3065,6 +3068,7 @@ export class Game {
         (this.hasHex(27) ? 0.15 : 0) +
         comboSpd +
         streetSpd +
+        (this.marketMap?.tailwind(this, x) ?? 0) +
         (this.starterWeapon === 4 ? 0.06 : 0) +
         (this.pickupSpeedBuff > 0 ? 0.12 : 0) +
         CHARACTERS[this.characterId].moveAdd) *
@@ -3078,6 +3082,7 @@ export class Game {
     const s = ((this.difficulty === 0 ? 232 : 215) * dt * moveMul) / Math.max(1, Math.hypot(x, y))
     p.x = Math.max(-ARENA_HALF_W, Math.min(ARENA_HALF_W, p.x + x * s))
     p.y = Math.max(ARENA_MIN_Y, Math.min(ARENA_MAX_Y, p.y + y * s))
+    this.marketMap?.visit(this)
     const mLen = Math.hypot(x, y) || 1
     this.moveVx = x !== 0 || y !== 0 ? x / mLen : 0
     this.moveVy = x !== 0 || y !== 0 ? y / mLen : 0

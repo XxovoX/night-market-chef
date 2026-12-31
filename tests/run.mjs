@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { build } from 'esbuild';
 import { runInNewContext } from 'node:vm';
 import '../taptap/check-settlement.mjs';
+import { checkWuhanMap } from './wuhan-map.mjs';
 
 // 1. 编译 game.ts 为内存 ESM 模块进行核心玩法全量测试
 const built = await build({
@@ -149,6 +150,8 @@ assert.equal(s2.book[0], true);
 assert.ok(g.bookDamageMul > 1.01, '点亮图鉴应永久提供全局投喂增伤');
 assert.ok(persisted >= 1);
 assert.equal(g.ace, packageNames[0]);
+
+await checkWuhanMap(mod);
 
 // 三端共用输入，按住不释放，拉回或被系统中断时不消耗位移。
 const dashModule = await build({ entryPoints: ['web/dash.ts'], bundle: true, write: false, format: 'esm' });

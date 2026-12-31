@@ -37,6 +37,7 @@ if (existsSync(fontsSrc)) {
   cpSync(fontsSrc, fontsDist, { recursive: true });
 }
 
+cpSync(join(process.cwd(), 'assets', 'resources', 'wuhan'), join(distDir, 'wuhan'), { recursive: true });
 const buildVer = Date.now().toString(36);
 const html = `<!doctype html>
 <html lang="zh-CN">
@@ -59,13 +60,18 @@ const html = `<!doctype html>
 writeFileSync(join(distDir, 'index.html'), html, 'utf8');
 
 try {
-  const entries = ['index.html', 'app.js'];
+  const entries = ['index.html', 'app.js', 'wuhan'];
   if (existsSync(spritesDist)) entries.push('sprites');
   if (existsSync(fontsDist)) entries.push('fonts');
   rmSync(zipPath, { force: true });
   execFileSync('zip', ['-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });
+  if (statSync(zipPath).size > 4 * 1024 * 1024) {
+    console.error('离线包超过 4MB，请检查新增资源');
+    process.exitCode = 1;
+  }
   const sizeKb = (statSync(zipPath).size / 1024).toFixed(1);
   console.log(`构建完成：dist/index.html + dist/app.js（含离线音频）+ sprites + fonts，离线包 dist/night-market-chef-web-mobile.zip (${sizeKb} KB)`);
-} catch {
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
   console.log('构建完成：dist/index.html + dist/app.js（含离线音频）+ sprites + fonts（未检测到 zip 命令，已跳过压缩包生成）');
 }

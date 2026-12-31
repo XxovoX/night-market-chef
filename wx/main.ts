@@ -9,10 +9,11 @@ import { submitGlobal } from './global-rank';
 import { bindPrivacy, privacyVisible, renderPrivacy } from './privacy';
 import { ttHighlight, ttSyncRecording, ttInit, ttShareVideo, ttStartRecording, ttStopRecording, ttSubmitRank } from './tt-platform';
 import { log, renderUpdates, syncFeedback } from './updates';
-import { IS_MINIGAME, IS_TT, IS_WX, miniHost, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
+import { createImage, IS_MINIGAME, IS_TT, IS_WX, miniHost, bindTouch, bindVisibility, getMetrics, initEnv, logicalHeight, refreshMetrics, VIEW_W, type TouchPoint } from './env';
 import { hot, beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
 import { lowEndDevice } from '../web/frame-budget';
-import { initGfx, prepareBattle, releaseBattle } from './gfx';
+import { cityArt } from '../web/city-art';
+import { G, initGfx, prepareBattle, releaseBattle } from './gfx';
 import { clearDrawCaches, drawWorld, type JoyState } from './render';
 import {
   CHARACTERS,
@@ -161,7 +162,11 @@ function persistPrefs() {
   storageSetRaw(PREFS_KEY, JSON.stringify(prefs));
 }
 
+const art = cityArt(() => createImage(), miniHost, toast);
 function refreshMenu() {
+  const wuhan = 'cityId' in save && save.cityId === 'wuhan';
+  art.select(wuhan);
+  if (!wuhan) G.setPlaza();
   let autoReward = 0;
   for (let idx = 0; idx < MILESTONES.length; idx++) {
     const m = MILESTONES[idx];
@@ -190,6 +195,10 @@ function bankBeforeExit() {
   if (earned > 0) toast(`本局 +${earned} 金币已自动入账`);
 }
 function startRun(next?: Game) {
+  const owner = game, screen = modal;
+  if (art.waitForMap(() => {
+    if (!hidden && game === owner && modal === screen) startRun(next);
+  })) return;
   fx.reset();
   if (!hidden) prepareBattle(fx.budget.compact);
   bankBeforeExit();
@@ -207,6 +216,7 @@ function startRun(next?: Game) {
     prefs.difficultyIdx,
     save.chef || 0
   );
+  G.setPlaza(game.marketMap ? art.market : undefined);
   steamer.reset();
   game.onMoment = event => {
     if (prefs.haptics !== false) platform.haptic(event);
@@ -921,6 +931,7 @@ function boot() {
   sound.muted = prefs.muted;
   sound.effectsLevel = prefs.effects ?? 2;
   bgm = new NightMarketBGM();
+  menuHooks.wuhanHome = () => art.home;
   menuHooks.isMuted = () => sound.muted;
   freshHook.has = (i) => freshUnlocked.has(i);
   freshHook.delete = (i) => {

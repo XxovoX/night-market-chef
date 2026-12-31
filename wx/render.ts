@@ -1,3 +1,4 @@
+import { drawWuhan } from '../web/wuhan';
 import { drawStallDetails, lotus } from '../web/steamer';
 import { drawTile, drawPlaza, makeVignette } from '../web/battle-assets';
 import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
@@ -117,6 +118,7 @@ export function drawWorld(o: SceneOpts) {
 
   if (G.plazaBaked || (G.plazaMap && (G.plazaMap.naturalWidth || G.plazaMap.width) > 0)) {
     drawPlaza(ctx, G.plazaBaked, G.plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
+    if (game.marketMap) drawWuhan(ctx, game, G.plazaMap, visL, visR, visT);
     G.combat.kitchen(ctx, game, G.warmGlowTex);
   }
 

@@ -96,16 +96,16 @@ export function drawDim(onTap?: () => void) {
   if (onTap) hot(0, 0, W, ui.H, onTap);
 }
 
-export function drawBackdrop() {
+export function drawBackdrop(wuhan = false) {
   const ctx = ui.ctx;
   ctx.fillStyle = '#0e0b0a';
   ctx.fillRect(0, 0, W, ui.H);
   ctx.save();
-  // 全屏 cover 铺满西湖夜景画卷，彻底解放 75%+ 画面呼吸感
+  // 两城首页共用竖屏画幅。
   const scale = Math.max(W / 576, ui.H / 1024);
   const width = 576 * scale;
   const height = 1024 * scale;
-  drawImg(sprite('sprites/home_bg.jpg'), (W - width) / 2, (ui.H - height) / 2, width, height);
+  drawImg(wuhan ? menuHooks.wuhanHome() : sprite('sprites/home_bg.jpg'), (W - width) / 2, (ui.H - height) / 2, width, height);
   const shade = ctx.createLinearGradient(0, 0, 0, ui.H);
   shade.addColorStop(0, 'rgba(10,9,10,0.72)');
   shade.addColorStop(0.26, 'rgba(10,9,10,0.14)');
@@ -126,6 +126,7 @@ export function drawBackdrop() {
 
 /** 静音状态由 main 注入，用于切换喇叭图标 */
 export const menuHooks = {
+  wuhanHome: (): HTMLImageElement | undefined => undefined,
   isMuted: () => false,
 };
 
@@ -147,7 +148,7 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   const save = a.save;
   const H = ui.H;
   const ctx = ui.ctx;
-  drawBackdrop();
+  drawBackdrop('cityId' in save && save.cityId === 'wuhan');
 
   // 左上角：纯净金币读数（无胶囊、零边框；右上完全留给平台系统胶囊）
   const topY = Math.max(32, ui.safeTop - 10);
