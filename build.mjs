@@ -30,9 +30,9 @@ const bundle = await build({
   outfile: join(distDir, 'app.js'),
 });
 
-// 只转网页中静态引用的透明贴图。按实际引用替换后缀，动态食客和摊车的路径保持不变。
+// 只转网页中静态引用的透明贴图。按实际引用替换后缀，保留预加载的默认摊车。
 let script = bundle.outputFiles[0].text;
-const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact)\.png/g));
+const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact|guest_\w+|wh_\w+|cd_\w+|prop_barrel|cart_\d+)\.png/g));
 rmSync(spritesDist, { recursive: true, force: true });
 cpSync(spritesSrc, spritesDist, { recursive: true });
 for (const src of pngs) {

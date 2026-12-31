@@ -17,12 +17,14 @@ function emptySave(): Save {
     totalBursts: 0,
     mods: MOD_IDS.map(() => 0),
     wuhanBook: WEAPON_IDS.map(() => false),
+    chengduBook: WEAPON_IDS.map(() => false),
     book: Array.from({ length: WEAPON_COUNT }, () => false),
     unlocked: Array.from({ length: WEAPON_COUNT }, () => false),
     claimed: MILESTONE_IDS.map(() => false),
     cityId: 'hangzhou',
     clears: DIFF_IDS.map(() => false),
     wuhanClears: DIFF_IDS.map(() => false),
+    chengduClears: DIFF_IDS.map(() => false),
     chefs: CHARACTER_IDS.map((_, i) => i < 2),
     chef: 0,
     bestCoins: 0,
@@ -105,6 +107,14 @@ export function restore(raw: string | null): Save {
     save.wuhanClears = readIdFlags(data.wuhanClears, DIFF_IDS, v2)
     if (data.cityId === 'wuhan') save.cityId = 'wuhan'
   } else save.stamps = save.stamps.filter(x => !x.endsWith('@wuhan'))
+  if (isCityUnlocked(save, 'chengdu')) {
+    save.chengduClears = readIdFlags(data.chengduClears, DIFF_IDS, v2)
+    save.chengduBook = readIdFlags(data.chengduBook, WEAPON_IDS, v2)
+    if (data.cityId === 'chengdu') save.cityId = 'chengdu'
+  } else save.stamps = save.stamps.filter(x => !x.endsWith('@chengdu'))
+  for (let i = 0; i < WEAPON_COUNT; i++) {
+    if (save.wuhanBook[i] || save.chengduBook[i]) save.unlocked[i] = save.unlocked[7] = true
+  }
   save.lastPrisms = Array.isArray(data.lastPrisms)
     ? data.lastPrisms.filter((x): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0).slice(0, 6)
     : []
@@ -147,11 +157,13 @@ export function serializeSave(s: Save): string {
     mods: modMap,
     book,
     wuhanBook: WEAPON_IDS.filter((_, i) => s.wuhanBook[i]),
+    chengduBook: WEAPON_IDS.filter((_, i) => s.chengduBook[i]),
     unlocked,
     claimed,
     cityId: s.cityId,
     clears,
     wuhanClears: DIFF_IDS.filter((_, i) => s.wuhanClears[i]),
+    chengduClears: DIFF_IDS.filter((_, i) => s.chengduClears[i]),
     chefs,
     buffPicked: s.buffPicked || 0,
     tasteReactions: s.tasteReactions || 0,
@@ -177,7 +189,7 @@ function readStamps(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
   const out: string[] = []
   for (const item of raw) {
-    if (typeof item !== 'string' || !CHARACTER_IDS.some(id => item === id + '@hangzhou' || item === id + '@wuhan')) continue
+    if (typeof item !== 'string' || !CHARACTER_IDS.some(id => item === id + '@hangzhou' || item === id + '@wuhan' || item === id + '@chengdu')) continue
     if (!out.includes(item)) out.push(item)
   }
   return out

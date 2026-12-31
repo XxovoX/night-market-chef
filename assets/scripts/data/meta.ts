@@ -54,6 +54,15 @@ export const WUHAN_DIFFICULTIES = DIFFICULTIES.map((base, i) => {
   return { ...base, hpMul, spdMul, bonus, desc: `胃口×${hpMul} · 移速×${spdMul} · 通关另奖 ${bonus} 金币` }
 })
 
+export const CHENGDU_DIFFICULTIES = DIFFICULTIES.map((base, i) => {
+  const hpMul = [1.21, 1.48, 1.78][i]
+  const spdMul = [1.06, 1.13, 1.19][i]
+  const bonus = [60, 80, 100][i]
+  return { ...base, hpMul, spdMul, bonus, desc: `胃口×${hpMul} · 移速×${spdMul} · 通关另奖 ${bonus} 金币` }
+})
+
+export const cityDifficulty = { hangzhou: DIFFICULTIES, wuhan: WUHAN_DIFFICULTIES, chengdu: CHENGDU_DIFFICULTIES }
+
 export const MEDAL_BUDGET = 800
 export const medalGroups = ['新手开摊','经营成长','操作影帝','风味宗师','武汉夜市']
 export interface IMilestone {
@@ -79,8 +88,8 @@ export const MILESTONES: IMilestone[] = [
   { id: 9, title: '点亮 4 道招牌套餐', target: 4, reward: 120, progress: (s) => learnedRecipes(s) },
   { id: 10, title: '点亮 8 道招牌套餐', target: 8, reward: 120, progress: (s) => learnedRecipes(s) },
   { id: 11, title: '解锁 6 位摊主', target: 6, reward: 120, progress: (s) => s.chefs.filter(Boolean).length },
-  { id: 12, title: '通关进阶档', target: 1, reward: 180, progress: (s) => +(s.clears[1] || s.wuhanClears[1]) },
-  { id: 13, title: '通关地狱档', target: 1, reward: 240, progress: (s) => +(s.clears[2] || s.wuhanClears[2]), stamp: '不夜城销冠' },
+  { id: 12, title: '通关进阶档', target: 1, reward: 180, progress: (s) => +(s.clears[1] || s.wuhanClears[1] || s.chengduClears[1]) },
+  { id: 13, title: '通关地狱档', target: 1, reward: 240, progress: (s) => +(s.clears[2] || s.wuhanClears[2] || s.chengduClears[2]), stamp: '不夜城销冠' },
   { id: 14, title: '单局完美颠勺 5 次', target: 5, reward: 100, progress: (s) => s.market.best[0] },
   { id: 15, title: '单局骑手撞桶 3 次', target: 3, reward: 200, progress: (s) => s.market.best[1], stamp: '骑手克星' },
   { id: 16, title: '单局诱使首领入镜 2 次', target: 2, reward: 180, progress: (s) => s.market.best[2], stamp: '镜头大师' },

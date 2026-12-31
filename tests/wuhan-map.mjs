@@ -80,16 +80,16 @@ export async function checkWuhanMap({ Game, restore }) {
   const settle = () => new Promise(resolve => setImmediate(resolve));
   let starts = 0;
   const start = () => starts++;
-  art.select(false);
+  art.select('hangzhou');
   assert.equal(packages.length, 0);
-  art.select(true);
+  art.select('wuhan');
   art.waitForMap(start);
-  art.select(false);
+  art.select('hangzhou');
   packages[0].success();
   await settle();
   assert.equal(starts, 0);
   assert.equal(art.home, undefined, '返回杭州后旧回调不得覆盖当前首页');
-  art.select(true);
+  art.select('wuhan');
   art.waitForMap(start);
   packages[1].fail();
   await settle();
@@ -103,6 +103,16 @@ export async function checkWuhanMap({ Game, restore }) {
   assert.equal(starts, 1);
   assert.equal(art.market.url, './wuhan/market.jpg');
   assert.equal(art.home.url, './wuhan/home.jpg');
-  art.select(false);
+  art.select('hangzhou');
   assert.equal(art.market, undefined);
+  art.select('wuhan');
+  art.waitForMap(start);
+  art.select('chengdu');
+  art.waitForMap(start);
+  await settle();
+  packages.at(-1).success();
+  await settle();
+  assert.equal(art.market.url, './sprites/cd_stage.png');
+  assert.equal(art.home.url, './sprites/cd_home.png');
+  assert.equal(starts, 2, '武汉迟到的回调不得覆盖成都或重复开摊');
 }

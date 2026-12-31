@@ -1,3 +1,4 @@
+import { connectNightBest } from '../web/market';
 import { cityBook } from '../assets/scripts/game';
 import { receiptStory } from '../web/receipt';
 import { Steamer } from '../web/steamer';
@@ -165,9 +166,8 @@ function persistPrefs() {
 
 const art = cityArt(() => createImage(), miniHost, toast);
 function refreshMenu() {
-  const wuhan = save.cityId === 'wuhan';
-  art.select(wuhan);
-  if (!wuhan) G.setPlaza();
+  art.select(save.cityId);
+  if (save.cityId === 'hangzhou') G.setPlaza();
   let autoReward = 0;
   for (let idx = 0; idx < MILESTONES.length; idx++) {
     const m = MILESTONES[idx];
@@ -217,14 +217,14 @@ function startRun(next?: Game) {
     isDifficultyUnlocked(save, prefs.difficultyIdx) ? prefs.difficultyIdx : 0,
     save.chef || 0
   );
-  G.setPlaza(game.marketMap ? art.market : undefined);
+  G.setPlaza(art.market);
   selectKitchen(game);
   steamer.reset();
   game.onMoment = event => {
     if (prefs.haptics !== false) platform.haptic(event);
     if (IS_TT) ttHighlight(event);
   };
-  if (!next) game.beginService();
+  if (!next) { connectNightBest(game); game.beginService(); }
   game.height = viewH;
   game.enableRevivePrompt = !next && platform.rewardMode('revive') === 'ad';
   if (!game.enableRevivePrompt) game.revivesLeft = 0;
@@ -934,7 +934,7 @@ function boot() {
   sound.muted = prefs.muted;
   sound.effectsLevel = prefs.effects ?? 2;
   bgm = new NightMarketBGM();
-  menuHooks.wuhanHome = () => art.home;
+  menuHooks.cityHome = () => art.home;
   menuHooks.isMuted = () => sound.muted;
   freshHook.has = (i) => freshUnlocked.has(i);
   freshHook.delete = (i) => {

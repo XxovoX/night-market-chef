@@ -111,16 +111,18 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     save.unlocked.fill(true)
     save.chefs.fill(true)
     save.mods.fill(growth)
-    if (growth === 8) { save.book.fill(true); save.wuhanBook.fill(true) }
+    if (growth === 8) { save.book.fill(true); save.wuhanBook.fill(true); save.chengduBook.fill(true) }
   }
-  if (process.argv[2] === 'cities') {
+  const endless = process.argv[2] === 'endless'
+  if (endless || process.argv[2] === 'cities') {
     save.wins = 1
     save.clears.fill(true)
     save.wuhanClears.fill(true)
     save.cityId = cityId
     save.market.started = true
   }
-  const game = new Game(save, () => {}, () => {}, () => {}, starterWeapon, difficulty, characterId)
+  let game = new Game(save, () => {}, () => {}, () => {}, starterWeapon, difficulty, characterId)
+  if (game.cityId !== cityId) throw Error('城市模拟未进入目标关卡')
   game.enableRevivePrompt = revive
   const style = audit?.style
   const desiredWeapons = style ? style[2] : fixedWeapons(characterId, starterWeapon)
@@ -139,13 +141,17 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
   let bossAt = 0
   let bossKill = 0
   let minPreBossHp = game.max
-  for (let frame = 0; frame < 24000 && !game.result; frame++) {
+  let banked, strategies = 0
+  for (let frame = 0; frame < (endless ? 54000 : 24000) && !game.result; frame++) {
     if (game.pendingRevive) {
       game.revive()
       continue
     }
     if (!bossAt && game.hp < minPreBossHp) minPreBossHp = game.hp
-    if (game.nightEvent) game.choose(game.choices[0])
+    if (game.nightEvent) {
+      if (game.endlessRound) strategies++
+      game.choose(game.choices[game.endlessRound ? starterWeapon % 2 : 0])
+    }
     if (game.choices.length) {
       const slotReady = audit?.spice ? !game.chest && !game.hexRound && game.level >= 3 : game.hexRound && game.level === 2
       const force = !injected && slotReady && audit?.force != null
@@ -257,6 +263,16 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
       bossLevel = game.level
     }
     if (bossAt && game.result === '夜市销冠') bossKill = game.overtime
+    if (endless && game.canContinue) {
+      banked = JSON.stringify(save)
+      game = game.continueNight()
+    }
+  }
+  if (endless) {
+    if (banked && banked !== JSON.stringify(save)) throw Error('续局修改了常规存档')
+    if (!Number.isFinite(game.hp + game.fed + game.clock)) throw Error('续局数值异常')
+    return {cityId, starterWeapon, seed, continued: !!banked, cleared: game.nightBest,
+      strategies, seconds: Math.floor(game.clock), fed: game.fed, result: game.result || '到达模拟时限'}
   }
   if (audit?.force != null && !injected) throw Error('没到指定对照轮次')
   return { ...(audit && {p: game.passives, branches: game.weaponBranch, stationary, bellPicks, shape: game.waveShape, combo: game.firstCombo, log: offers, lv: game.level, fed: game.fed, hp: game.hp, minPreBossHp: Math.round(minPreBossHp), w: game.weapons}), unfinished: !game.result, win: game.result === '夜市销冠', bossAt, bossLevel, bossKill, coins: game.coins, buffs: Object.values(buffDrops).reduce((a, b) => a + b, 0), buffSources: buffDrops, time: game.clock }
@@ -289,10 +305,14 @@ function summarize(rows) {
 const batch = (difficulty, characterId, starterWeapon, count, seedBase) => Array.from({ length: count }, (_, i) => runOne(difficulty, characterId, starterWeapon, (seedBase + i) >>> 0))
 
 // 同一批角色、主菜与随机种子对照。audit hex 为隔离实验，强制首轮指定卡，不估计自然选取率。
-if (process.argv[2] === 'cities') {
+if (process.argv[2] === 'endless') {
+  for (const city of ['chengdu','wuhan','hangzhou']) {
+    for (const starter of [0, 1, 2, 3]) console.log(JSON.stringify(runOne(0, 0, starter, 100, 8, false, null, city)))
+  }
+} else if (process.argv[2] === 'cities') {
   const [growth = 8, repeats = 4] = process.argv.slice(3).map(Number)
   for (const difficulty of [0, 1, 2]) {
-    for (const cityId of ['hangzhou', 'wuhan']) {
+    for (const cityId of ['hangzhou', 'wuhan', 'chengdu']) {
       const rows = Array.from({ length: repeats * WEAPON_COUNT }, (_, i) =>
         runOne(difficulty, 0, i % WEAPON_COUNT, 100 + Math.floor(i / WEAPON_COUNT), growth, false, null, cityId))
       console.log(JSON.stringify({cityId, difficulty, growth, runs: rows.length,

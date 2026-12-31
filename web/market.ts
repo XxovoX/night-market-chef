@@ -1,9 +1,19 @@
-import { CITY_CHAPTERS, cityClears, WUHAN_DIFFICULTIES, WUHAN_ORDER, isCityUnlocked, CHARACTERS, MILESTONES, Save, giftLabel, jar, medalGroups, orders } from '../assets/scripts/game'
+import { type Game, CITY_CHAPTERS, cityClears, seasonInfo, seasonPrizes, cityDifficulty, WUHAN_ORDER, isCityUnlocked, CHARACTERS, MILESTONES, Save, giftLabel, jar, medalGroups, orders } from '../assets/scripts/game'
 
 export function stallRows(s: Save) {
   const m = s.market
   const rows: { title: string; value: string; head?: boolean; done?: boolean; choose?: number }[] = []
   const head = (title: string, value = '') => rows.push({ title, value, head: true })
+  const season = seasonInfo(m)
+  head('赛季 · ' + season.name, '含今日还剩 ' + season.left + ' 天')
+  rows.push({ title: '任选三项盖本季小票章', value: Math.min(season.done, 3) + ' / 3' })
+  season.list.forEach(([title, target], i) => {
+    rows.push({ title, value: m.season[i] + ' / ' + target, done: m.season[i] >= target })
+  })
+  for (const [step, reward] of seasonPrizes) {
+    const done = season.done >= step
+    rows.push({ title: '完成 ' + step + ' 项 · +' + reward + ' 金币', value: done ? '已入账' : '达成自动入账', done })
+  }
   head('打烊小费罐', jar(s) + ' / 240')
   rows.push({ title: '离线每小时 20 金币', value: '最多存 12 小时' })
   head('今日委托', '重随券 ×' + m.tickets)
@@ -67,7 +77,7 @@ export function stallRows(s: Save) {
 
 export function stallLabel(s: Save) {
   const m = s.market
-  return m.starter && m.gifts < 7 && m.giftDay < m.day ? '领开摊礼' : '今日委托'
+  return m.starter && m.gifts < 7 && m.giftDay < m.day ? '赛季领礼' : '赛季委托'
 }
 
 export function cityRows(s: Save) {
@@ -76,11 +86,26 @@ export function cityRows(s: Save) {
     const current = city.id === s.cityId
     const cleared = cityClears(s, city.id).filter(Boolean).length
     const title = city.city + ' · ' + city.mapName
-    const status = !open ? '通关杭州解锁' : current ? '当前' : '前往'
+    const status = !open ? '通关' + CITY_CHAPTERS[city.order - 2].city + '解锁' : current ? '当前' : '前往'
     const progress = city.dish + (open ? (cleared ? ' · 已通关 ' + cleared + ' 档' : ' · 尚未通关') : '')
-    const detail = city.id === 'wuhan'
-      ? '普通、进阶、地狱通关另奖 ' + WUHAN_DIFFICULTIES.map(d => d.bonus).join(' / ') + ' 金币'
+    const detail = city.id !== 'hangzhou'
+      ? '普通、进阶、地狱通关另奖 ' + cityDifficulty[city.id].map(d => d.bonus).join(' / ') + ' 金币'
       : '通关普通、进阶，依次解锁更高难度'
     return { id: city.id, open, current, title, status, progress, detail }
   })
+}
+
+// 正常榜单只保留常规局。每击败一次返场首领立即保存，不依赖收摊。
+export function connectNightBest(g: Game) {
+  const key = 'night_market_chef_endless_' + g.cityId + '_' + g.difficulty;
+  try {
+    const best = Number(localStorage.getItem(key));
+    if (Number.isSafeInteger(best) && best > 0) g.nightBest = best;
+  } catch { /* 存储不可用时仍能继续营业 */ }
+  g.onNightRecord = cleared => {
+    try {
+      const previous = Number(localStorage.getItem(key));
+      if (!Number.isSafeInteger(previous) || previous < cleared) localStorage.setItem(key, String(cleared));
+    } catch { /* 保留本局成绩 */ }
+  };
 }
