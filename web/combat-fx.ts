@@ -838,21 +838,26 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       sh / 2,
     );
   }
-  // 每帧仍按弹道年龄取摆动相位。仅武汉首次发射时准备，普通与进化各占四行。
+  // 每帧仍按弹道年龄取摆动相位。同一时间只用一种等级，进化或重开时复用原画布。
   let noodleSheet: HTMLCanvasElement | undefined;
+  let noodleEvo: boolean | undefined;
   function noodles(ctx: Brush, evo: boolean, age: number) {
     const scale = compact ? 1 : 1.5;
     const w = 80 * scale, h = 28 * scale;
     if (!noodleSheet) {
-      const sheet = createSurface ? createSurface(w * 8, h * 8) : document.createElement('canvas');
-      if (!createSurface) { sheet.width = w * 8; sheet.height = h * 8; }
-      const brush = sheet.getContext('2d')!;
+      noodleSheet = createSurface ? createSurface(w * 8, h * 4) : document.createElement('canvas');
+      if (!createSurface) { noodleSheet.width = w * 8; noodleSheet.height = h * 4; }
+    }
+    if (noodleEvo !== evo) {
+      const brush = noodleSheet.getContext('2d')!;
+      brush.clearRect(0, 0, noodleSheet.width, noodleSheet.height);
+      brush.save();
       brush.scale(scale, scale);
-      for (let i = 0; i < 64; i++) {
+      for (let i = 0; i < 32; i++) {
         brush.save();
         brush.translate((i % 8) * 80 + 62, Math.floor(i / 8) * 28 + 14);
-        brush.strokeStyle = i >= 32 ? '#fff4a5' : '#ffb43b';
-        brush.lineWidth = i >= 32 ? 5 : 3;
+        brush.strokeStyle = evo ? '#fff4a5' : '#ffb43b';
+        brush.lineWidth = evo ? 5 : 3;
         brush.beginPath();
         for (let j = -1; j <= 1; j++) {
           const y = j * 6, wobble = sin(i * TAU / 32 + j) * 11;
@@ -860,12 +865,13 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           brush.bezierCurveTo(-44, y + wobble, -25, y - wobble, 6, y);
         }
         brush.stroke();
-        if (i >= 32) star(brush, 6, 0, 9, cream);
+        if (evo) star(brush, 6, 0, 9, cream);
         brush.restore();
       }
-      noodleSheet = sheet;
+      brush.restore();
+      noodleEvo = evo;
     }
-    const frame = (Math.round(age * 28 * 32 / TAU) & 31) + (evo ? 32 : 0);
+    const frame = Math.round(age * 28 * 32 / TAU) & 31;
     ctx.drawImage(noodleSheet, (frame % 8) * w, Math.floor(frame / 8) * h, w, h, -62, -14, 80, 28);
   }
   function orbit(

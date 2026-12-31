@@ -339,17 +339,19 @@ function checkDraws() {
   const target = new Proxy(ctx, {
     get(o, key) { return key === 'drawImage' ? (_, x, y) => frames.push(x + ',' + y) : o[key]; },
   });
-  for (const level of [1, 6]) {
+  for (const level of [1, 6, 1]) {
     wh.weapons[0] = level;
+    fills = 0;
     combat.air(target, wh, [], ...view);
     assert.equal(canvases, warm + 3, '武汉普通和进化面束应复用一张图集');
+    assert.equal(fills, level === 6 ? 32 : 0, '仅进化时为每帧绘制星芒，重开局后应恢复普通面束');
     paths = 0;
     frames.length = 0;
     combat.air(target, wh, [], ...view);
     assert.equal(paths, 0, '热干面齐射不可逐束重画曲线或星芒');
     assert.equal(frames.length, 65, '齐射时每束热干面都应保留');
     assert.ok(new Set(frames).size > 16, '热干面的摆动应随弹道年龄变化');
-    assert.ok(frames.every(f => (Number(f.split(',')[1]) >= 168) === (level === 6)), '进化前后不能混用普通和星芒面束');
+    assert.ok(frames.every(f => Number(f.split(',')[1]) < 168), '重新绘制后应只采样当前等级的四行面束');
   }
 }
 
