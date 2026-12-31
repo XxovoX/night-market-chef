@@ -1,4 +1,4 @@
-import { afterPaint, makeSheet, drawTile, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
+import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
 import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { lowEndDevice } from './web/frame-budget';
 import { setupUpdates } from './web/updates';
@@ -2503,33 +2503,8 @@ export function mountWebGame() {
     const visT = camY - viewH / 2;
     const visB = camY + viewH / 2;
 
-    // 0. 杭州西湖湖滨亲水广场大地图（预暗化离屏缓存，省掉每帧整屏百万像素 alpha 混合 fillRect）
-    const mapSrc: CanvasImageSource | null =
-      plazaBaked ?? (plazaMap.complete && plazaMap.naturalWidth > 0 ? plazaMap : null);
-    if (mapSrc) {
-      const bx0 = Math.max(-mapHalfW, visL - 80);
-      const bx1 = Math.min(mapHalfW, visR + 80);
-      const by0 = Math.max(-mapHalfH, visT - 80);
-      const by1 = Math.min(mapHalfH, visB + 80);
-      const iw = plazaBaked ? plazaBaked.width : plazaMap.naturalWidth;
-      const ih = plazaBaked ? plazaBaked.height : plazaMap.naturalHeight;
-      const sw = ((bx1 - bx0) / (mapHalfW * 2)) * iw;
-      const sh = ((by1 - by0) / (mapHalfH * 2)) * ih;
-      ctx.drawImage(
-        mapSrc,
-        ((bx0 + mapHalfW) / (mapHalfW * 2)) * iw,
-        ((by0 + mapHalfH) / (mapHalfH * 2)) * ih,
-        sw,
-        sh,
-        bx0,
-        by0,
-        bx1 - bx0,
-        by1 - by0
-      );
-      if (!plazaBaked) {
-        ctx.fillStyle = 'rgba(14, 10, 22, 0.24)';
-        ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
-      }
+    if (plazaBaked || (plazaMap.complete && plazaMap.naturalWidth > 0)) {
+      drawPlaza(ctx, plazaBaked, plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
       ctx.drawImage(warmGlowTex, game.player.x - 190, game.player.y - 190, 380, 380);
     }
 
@@ -2766,9 +2741,9 @@ export function mountWebGame() {
       const flipX = ready && game.player.x < e.x ? -1 : 1;
       const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
       if (!base) ctx.save();
-      guestPose(ctx, e, game, flipX, base);
-
-      if (ready) {
+      const walking = base && battle.drawWalker(ctx, e, game, flipX, base);
+      if (!walking) guestPose(ctx, e, game, flipX, base);
+      if (ready && !walking) {
         const size = e.r * 2.55;
         const imgSrc: CanvasImageSource =
           e.flash > 0
@@ -2779,7 +2754,7 @@ export function mountWebGame() {
                 ? (pack?.slow ?? sp)
                 : sp;
         drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
-      } else {
+      } else if (!ready) {
         // 橘猫（无贴图回退/手绘风）
         ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
         ctx.strokeStyle = '#241218';

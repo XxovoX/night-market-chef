@@ -1,4 +1,4 @@
-import { drawTile, makeVignette } from '../web/battle-assets';
+import { drawTile, drawPlaza, makeVignette } from '../web/battle-assets';
 import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
 /**
  * 局内世界渲染 + 屏外目标箭头 + 首页灯笼：由 web.ts 的 drawScene 移植到微信 Canvas 2D，
@@ -114,22 +114,8 @@ export function drawWorld(o: SceneOpts) {
   const visT = camY - viewH / 2;
   const visB = camY + viewH / 2;
 
-  // 0. 西湖湖滨大地图
-  const mapSrc: any = G.plazaBaked ?? (G.plazaMap && (G.plazaMap.naturalWidth || G.plazaMap.width) > 0 ? G.plazaMap : null);
-  if (mapSrc) {
-    const bx0 = Math.max(-mapHalfW, visL - 80);
-    const bx1 = Math.min(mapHalfW, visR + 80);
-    const by0 = Math.max(-mapHalfH, visT - 80);
-    const by1 = Math.min(mapHalfH, visB + 80);
-    const iw = mapSrc.naturalWidth || mapSrc.width;
-    const ih = mapSrc.naturalHeight || mapSrc.height;
-    const sw = ((bx1 - bx0) / (mapHalfW * 2)) * iw;
-    const sh = ((by1 - by0) / (mapHalfH * 2)) * ih;
-    ctx.drawImage(mapSrc, ((bx0 + mapHalfW) / (mapHalfW * 2)) * iw, ((by0 + mapHalfH) / (mapHalfH * 2)) * ih, sw, sh, bx0, by0, bx1 - bx0, by1 - by0);
-    if (!G.plazaBaked) {
-      ctx.fillStyle = 'rgba(14, 10, 22, 0.24)';
-      ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
-    }
+  if (G.plazaBaked || (G.plazaMap && (G.plazaMap.naturalWidth || G.plazaMap.width) > 0)) {
+    drawPlaza(ctx, G.plazaBaked, G.plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
     ctx.drawImage(G.warmGlowTex, game.player.x - 190, game.player.y - 190, 380, 380);
   }
 
@@ -337,12 +323,13 @@ export function drawWorld(o: SceneOpts) {
     const flipX = ready && game.player.x < e.x ? -1 : 1;
     const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
     if (!base) ctx.save();
-    guestPose(ctx, e, game, flipX, base);
-    if (ready) {
+    const walking = base && G.drawWalker?.(ctx, e, game, flipX, base);
+    if (!walking) guestPose(ctx, e, game, flipX, base);
+    if (ready && !walking) {
       const size = e.r * 2.55;
       const imgSrc = e.flash > 0 ? (pack && pack.flash) || sp : e.fire > 0 ? (pack && pack.fire) || sp : e.slow > 0 ? (pack && pack.slow) || sp : sp;
       drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
-    } else {
+    } else if (!ready) {
       ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
       ctx.strokeStyle = '#241218';
       ctx.lineWidth = 3;

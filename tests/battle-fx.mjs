@@ -1,7 +1,7 @@
 // 抖音小游戏同构包。固定时钟和构筑，跑真实战斗循环，留出可逐帧对比的画面。
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
@@ -14,7 +14,8 @@ try {
     stdin: {
       resolveDir: process.cwd(),
       contents: `import {makeCombatFx, combatRects} from './web/combat-fx';
-      Object.assign(window, {makeCombatFx, combatRects});`,
+      import {makeBattleAssets, webSurface} from './web/battle-assets';
+      Object.assign(window, {makeCombatFx, combatRects,makeBattleAssets, webSurface});`,
     },
     bundle: true,
     write: false,
@@ -51,6 +52,39 @@ try {
       }
     }
   });
+  // 镜头跨过缓存边界、来回和斜向移动，再改变屏幕比例，与同尺寸的整图采样逐像素比较。
+  await check.evaluate(async (data) => {
+    const image = new Image();
+    image.src = 'data:image/jpeg;base64,' + data;
+    await image.decode();
+    const battle = makeBattleAssets(webSurface, (src, ready) => {
+      if (src.endsWith('plaza_map.jpg')) ready(image);
+      return image;
+    }, ['cart'], 0, false);
+    const width = 585;
+    for (const height of [1266, 779, 1266]) {
+      const actual = webSurface(width, height).getContext('2d', { willReadFrequently: true });
+      const expected = webSurface(width, height).getContext('2d', { willReadFrequently: true });
+      for (const [x, y] of [[0, 0], [-700, -300], [-750, -360], [-1412, -484], [-600, -121], [0, 0]]) {
+        actual.setTransform(0.78, 0, 0, 0.78, x + 998.4, y + 631.8);
+        if (!battle.plazaBaked(actual, 1280, 810)) throw Error('常见竖屏应使用地图缓存');
+        expected.drawImage(image, x, y, 1997, 1264);
+        expected.fillStyle = 'rgba(14, 10, 22, 0.24)';
+        expected.fillRect(x, y, 1997, 1264);
+        const pixels = actual.getImageData(0, 0, width, height).data;
+        const ref = expected.getImageData(0, 0, width, height).data;
+        // 不同裁切原点的双线性插值存在少量舍入差异，逐点限制峰值并核对整屏误差。
+        let total = 0;
+        for (let i = 0; i < ref.length; i++) {
+          const delta = Math.abs(pixels[i] - ref[i]);
+          if (delta > 3 || (i % 4 === 3 && delta)) throw Error('地图滚动出现接缝或残留 ' + [x, y, i]);
+          total += delta;
+        }
+        if (total / ref.length > 0.001) throw Error('地图缓存与整图采样不一致 ' + [x, y]);
+      }
+    }
+    battle.release();
+  }, readFileSync('assets/resources/sprites/plaza_map.jpg').toString('base64'));
   await check.close();
   const errors = [];
   for (const width of [390, 1280]) {

@@ -1,4 +1,4 @@
-// 本地画布压力复测。仅读回一个像素等待绘制完成，不生成截图。
+// --hotpot 增加交错和同步落地。默认读回一像素等待绘制完成，--raf 单独测浏览器帧间隔。
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
@@ -7,11 +7,12 @@ const bundle = await build({
   stdin: {
     resolveDir: process.cwd(),
     contents: `
+import {HOTPOT_FLIGHT} from './assets/scripts/data/constants'
 import {Game,restore} from './assets/scripts/game'
 import {FxPool} from './assets/scripts/polish'
 import {initGfx,G,prepareBattle} from './wx/gfx'
 import {drawWorld} from './wx/render'
-Object.assign(window,{Game,restore,FxPool,initGfx,G,prepareBattle,drawWorld})
+Object.assign(window,{HOTPOT_FLIGHT,Game,restore,FxPool,initGfx,G,prepareBattle,drawWorld})
 `,
   },
   bundle: true,
@@ -84,7 +85,8 @@ try {
   const results = [];
   // 定位模式只做逐层对照。默认验收场景仍严格核对实体、粒子、像素与调用预算。
   const profile = process.argv.includes('--layers');
-  const cases = profile
+  const raf = process.argv.includes('--raf');
+  const cases = process.argv.includes('--hotpot') ? ['full', 'volley', 'landing'] : profile
     ? ['full', 'noText', 'noSoup', 'noGuests', 'noSkewers', 'moving', 'changing', 'full']
     : process.argv.includes('--original') ? ['full'] : ['full', 'compact'];
   for (const scenario of cases) {
@@ -93,7 +95,7 @@ try {
       await page.evaluate(() => prepareBattle(true));
       await page.waitForFunction(() => !G.plazaBaked && G.guestPacks.every((p) => p.flash?.width === 72));
     }
-    const result = await page.evaluate(({ms, scenario}) => {
+    const result = await page.evaluate(async ({ms, scenario, raf}) => {
       let seed = 21;
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
       const g = new Game(restore(null)),
@@ -142,12 +144,18 @@ try {
         g.texts.items.length,
       ];
       window.peak && Object.assign(window.peak, { heap: 0, offscreen: 0, totalPixels: 0 });
+      const volley = scenario === 'volley', landing = scenario === 'landing';
+      const phases = {};
       const submit = [],
         flush = [];
-      for (let i = 0; i < 155; i++) {
+      const total = volley ? 300 : 120;
+      let previousFrame = 0;
+      for (let i = -35; i < total; i++) {
+        const frame = raf ? await new Promise(requestAnimationFrame) : 0;
+        let phase = 'steady';
         o.now += 16;
         g.spin += 0.05;
-        if (scenario === 'moving' || scenario === 'changing') {
+        if (volley || landing || scenario === 'moving' || scenario === 'changing') {
           for (const q of g.shots.items) {
             q.age += 1 / 60;
             q.angle += 0.025;
@@ -158,19 +166,44 @@ try {
           }
           if (scenario === 'changing') {
             for (let j = 0; j < g.texts.items.length; j++)
-              g.texts.items[j].label = String(1000 + i * 32 + j);
+              g.texts.items[j].label = String(1000 + (i + 35) * 32 + j);
+          }
+        }
+        if (volley || landing) {
+          // 两批九宫格交错，五秒循环。额外用同步落锅连续覆盖溅射的每一帧。
+          g.player.x = 42 * Math.sin(i / 29);
+          for (let j = 0; j < 18; j++) {
+            const q = g.shots.items[j];
+            const age = landing
+              ? HOTPOT_FLIGHT + ((i + 40) % 20) * 0.016
+              : ((i + 300 + (j < 9 ? 0 : 150)) % 300) / 60;
+            q.age = age;
+            q.life = 5 - age;
+            q.mark = (j % 9) % 2;
+            q.sx = j < 9 ? -92 : 92;
+            q.sy = 0;
+            q.tx = q.sx + ((j % 3) - 1) * 155;
+            q.ty = (Math.floor((j % 9) / 3) - 1) * 155;
+            const u = Math.min(1, age / HOTPOT_FLIGHT);
+            q.x = q.sx + (q.tx - q.sx) * u;
+            q.y = q.sy + (q.ty - q.sy) * u;
+            if (age < HOTPOT_FLIGHT) phase = 'flight';
+            else if (age < HOTPOT_FLIGHT + 0.32) phase = 'splash';
+            else if (q.life < 0.42) phase = 'fade';
           }
         }
         const a = performance.now();
         drawWorld(o);
         const b = performance.now();
-        ctx.getImageData(0, 0, 1, 1);
+        if (!raf) ctx.getImageData(0, 0, 1, 1);
         const end = performance.now();
         window.sampleMemory?.();
-        if (i >= 35) {
+        if (i >= 0) {
           submit.push(b - a);
-          flush.push(end - a);
+          flush.push(raf ? frame - previousFrame : end - a);
+          if (volley && !raf) (phases[phase] ??= []).push(end - a);
         }
+        previousFrame = frame;
       }
       let previous,
         switches = 0;
@@ -254,7 +287,7 @@ try {
       const stats = (values) => {
         const a = values.slice();
         a.sort((x, y) => x - y);
-        return [a[59], a[113], a[118]].map((x) => +x.toFixed(2));
+        return [0.5, 0.95, 0.99].map((p) => +a[Math.ceil(p * a.length) - 1].toFixed(2));
       };
       return {
         scenario, ms,
@@ -263,6 +296,13 @@ try {
         paints,
         area: Math.round(area),
         peakBytes: window.peak,
+        ...(raf ? {
+          fps: +(1000 * flush.length / flush.reduce((sum, n) => sum + n, 0)).toFixed(2),
+          longIntervals: flush.filter((n) => n > 25).length,
+        } : {
+          overBudget: flush.filter((n) => n > 1000 / 60).length,
+          phases: Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, stats(v)])),
+        }),
         stalled: flush.filter((ms) => ms > 33).length,
         frames: flush.length,
         switches,
@@ -271,14 +311,14 @@ try {
         images,
         submit: stats(submit),
         samples: flush,
-        flush: stats(flush),
+        [raf ? 'intervals' : 'flush']: stats(flush),
         particles: fx.list.length,
       };
-    }, {ms, scenario});
+    }, {ms, scenario, raf});
     const { samples, ...summary } = result;
     console.log(JSON.stringify(summary));
     if (process.argv.includes('--samples')) console.log(JSON.stringify(samples.map((n) => +n.toFixed(6))));
-    if (['full', 'compact'].includes(scenario)) results.push(result);
+    if (['full', 'compact', 'volley', 'landing'].includes(scenario)) results.push(result);
   }
   for (const result of results) {
     const slow = result.ms > 23;
@@ -288,6 +328,11 @@ try {
       slow ? [410, 887, 72] : [585, 1266, 220],
       '不得通过降低画布分辨率或减少粒子来满足预算',
     );
+    if (result.scenario === 'volley' || result.scenario === 'landing') {
+      assert.ok(result.images >= 845 && result.ops <= 2100, '落锅时请复核实体、特效与绘制次数');
+      if (memory) assert.ok(result.peakBytes.offscreen < 26 * 1048576, '火锅离屏缓存超过预算');
+      continue;
+    }
     assert.ok(result.ops <= (slow ? 1600 : 1900), '满屏绘制调用超出预算，请检查食客变换、阴影与火星路径');
     assert.ok(result.area < (slow ? 6400000 : 6500000), '贴图目标矩形总面积回升，请检查透明留边');
     assert.ok(result.images >= (slow ? 689 : 845), '满屏贴图减少，请检查是否漏画或提前降档');
@@ -296,6 +341,7 @@ try {
       assert.ok(result.peakBytes.offscreen < (slow ? 11 : 26) * 1048576, '离屏画布超过长测预算');
       continue;
     }
+    if (raf) continue;
     assert.ok(result.flush[1] < (slow ? 20 : 25), '画布复测超时，请在空闲机器上复测并排查重复绘制');
   }
 } finally {

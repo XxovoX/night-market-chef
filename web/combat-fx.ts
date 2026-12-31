@@ -7,6 +7,27 @@ type Ink = string | CanvasGradient;
 const { sin, cos, PI, min, max } = Math;
 const cream = '#fff9c9';
 
+// 沿原笔触的连续曲线取切线，保留两端尖角及中点宽度。
+function sprayCurl(path: Path2D, a: number, sweep: number, start: number, end: number, width: number) {
+  const n = 4;
+  path.moveTo(cos(a) * start, sin(a) * start);
+  for (const dir of [1, -1]) {
+    let cx = 0, cy = 0;
+    for (let j = 0; j <= n; j++) {
+      const u = dir > 0 ? j / n : 1 - j / n;
+      const angle = a + sweep * u;
+      const radius = start + (end - start) * u + dir * width * sin(u * PI) * 0.5;
+      const dr = end - start + dir * width * PI * cos(u * PI) * 0.5;
+      const x = cos(angle) * radius, y = sin(angle) * radius;
+      const dx = (cos(angle) * dr - y * sweep) * dir / (3 * n);
+      const dy = (sin(angle) * dr + x * sweep) * dir / (3 * n);
+      if (j) path.bezierCurveTo(cx, cy, x - dx, y - dy, x, y);
+      cx = x + dx;
+      cy = y + dy;
+    }
+  }
+}
+
 // 弧形笔触，两端收尖。只在初始化图集时采样轮廓。
 function curl(c: Brush, ink: Ink, a: number, sweep: number, start: number, end: number, width: number) {
   c.beginPath();
@@ -201,11 +222,22 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       oval(g, cream, cos(a) * 85, sin(a) * 85, 3);
     }
   });
+  // 溅射只在锅沿有像素。复用同一组笔触的轮廓，避免旋转整张透明方图。
+  const spray = !compact && typeof Path2D === 'function' && typeof Path2D.prototype?.bezierCurveTo === 'function'
+    ? new Path2D() : undefined;
   const splash = tile(3, (g) => {
     for (let i = 0; i < 11; i++) {
       const a = (i * TAU) / 11;
-      curl(g, cream, a, 0.35, 62, 97 + (i % 3) * 10, 9);
-      oval(g, cream, cos(a) * 110, sin(a) * 110, 2 + (i % 3));
+      const x = cos(a) * 110, y = sin(a) * 110, r = 2 + (i % 3);
+      const reach = 97 + (i % 3) * 10;
+      if (spray) {
+        sprayCurl(spray, a, 0.35, 62, reach, 9);
+        spray.moveTo(x + r, y);
+        spray.arc(x, y, r, 0, TAU);
+        sprayCurl(spray, a, 0.55, 82, 92, 6);
+      }
+      curl(g, cream, a, 0.35, 62, reach, 9);
+      oval(g, cream, x, y, r);
       curl(g, cream, a, 0.55, 82, 92, 6);
     }
   });
@@ -349,6 +381,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       paint(c, i ? 9 : 8, i ? 128 : 640, 384, 216);
     }
     c.restore();
+    for (const slot of warnings) if (slot) slot.angle = -1;
     for (const rim of rims) if (rim) rim.pixels = 0;
   }
 
@@ -510,7 +543,12 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     }
     if (impact < 1) {
       ctx.globalAlpha = fade * (1 - impact) * (evo ? 0.55 : 1);
-      splash(ctx, 0, 0, 2.45 * r * splashMul * (0.54 + 0.56 * (1 - (1 - impact) ** 3)));
+      const extent = 2.45 * r * splashMul * (0.54 + 0.56 * (1 - (1 - impact) ** 3));
+      if (spray && groundMatrix && extent * groundMatrix.a > 184) {
+        ctx.scale(extent / 256, extent / 256);
+        ctx.fillStyle = cream;
+        ctx.fill(spray);
+      } else splash(ctx, 0, 0, extent);
     }
     if (compact) {
       ctx.restore();
@@ -549,16 +587,51 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     }
     ctx.restore();
   }
-  function toss(ctx: Brush, q: Thing, evo: boolean, l: number, t: number, r: number, b: number) {
+  // 同批落点共享这一帧的旋转和缩放。两色分开，不复用上一帧，也不改变落点层次。
+  type Warning = { canvas: HTMLCanvasElement; angle: number; size: number };
+  const warnings: Warning[] = [];
+  function drawWarning(ctx: Brush, q: Thing, u: number, cool: boolean, base?: DOMMatrix) {
+    const paintWave = cool ? mint : gold;
+    const angle = u * PI;
+    const size = q.r * 2.42 * (1.25 - u * 0.25);
+    const side = base ? 2 * Math.ceil(q.r * 2.42 * 1.25 * base.a / 2 + 2) : 0;
+    if (!base || compact || base.a !== base.d || side <= 0 || side > 480) {
+      ctx.translate(q.tx, q.ty);
+      ctx.rotate(angle);
+      paintWave(ctx, 0, 0, size);
+      return;
+    }
+    const index = cool ? 1 : 0;
+    const slot = warnings[index] ??= {
+      canvas: createSurface ? createSurface(1, 1) : document.createElement('canvas'),
+      angle: -1, size: 0,
+    };
+    const { canvas } = slot;
+    const pixels = size * base.a;
+    if (slot.angle !== angle || slot.size !== pixels || canvas.width !== side) {
+      if (canvas.width !== side) canvas.width = canvas.height = side;
+      const brush = canvas.getContext('2d')!;
+      brush.clearRect(0, 0, side, side);
+      brush.save();
+      brush.translate(side / 2, side / 2);
+      brush.rotate(angle);
+      paintWave(brush, 0, 0, pixels);
+      brush.restore();
+      slot.angle = angle;
+      slot.size = pixels;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(canvas, Math.round(base.e + q.tx * base.a) - side / 2,
+      Math.round(base.f + q.ty * base.d) - side / 2);
+  }
+  function toss(ctx: Brush, q: Thing, evo: boolean, l: number, t: number, r: number, b: number, base?: DOMMatrix) {
     const u = q.age / HOTPOT_FLIGHT;
     const cool = q.mark === 1;
     const pad = q.r * 1.52 + 8;
     if (q.tx >= l - pad && q.tx <= r + pad && q.ty >= t - pad && q.ty <= b + pad) {
       ctx.save();
-      ctx.translate(q.tx, q.ty);
-      ctx.rotate(u * PI);
       ctx.globalAlpha = (0.2 + 0.55 * u) * (evo ? 0.43 : 1);
-      (cool ? mint : gold)(ctx, 0, 0, q.r * 2.42 * (1.25 - u * 0.25));
+      drawWarning(ctx, q, u, cool, base);
       ctx.restore();
     }
     const x = q.x,
@@ -762,7 +835,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           batch = false;
         }
         if (q.kind === 2) {
-          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b);
+          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b, base);
           continue;
         }
         const pad = q.kind === 0 ? 96 : q.kind === 4 ? q.r * 1.9 + 8 : q.r + 116;

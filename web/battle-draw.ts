@@ -46,7 +46,7 @@ export function drawShadows(
     if (e.life <= 0 || (orbs ? e.kind > 1 : e.leave > 0)) continue;
     if (e.x < left - 60 || e.x > right + 60 || e.y < top - 75 || e.y > bottom + 12) continue;
     const big = e.power >= 8;
-    const lift = !orbs && e.kind !== 8 && Math.floor((e.age * 6.2 + e.id * 0.7) % 2) === 0;
+    const lift = !orbs && e.kind !== 8 && walkStep(e, e.age) === 0;
     const radius = lift ? e.r * (1 - 2.4 * 0.035) : e.r;
     const y = e.y + (orbs ? (big ? 9 : 7) : e.r * 0.84);
     const rx = orbs ? (big ? 10.5 : 8) : radius * 0.85;
@@ -97,11 +97,15 @@ export function applyPose(
   }
 }
 
+export function walkStep(e: Thing, age: number) {
+  return e.kind === 8 ? 0 : Math.floor((age * 6.2 + e.id * 0.7) % 2);
+}
+
 // 受击前两帧锁住目标的动作，随后沿远离摊主的方向回弹。仅贴图偏移。
 export function guestPose(ctx: CanvasRenderingContext2D, e: Thing, g: Game, flip: number, base?: DOMMatrix) {
   const held = e.impact > (e.impactHeavy ? 0.138 : 0.161);
   const age = held ? e.impactAge : e.age;
-  const step = e.kind === 8 ? 0 : Math.floor((age * 6.2 + e.id * 0.7) % 2);
+  const step = walkStep(e, age);
   const tilt = e.kind === 8 ? 0 : (step ? 0.075 : -0.075) * (e.fire > 0 ? 1.55 : 1);
   const lift = e.kind === 8 || step ? 0 : 2.4;
   const recoil = held ? 0 : Math.sin(Math.min(1, e.squish / 0.16) * Math.PI);

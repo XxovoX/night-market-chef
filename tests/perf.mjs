@@ -313,6 +313,25 @@ function checkDraws() {
   far.tx = 0;
   combat.air(ctx, g, [], ...view, true);
   assert.equal(images, 18 * 2 + 65 * 2 + 1, '锅在屏外但落点在屏内时必须保留落点预告');
+  // 同批双汤各烘一次，所有落点仍单独贴回。下一帧角度变化必须更新。
+  const volley = new Game(restore(null));
+  volley.weapons[2] = 6;
+  for (let i = 0; i < 9; i++) {
+    const q = volley.shots.add(2, 3000, 0);
+    q.sx = q.x;
+    q.tx = (i % 3 - 1) * 155;
+    q.ty = (Math.floor(i / 3) - 1) * 155;
+    q.r = 140;
+    q.mark = i % 2;
+  }
+  ctx.getTransform = () => ({ a: 0.78, b: 0, c: 0, d: 0.78, e: 292, f: 633 });
+  for (let i = 0; i < 3; i++) {
+    for (const q of volley.shots.items) q.age = i * 0.02;
+    images = 0;
+    combat.air(ctx, volley, [], ...view);
+    assert.equal(images, 9 + 2, '双汤预警每帧仅旋转两次，九个落点全部保留');
+    assert.equal(canvases, warm + 2, '连续抛投不可逐帧新建画布');
+  }
 }
 
 function checkLowMemory() {

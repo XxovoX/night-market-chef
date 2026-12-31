@@ -1,3 +1,5 @@
+import type { Game, Thing } from '../assets/scripts/game';
+import { guestPose, walkStep, worldTransform } from './battle-draw';
 import { makeCombatFx } from './combat-fx';
 import { makeBattleLight } from './renderer';
 
@@ -41,17 +43,81 @@ export function afterPaint(fn: () => void) {
   requestAnimationFrame(() => requestAnimationFrame(() => fn()));
 }
 
-export function shadeMap(image: HTMLImageElement, create: Surface) {
-  const w = image.naturalWidth || image.width,
-    h = image.naturalHeight || image.height;
-  if (!w || !h) return null;
-  const surface = create(w, h);
-  const g = surface.getContext('2d');
-  if (!g) return null;
-  g.drawImage(image, 0, 0, w, h);
-  g.fillStyle = 'rgba(14, 10, 22, 0.24)';
-  g.fillRect(0, 0, w, h);
-  return surface;
+// 镜头每移动一格，只补画新露出的条带。缓存的行列首尾相接，最多四次原尺寸贴回。
+const shade = 'rgba(14, 10, 22, 0.24)';
+function makeMapCache(image: HTMLImageElement, create: Surface) {
+  if (!(image.naturalWidth || image.width) || !(image.naturalHeight || image.height)) return null;
+  const surface = create(1, 1);
+  const brush = surface.getContext('2d');
+  if (!brush) return null;
+  let scale = 0;
+  const cells: number[] = [];
+  return (ctx: CanvasRenderingContext2D, halfW: number, halfH: number) => {
+    const m = worldTransform(ctx);
+    if (!m || m.a !== m.d || m.a <= 0 || !ctx.canvas || !brush.clip) return false;
+    const { width, height } = ctx.canvas;
+    const w = Math.round(halfW * 2 * m.a), h = Math.round(halfH * 2 * m.a);
+    const x = Math.round(m.e - halfW * m.a), y = Math.round(m.f - halfH * m.a);
+    const left = Math.max(0, -x), top = Math.max(0, -y);
+    const right = Math.min(w, width - x), bottom = Math.min(h, height - y);
+    const unit = 48;
+    const cw = Math.min(w, (Math.ceil(width / unit) + 1) * unit);
+    const ch = Math.min(h, (Math.ceil(height / unit) + 1) * unit);
+    if (cw * ch > 940000 || left >= right || top >= bottom) return false;
+    if (scale !== m.a || surface.width !== cw || surface.height !== ch) {
+      surface.width = cw;
+      surface.height = ch;
+      scale = m.a;
+      cells.length = 0;
+      brush.fillStyle = shade;
+    }
+    // 以整张原图作采样边界，相邻条带的插值保持连续。
+    const dx = cw === w ? w : unit, dy = ch === h ? h : unit;
+    const x0 = Math.floor(left / dx) * dx, y0 = Math.floor(top / dy) * dy;
+    for (let i = x0; i < right; i += dx) {
+      const u = i % cw;
+      for (let j = y0; j < bottom; j += dy) {
+        const v = j % ch;
+        const slot = (v / dy) * (cw / dx) + u / dx;
+        const key = j * w + i;
+        if (cells[slot] === key) continue;
+        brush.save();
+        brush.beginPath();
+        brush.rect(u, v, dx, dy);
+        brush.clip();
+        brush.drawImage(image, u - i, v - j, w, h);
+        brush.fillRect(u, v, dx, dy);
+        brush.restore();
+        cells[slot] = key;
+      }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let i = left; i < right;) {
+      const u = i % cw, sw = Math.min(right - i, cw - u);
+      for (let j = top; j < bottom;) {
+        const v = j % ch, sh = Math.min(bottom - j, ch - v);
+        ctx.drawImage(surface, u, v, sw, sh, x + i, y + j, sw, sh);
+        j += sh;
+      }
+      i += sw;
+    }
+    ctx.setTransform(m.a, 0, 0, m.d, m.e, m.f);
+    return true;
+  };
+}
+
+export function drawPlaza(
+  ctx: CanvasRenderingContext2D, cache: ReturnType<typeof makeMapCache>, image: HTMLImageElement,
+  halfW: number, halfH: number, left: number, top: number, right: number, bottom: number,
+) {
+  if (cache?.(ctx, halfW, halfH)) return;
+  const x = Math.max(-halfW, left - 80), y = Math.max(-halfH, top - 80);
+  const w = Math.min(halfW, right + 80) - x, h = Math.min(halfH, bottom + 80) - y;
+  const sx = (image.naturalWidth || image.width) / (2 * halfW);
+  const sy = (image.naturalHeight || image.height) / (2 * halfH);
+  ctx.drawImage(image, (x + halfW) * sx, (y + halfH) * sy, w * sx, h * sy, x, y, w, h);
+  ctx.fillStyle = shade;
+  ctx.fillRect(x, y, w, h);
 }
 
 // 保留绘制次序，把交替出现的同尺寸图片放在同一张图集。未加载或尺寸不同仍画原图。
@@ -192,7 +258,7 @@ export function makeBattleAssets(
   let active = true;
   let combat: ReturnType<typeof makeCombatFx> | undefined;
   let light: ReturnType<typeof makeBattleLight> | undefined;
-  let plazaBaked: HTMLCanvasElement | null = null;
+  let plazaBaked: ReturnType<typeof makeMapCache> = null;
   let addGuest: ReturnType<typeof makeSheet> | undefined;
   const tasks: typeof entries = [];
   let scheduled = false;
@@ -238,7 +304,7 @@ export function makeBattleAssets(
   }
 
   function bakeMap(img: HTMLImageElement) {
-    if (active && !compact && !plazaBaked) plazaBaked = shadeMap(img, allocate);
+    if (active && !compact && !plazaBaked) plazaBaked = makeMapCache(img, allocate);
   }
   let art: HTMLImageElement | undefined;
   afterPaint(() => load('./sprites/combat.png', image => {
@@ -270,7 +336,39 @@ export function makeBattleAssets(
     loadSpritePack('./sprites/' + name + '.png', i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i),
   );
   const guestSprites = guestPacks.map((pack) => pack.base);
+  // 普通步态只有两帧、两种朝向。直接从原图按当前屏幕像素绘制，受击和变色仍逐帧处理。
+  let steps: HTMLCanvasElement | undefined;
+  const sizes: number[] = [];
+  function drawWalker(ctx: CanvasRenderingContext2D, e: Thing, game: Game, flip: number, base: DOMMatrix) {
+    if (compact || e.kind >= 5 || e.flash > 0 || e.slow > 0 || e.impact > 0 || e.squish > 0 ||
+        Math.abs(e.kbx) + Math.abs(e.kby) > 70 || base.a !== base.d) return false;
+    const size = e.r * 2.55, pixels = base.a * size;
+    const side = 72;
+    if (pixels <= 0 || pixels * 1.13 + 5 * base.a + 2 > side) return false;
+    const row = walkStep(e, e.age) + (flip < 0 ? 2 : 0);
+    const index = e.kind + row * 5, x = e.kind * side, y = row * side;
+    steps ??= allocate(5 * side, 4 * side);
+    if (sizes[index] !== pixels) {
+      const brush = steps.getContext('2d');
+      if (!brush) return false;
+      brush.clearRect(x, y, side, side);
+      brush.save();
+      brush.translate(x + side / 2, y + side / 2);
+      brush.scale(base.a, base.a);
+      brush.translate(-e.x, -e.y);
+      guestPose(brush, e, game, flip);
+      drawTile(brush, guestSprites[e.kind], -size / 2, -size / 2, size);
+      brush.restore();
+      sizes[index] = pixels;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(steps, x, y, side, side, Math.round(base.e + base.a * e.x) - side / 2,
+      Math.round(base.f + base.d * e.y) - side / 2, side, side);
+    return true;
+  }
   function release() {
+    steps = undefined;
+    sizes.length = 0;
     active = scheduled = false;
     generation++;
     tasks.length = 0;
@@ -307,6 +405,7 @@ export function makeBattleAssets(
     cartPacks,
     guestPacks,
     guestSprites,
+    drawWalker,
     catSprite: guestSprites[6],
     plazaMap,
     get plazaBaked() {
@@ -326,6 +425,7 @@ export function makeBattleAssets(
 // 常驻暗角按实际画布尺寸只缩放一次，过大的桌面画布继续用小纹理。
 export function makeVignette(create: Surface) {
   let surface: HTMLCanvasElement | undefined;
+  let fullHeight = 0;
   function clear() {
     if (surface) surface.width = surface.height = 1;
     surface = undefined;
@@ -338,16 +438,21 @@ export function makeVignette(create: Surface) {
   ) => {
     const w = ctx.canvas?.width,
       h = ctx.canvas?.height;
-    if (compact || !w || !h || w * h > 1200000) {
+    const m = compact ? undefined : worldTransform(ctx);
+    if (!m || !w || !h || w * h > 1200000 || m.e || m.f ||
+        Math.round(m.a * 750) !== w || Math.round(m.d * height) !== h) {
       clear();
       ctx.drawImage(source, 0, 0, 750, height);
       return;
     }
-    if (!surface || surface.width !== w || surface.height !== h) {
-      if (!surface) surface = create(w, h);
+    // 暗角上下对称。奇数高度的中心行只贴一次。
+    const half = Math.ceil(h / 2);
+    if (!surface || surface.width !== w || fullHeight !== h) {
+      fullHeight = h;
+      if (!surface) surface = create(w, half);
       else {
         surface.width = w;
-        surface.height = h;
+        surface.height = half;
       }
       const brush = surface.getContext('2d');
       if (!brush) {
@@ -357,7 +462,12 @@ export function makeVignette(create: Surface) {
       }
       brush.drawImage(source, 0, 0, w, h);
     }
-    ctx.drawImage(surface, 0, 0, 750, height);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(surface, 0, 0);
+    ctx.setTransform(1, 0, 0, -1, 0, h);
+    ctx.drawImage(surface, 0, 0, w, h - half, 0, 0, w, h - half);
+    ctx.restore();
   };
   return Object.assign(draw, { clear });
 }
