@@ -1,3 +1,5 @@
+import { actorId, stride } from './actors';
+export { applyPose } from './actors';
 import { buffArrowTag } from './renderer';
 import type { Game, Thing } from '../assets/scripts/game';
 import { TAU } from '../assets/scripts/data/constants';
@@ -46,8 +48,8 @@ export function drawShadows(
     if (e.life <= 0 || (orbs ? e.kind > 1 : e.leave > 0)) continue;
     if (e.x < left - 60 || e.x > right + 60 || e.y < top - 75 || e.y > bottom + 12) continue;
     const big = e.power >= 8;
-    const lift = !orbs && e.kind !== 8 && walkStep(e, e.age) === 0;
-    const radius = lift ? e.r * (1 - 2.4 * 0.035) : e.r;
+    const t = orbs ? 0 : stride(e, actorId(e.kind, game.cityId === 'wuhan')) % 1;
+    const radius = e.r * (1 - .36 * t * (1-t));
     const y = e.y + (orbs ? (big ? 9 : 7) : e.r * 0.84);
     const rx = orbs ? (big ? 10.5 : 8) : radius * 0.85;
     const ry = orbs ? (big ? 4 : 3.2) : radius * 0.34;
@@ -64,62 +66,6 @@ export function worldTransform(ctx: CanvasRenderingContext2D) {
   } catch {
     // 部分宿主有方法但未实现，继续用相对变换。
   }
-}
-
-export function applyPose(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  angle: number,
-  sx = 1,
-  sy = 1,
-  base?: DOMMatrix,
-) {
-  if (base) {
-    const c = Math.cos(angle),
-      s = Math.sin(angle);
-    ctx.setTransform(
-      base.a * c * sx,
-      base.d * s * sx,
-      -base.a * s * sy,
-      base.d * c * sy,
-      base.e + base.a * x,
-      base.f + base.d * y,
-    );
-  } else if (typeof ctx.transform === 'function') {
-    const c = Math.cos(angle),
-      s = Math.sin(angle);
-    ctx.transform(c * sx, s * sx, -s * sy, c * sy, x, y);
-  } else {
-    ctx.translate(x, y);
-    if (angle) ctx.rotate(angle);
-    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
-  }
-}
-
-export function walkStep(e: Thing, age: number) {
-  return e.kind === 8 ? 0 : Math.floor((age * 6.2 + e.id * 0.7) % 2);
-}
-
-// 命中先锁住姿势，再快速弹出、缓慢回位。只偏移贴图。
-export function guestPose(ctx: CanvasRenderingContext2D, e: Thing, g: Game, flip: number, base?: DOMMatrix) {
-  const held = e.impact > 0.18 - e.impactHold;
-  const age = held ? e.impactAge : e.age;
-  const step = walkStep(e, age);
-  const tilt = e.kind === 8 ? 0 : (step ? 0.075 : -0.075) * (e.fire > 0 ? 1.55 : 1);
-  const lift = e.kind === 8 || step ? 0 : 2.4;
-  const u = held ? 0 : 1 - e.impact / (0.18 - e.impactHold);
-  const recoil = e.impact > 0 ? 6.75 * u * (1 - u) ** 2 : Math.sin(Math.min(1, e.squish / 0.16) * Math.PI);
-  const lean = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
-  let x = held ? e.impactX : e.x;
-  let y = held ? e.impactY : e.y;
-  if (e.impact > 0 && !held && e.kind !== 8) {
-    const k = recoil * (e.kind === 7 ? 2 : e.impactHeavy ? 11 : 5);
-    x += e.impactDirX * k;
-    y += e.impactDirY * k;
-  }
-  applyPose(ctx, x, y - lift, tilt + (held ? 0 : lean), (1 + (step ? 0.035 : -0.035) + recoil * 0.3) * flip,
-    1 + (step ? -0.03 : 0.04) - recoil * 0.24, base);
 }
 
 export function makeBubbleCache(create: () => HTMLCanvasElement) {

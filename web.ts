@@ -5,7 +5,8 @@ import { menuView } from './web/meta';
 import { Steamer, drawStallDetails, lotus } from './web/steamer';
 import { cityRows, stallLabel, stallRows } from './web/market';
 import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
-import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
+import { guestPose, leaveHop } from './web/actors';
+import { drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { lowEndDevice } from './web/frame-budget';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
@@ -2799,7 +2800,7 @@ export function mountWebGame() {
       if (e.leave > 0) {
         const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
         const elapsed = total - Math.max(0, e.leave);
-        const hop = elapsed < e.impactHold ? 0 : Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
+        const hop = leaveHop(e, game, elapsed);
         const alpha = Math.min(1, e.leave / 0.3);
         ctx.save();
         const hold = elapsed < e.impactHold;
@@ -2819,14 +2820,10 @@ export function mountWebGame() {
         ctx.fill();
         // 吃饱开心提亮贴图 + 轻快摇摆蹦跳
         ctx.save();
-        ctx.translate(0, -hop);
-        ctx.rotate(Math.sin((hold ? e.impactAge : e.age) * 12 + e.id) * 0.08);
         const pack = guestPacks[e.kind];
         const sp = guestSprites[e.kind];
         if (sp && sp.complete && sp.naturalWidth > 0) {
-          const size = e.r * 2.55;
-          if (Math.cos(e.angle) < 0) ctx.scale(-1, 1);
-          ctx.drawImage(hold ? pack?.flash ?? sp : pack?.fed ?? sp, -size / 2, -size / 2, size, size);
+          battle.actors.fed(ctx, e, game, elapsed, hop, pack);
         } else {
           ctx.fillStyle = '#fde68a';
           ctx.strokeStyle = '#241218';
@@ -2895,16 +2892,14 @@ export function mountWebGame() {
       }
       if (e.kind === 2 && e.wait > 0) light.drawSelfie(ctx, e.x, e.y, e.angle, e.wait);
 
-      // 2 帧交替迈步步态（每 0.16s 切换左右迈步倾角与起落）+ 弹性受击挤压形变（Squash & Stretch）
       const pack = guestPacks[e.kind];
       const sp = guestSprites[e.kind];
       const ready = sp && sp.complete && sp.naturalWidth > 0;
       const flipX = ready && game.player.x < e.x ? -1 : 1;
       const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
       if (!base) ctx.save();
-      const walking = base && battle.drawWalker(ctx, e, game, flipX, base);
-      if (!walking) guestPose(ctx, e, game, flipX, base);
-      if (ready && !walking) {
+      const action = guestPose(ctx, e, game, flipX, base);
+      if (ready) {
         const size = e.r * 2.55;
         const imgSrc: CanvasImageSource =
           e.flash > 0
@@ -2914,7 +2909,7 @@ export function mountWebGame() {
               : e.slow > 0
                 ? (pack?.slow ?? sp)
                 : sp;
-        drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
+        if (!battle.actors.guest(ctx, e, game, action, size)) drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
       } else if (!ready) {
         // 橘猫（无贴图回退/手绘风）
         ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
@@ -2997,14 +2992,11 @@ export function mountWebGame() {
 
     // 5. 跟随中的流浪橘猫伙伴
     if (game.cat > 0) {
-      const ca = now * 0.004;
-      const catX = game.player.x + Math.cos(ca) * 66;
-      const catY = game.player.y + Math.sin(ca) * 66;
       ctx.save();
-      ctx.translate(catX, catY);
       if (catSprite.complete && catSprite.naturalWidth > 0) {
-        ctx.drawImage(catSprite, -24, -24, 48, 48);
+        battle.actors.companion(ctx, game, catSprite);
       } else {
+        ctx.translate(game.player.x + Math.cos(game.cat * 4) * 66, game.player.y - Math.sin(game.cat * 4) * 66);
         ctx.fillStyle = '#ffa94d';
         ctx.strokeStyle = '#3b1d0a';
         ctx.lineWidth = 3;
@@ -3085,30 +3077,6 @@ export function mountWebGame() {
     ctx.beginPath();
     ctx.ellipse(0, 34, 42, 13, 0, 0, TAU);
     ctx.fill();
-    // 摊车底盘双轮（随实际移动速度实时旋转辐条，彻底告别静态贴图滑行感）
-    const moveMag = Math.hypot(game.moveVx, game.moveVy);
-    const roadBump = moveMag > 0.05 ? Math.sin(wheelAngle * 2.2) * 1.8 : 0;
-    for (const wx of [-24, 24]) {
-      ctx.save();
-      ctx.translate(wx, 29);
-      ctx.rotate(wheelAngle);
-      ctx.fillStyle = '#2d1c16';
-      ctx.strokeStyle = '#d49a52';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 10, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#f5d292';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-7, 0);
-      ctx.lineTo(7, 0);
-      ctx.moveTo(0, -7);
-      ctx.lineTo(0, 7);
-      ctx.stroke();
-      ctx.restore();
-    }
     const activeCartPack = cartPacks[game.characterId] || cartPacks[0];
     const activeCartSprite = activeCartPack.base;
     if (game.hasHex(101)) {
@@ -3127,12 +3095,8 @@ export function mountWebGame() {
       }
       ctx.restore();
     }
-    const wob = Math.sin(now * 0.012) * 0.03 + game.moveVx * 0.14;
-    ctx.translate(0, roadBump);
-    ctx.rotate(wob);
     if (activeCartSprite.complete && activeCartSprite.naturalWidth > 0) {
-      const cartImg: CanvasImageSource = game.hurt > 0.12 ? (activeCartPack.flash ?? activeCartSprite) : activeCartSprite;
-      ctx.drawImage(cartImg, -58, -58, 116, 116);
+      battle.actors.cart(ctx, game, wheelAngle, activeCartPack);
       if (game.save.market.gifts >= 3) lotus(ctx,webSurface);
     } else {
       ctx.fillStyle = game.hurt > 0.12 ? '#ffffff' : '#fff3db';
@@ -3382,7 +3346,8 @@ export function mountWebGame() {
       !playing, prefs.music ?? 2);
 
     // 仅战斗与关底烟花演出逐帧重绘；暂停、三选一、弹窗、结算与首页时把画布刷新降到 10fps / 跳过
-    const activeScene = playing || victoryPhase === 'playing' || steamer.active;
+    const falling = game && battle.actors.update(game, now);
+    const activeScene = falling || playing || victoryPhase === 'playing' || steamer.active;
     if (!menuCover) {
       if (activeScene) {
         idleSceneAccum = 0;
@@ -3407,7 +3372,7 @@ export function mountWebGame() {
       }
     }
     if (!lid.classList.contains('hidden')) { lid.classList.add('hidden'); drawScene(now); }
-    if (game && (hudAccum >= 0.095 || game.choices.length > 0 || !!game.result || game.pendingRevive)) {
+    if (!falling && game && (hudAccum >= 0.095 || game.choices.length > 0 || !!game.result || game.pendingRevive)) {
       hudAccum = 0;
       updateHud();
     }

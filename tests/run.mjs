@@ -1,3 +1,4 @@
+import './actors.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { build } from 'esbuild';
@@ -1052,7 +1053,7 @@ for (const ref of audioRefs) {
   audioBytes += statSync(diskPath).size;
 }
 assert.ok(audioBytes <= 500 * 1024, `离线音频总体积 ${(audioBytes / 1024).toFixed(1)} KB 超出 500 KB 红线`);
-assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('guestPose(ctx, e,') && readFileSync('web/battle-draw.ts', 'utf8').includes('age * 6.2 + e.id * 0.7') && !webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客 2 帧步态与纯视觉翠绿增益光阵（禁止在地面井盖硬贴说明文字）');
+assert.ok(webSrc.includes('wheelAngle') && webSrc.includes('guestPose(ctx, e,') && !webSrc.includes('踩上增益'), 'web.ts 必须包含摊车动态车轮、食客独立步态与纯视觉翠绿增益光阵（禁止在地面井盖硬贴说明文字）');
 
 // 开市节奏：15 秒首只辣油桶，不再有井盖，38 秒不再白送磁铁
 const gOpen = new Game(restore(null));

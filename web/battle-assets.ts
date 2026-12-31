@@ -1,5 +1,5 @@
-import type { Game, Thing } from '../assets/scripts/game';
-import { guestPose, walkStep, worldTransform } from './battle-draw';
+import { Actors, Footsteps } from './actors';
+import { worldTransform } from './battle-draw';
 import { makeCombatFx } from './combat-fx';
 import { makeBattleLight } from './renderer';
 
@@ -270,6 +270,11 @@ export function makeBattleAssets(
     if (entry && active) {
       try {
         bakeVariants(entry.pack, entry.modes, allocate, compact);
+        if (entry.guest >= 0 && entry.guest !== 8) {
+          const side = compact ? 56 : 92;
+          actors.steps ??= new Footsteps(allocate(4*side,10*side));
+          actors.steps.bake(entry.pack.base,entry.guest,guestPacks[0] !== original[0]);
+        }
       } catch {
         // 平台禁止读回时继续使用原图。
       }
@@ -338,20 +343,20 @@ export function makeBattleAssets(
     });
   });
   const guests = [
-    'guest_worker',
-    'guest_student',
-    'guest_selfie',
-    'guest_mild',
-    'guest_rider',
-    'guest_elite',
-    'guest_cat',
-    'guest_boss',
-    'prop_barrel',
-    'guest_vip',
+    './sprites/guest_worker.png',
+    './sprites/guest_student.png',
+    './sprites/guest_selfie.png',
+    './sprites/guest_mild.png',
+    './sprites/guest_rider.png',
+    './sprites/guest_elite.png',
+    './sprites/guest_cat.png',
+    './sprites/guest_boss.png',
+    './sprites/prop_barrel.png',
+    './sprites/guest_vip.png',
   ];
   const guestPacks: SpritePack[] = [];
   for (const [i, name] of guests.entries()) {
-    guestPacks.push(loadSpritePack('./sprites/' + name + '.png', i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i));
+    guestPacks.push(loadSpritePack(name, i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i));
   }
   const guestSprites = guestPacks.map((pack) => pack.base);
   const original = guestPacks.slice();
@@ -373,39 +378,14 @@ export function makeBattleAssets(
     }
     if (resume) prepare(compact);
   }
-  // 普通步态只有两帧、两种朝向。直接从原图按当前屏幕像素绘制，受击和变色仍逐帧处理。
-  let steps: HTMLCanvasElement | undefined;
-  const sizes: number[] = [];
-  function drawWalker(ctx: CanvasRenderingContext2D, e: Thing, game: Game, flip: number, base: DOMMatrix) {
-    if (compact || e.kind >= 5 || e.flash > 0 || e.slow > 0 || e.impact > 0 || e.squish > 0 ||
-        Math.abs(e.kbx) + Math.abs(e.kby) > 70 || base.a !== base.d) return false;
-    const size = e.r * 2.55, pixels = base.a * size;
-    const side = 72;
-    if (pixels <= 0 || pixels * 1.13 + 5 * base.a + 2 > side) return false;
-    const row = walkStep(e, e.age) + (flip < 0 ? 2 : 0);
-    const index = e.kind + row * 5, x = e.kind * side, y = row * side;
-    steps ??= allocate(5 * side, 4 * side);
-    if (sizes[index] !== pixels) {
-      const brush = steps.getContext('2d');
-      if (!brush) return false;
-      brush.clearRect(x, y, side, side);
-      brush.save();
-      brush.translate(x + side / 2, y + side / 2);
-      brush.scale(base.a, base.a);
-      brush.translate(-e.x, -e.y);
-      guestPose(brush, e, game, flip);
-      drawTile(brush, guestSprites[e.kind], -size / 2, -size / 2, size);
-      brush.restore();
-      sizes[index] = pixels;
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(steps, x, y, side, side, Math.round(base.e + base.a * e.x) - side / 2,
-      Math.round(base.f + base.d * e.y) - side / 2, side, side);
-    return true;
-  }
+  const actors = new Actors();
+  afterPaint(() => {
+    load('./sprites/poses_guests.png', image => actors.guests = image);
+    load('./sprites/poses_special.png', image => actors.special = image);
+    load('./sprites/poses_chefs.png', image => actors.chefs = image);
+  });
   function release() {
-    steps = undefined;
-    sizes.length = 0;
+    actors.steps = undefined;
     active = scheduled = false;
     generation++;
     tasks.length = 0;
@@ -445,7 +425,7 @@ export function makeBattleAssets(
     guestPacks,
     selectGuests,
     guestSprites,
-    drawWalker,
+    actors,
     catSprite: guestSprites[6],
     setPlaza,
     get plazaMap() { return plazaMap; },

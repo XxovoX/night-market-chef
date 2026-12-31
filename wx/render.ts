@@ -1,7 +1,8 @@
 import { drawWuhan } from '../web/wuhan';
 import { drawStallDetails, lotus } from '../web/steamer';
 import { drawTile, drawPlaza, makeVignette } from '../web/battle-assets';
-import { guestPose, drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
+import { guestPose, leaveHop } from '../web/actors';
+import { drawPopups, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
 /**
  * 局内世界渲染 + 屏外目标箭头 + 首页灯笼：由 web.ts 的 drawScene 移植到微信 Canvas 2D，
  * 复用同一套预烘焙贴图与粒子池（FxPool）。
@@ -230,7 +231,7 @@ export function drawWorld(o: SceneOpts) {
     if (e.leave > 0) {
       const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
       const elapsed = total - Math.max(0, e.leave);
-      const hop = elapsed < e.impactHold ? 0 : Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
+      const hop = leaveHop(e, game, elapsed);
       const alpha = Math.min(1, e.leave / 0.3);
       ctx.save();
       const hold = elapsed < e.impactHold;
@@ -247,14 +248,10 @@ export function drawWorld(o: SceneOpts) {
       ctx.ellipse(0, e.r * 0.84, e.r * 0.82, e.r * 0.32, 0, 0, TAU);
       ctx.fill();
       ctx.save();
-      ctx.translate(0, -hop);
-      ctx.rotate(Math.sin((hold ? e.impactAge : e.age) * 12 + e.id) * 0.08);
       const pack = G.guestPacks[e.kind];
       const sp = G.guestSprites[e.kind];
       if (sp && (sp.naturalWidth || sp.width) > 0) {
-        const size = e.r * 2.55;
-        if (Math.cos(e.angle) < 0) ctx.scale(-1, 1);
-        ctx.drawImage((pack && (hold ? pack.flash : pack.fed)) || sp, -size / 2, -size / 2, size, size);
+        G.actors.fed(ctx, e, game, elapsed, hop, pack);
       } else {
         ctx.fillStyle = '#fde68a';
         ctx.strokeStyle = '#241218';
@@ -325,12 +322,11 @@ export function drawWorld(o: SceneOpts) {
     const flipX = ready && game.player.x < e.x ? -1 : 1;
     const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
     if (!base) ctx.save();
-    const walking = base && G.drawWalker?.(ctx, e, game, flipX, base);
-    if (!walking) guestPose(ctx, e, game, flipX, base);
-    if (ready && !walking) {
+    const action = guestPose(ctx, e, game, flipX, base);
+    if (ready) {
       const size = e.r * 2.55;
       const imgSrc = e.flash > 0 ? (pack && pack.flash) || sp : e.fire > 0 ? (pack && pack.fire) || sp : e.slow > 0 ? (pack && pack.slow) || sp : sp;
-      drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
+      if (!G.actors.guest(ctx, e, game, action, size)) drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
     } else if (!ready) {
       ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#fb923c';
       ctx.strokeStyle = '#241218';
@@ -397,13 +393,10 @@ export function drawWorld(o: SceneOpts) {
 
   // 5. 跟随橘猫
   if (game.cat > 0) {
-    const ca = now * 0.004;
-    const catX = game.player.x + Math.cos(ca) * 66;
-    const catY = game.player.y + Math.sin(ca) * 66;
     ctx.save();
-    ctx.translate(catX, catY);
-    if (G.catSprite && (G.catSprite.naturalWidth || G.catSprite.width) > 0) ctx.drawImage(G.catSprite, -24, -24, 48, 48);
+    if (G.catSprite && (G.catSprite.naturalWidth || G.catSprite.width) > 0) G.actors.companion(ctx, game, G.catSprite);
     else {
+      ctx.translate(game.player.x + Math.cos(game.cat * 4) * 66, game.player.y - Math.sin(game.cat * 4) * 66);
       ctx.fillStyle = '#ffa94d';
       ctx.strokeStyle = '#3b1d0a';
       ctx.lineWidth = 3;
@@ -484,29 +477,6 @@ export function drawWorld(o: SceneOpts) {
   ctx.beginPath();
   ctx.ellipse(0, 34, 42, 13, 0, 0, TAU);
   ctx.fill();
-  const moveMag = Math.hypot(game.moveVx, game.moveVy);
-  const roadBump = moveMag > 0.05 ? Math.sin(wheelAngle * 2.2) * 1.8 : 0;
-  for (const wx of [-24, 24]) {
-    ctx.save();
-    ctx.translate(wx, 29);
-    ctx.rotate(wheelAngle);
-    ctx.fillStyle = '#2d1c16';
-    ctx.strokeStyle = '#d49a52';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#f5d292';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-7, 0);
-    ctx.lineTo(7, 0);
-    ctx.moveTo(0, -7);
-    ctx.lineTo(0, 7);
-    ctx.stroke();
-    ctx.restore();
-  }
   const activeCartPack = G.cartPacks[game.characterId] || G.cartPacks[0];
   const activeCartSprite = activeCartPack && activeCartPack.base;
   if (game.hasHex(101)) {
@@ -524,12 +494,8 @@ export function drawWorld(o: SceneOpts) {
     }
     ctx.restore();
   }
-  const wob = Math.sin(now * 0.012) * 0.03 + game.moveVx * 0.14;
-  ctx.translate(0, roadBump);
-  ctx.rotate(wob);
   if (activeCartSprite && (activeCartSprite.naturalWidth || activeCartSprite.width) > 0) {
-    const cartImg = game.hurt > 0.12 ? (activeCartPack.flash as any) || activeCartSprite : activeCartSprite;
-    ctx.drawImage(cartImg, -58, -58, 116, 116);
+    G.actors.cart(ctx, game, wheelAngle, activeCartPack);
     if (game.save.market.gifts >= 3) lotus(ctx,createOffscreenCanvas);
   } else {
     ctx.fillStyle = game.hurt > 0.12 ? '#ffffff' : '#fff3db';

@@ -834,7 +834,7 @@ function frame(now: number) {
     }
   }
 
-  updateGameState(now);
+  if (!game || !G.actors.update(game, now)) updateGameState(now);
   if (victoryPhase === 'playing' && game) {
     game.advanceFeedback(dt);
     victoryTimer -= dt;

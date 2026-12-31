@@ -30,14 +30,26 @@ const bundle = await build({
   outfile: join(distDir, 'app.js'),
 });
 
-// 只转网页中静态引用的透明贴图。按实际引用替换后缀，动态食客和摊车的路径保持不变。
+// 仅打包网页实际使用的贴图。原画无损转换，新增动作帧按手机显示尺寸单独导出。
 let script = bundle.outputFiles[0].text;
-const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact)\.png/g));
+const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact|cart_\d|guest_\w+|prop_barrel|wh_\w+|poses_\w+)\.png/g));
 rmSync(spritesDist, { recursive: true, force: true });
 cpSync(spritesSrc, spritesDist, { recursive: true });
+// 街道路砖已由城市大地图替代。
+if (!script.includes('street_tile.jpg')) rmSync(join(spritesDist, 'street_tile.jpg'), {force: true});
+const poses = { './sprites/poses_guests.png': 52, './sprites/poses_special.png': 72, './sprites/poses_chefs.png': 84 };
 for (const src of pngs) {
   const original = join(distDir, src);
   const webp = src.replace(/\.png$/, '.webp');
+  const cell = poses[src];
+  if (cell) {
+    const {width, height} = await sharp(original).metadata();
+    if (width !== height * 2 || width % 6) throw Error(src + ' 应为六列三行动作图');
+    await sharp(original).resize(cell * 6, cell * 3).webp({quality: 80, alphaQuality: 54, effort: 6}).toFile(join(distDir, webp));
+    script = script.replaceAll(src, webp);
+    rmSync(original);
+    continue;
+  }
   const encoded = await sharp(original).webp({ lossless: true, effort: 5 }).toBuffer();
   if (encoded.length >= statSync(original).size) continue;
   // 透明像素的隐藏 RGB 允许被编码器清空，其余颜色和透明度必须逐像素一致。
