@@ -55,7 +55,17 @@ export function shadeMap(image: HTMLImageElement, create: Surface) {
 }
 
 // 保留绘制次序，把交替出现的同尺寸图片放在同一张图集。未加载或尺寸不同仍画原图。
-type Tile = { sheet: HTMLCanvasElement; x: number; y: number; size: number };
+type Tile = {
+  sheet: HTMLCanvasElement;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+};
 const tiles = new WeakMap<CanvasImageSource, Tile>();
 export function drawTile(
   ctx: CanvasRenderingContext2D,
@@ -65,7 +75,8 @@ export function drawTile(
   size: number,
 ) {
   const t = tiles.get(image);
-  if (t) ctx.drawImage(t.sheet, t.x, t.y, t.size, t.size, x, y, size, size);
+  if (t)
+    ctx.drawImage(t.sheet, t.x, t.y, t.w, t.h, x + size * t.dx, y + size * t.dy, size * t.dw, size * t.dh);
   else ctx.drawImage(image, x, y, size, size);
 }
 
@@ -77,8 +88,38 @@ export function makeSheet(create: Surface, size: number, rows: number, sourceSiz
     const x = (index % 5) * size,
       y = Math.floor(index / 5) * size;
     ctx.drawImage(image, x, y, size, size);
-    tiles.set(image, { sheet, x, y, size });
+    tiles.set(image, { sheet, x, y, w: size, h: size, dx: 0, dy: 0, dw: 1, dh: 1 });
   };
+}
+
+// 利用变色时已经读取的 alpha 通道。半透明轮廓也计入，保留两像素采样边。
+function trimGuest(image: HTMLImageElement, px: Uint8ClampedArray, w: number, h: number) {
+  const tile = tiles.get(image);
+  if (!tile || tile.w !== w || tile.h !== h) return;
+  let left = w,
+    right = 0,
+    top = h,
+    bottom = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!px[(y * w + x) * 4 + 3]) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      top = Math.min(top, y);
+      bottom = y + 1;
+    }
+  }
+  if (!bottom) return;
+  left = Math.max(0, left - 2);
+  top = Math.max(0, top - 2);
+  tile.x += left;
+  tile.y += top;
+  tile.w = Math.min(w, right + 2) - left;
+  tile.h = Math.min(h, bottom + 2) - top;
+  tile.dx = left / w;
+  tile.dy = top / h;
+  tile.dw = tile.w / w;
+  tile.dh = tile.h / h;
 }
 
 function bakeVariants(pack: SpritePack, modes: TintMode[], create: Surface, compact: boolean) {
@@ -94,6 +135,7 @@ function bakeVariants(pack: SpritePack, modes: TintMode[], create: Surface, comp
   // 同一张原图只读回一次。保留原始颜色，每种效果共用一个输出缓冲。
   const data = g.getImageData(0, 0, w, h);
   const px = data.data;
+  trimGuest(img, px, w, h);
   const source = modes.length === 1 ? px : new Uint8ClampedArray(px);
   for (const mode of modes) {
     for (let i = 0; i < px.length; i += 4) {

@@ -17,7 +17,10 @@ Object.assign(window,{Game,restore,FxPool,initGfx,G,prepareBattle,drawWorld})
   bundle: true,
   write: false,
 });
-const browser = await chromium.launch();
+// 精确堆读数只在单独的采样运行开启，避免把监控开销计入计时。
+const memory = process.argv.includes('--memory');
+const browser = await chromium.launch(memory ? { args: ['--enable-precise-memory-info'] } : {});
+console.log('Chromium', browser.version());
 try {
   const page = await browser.newPage();
   await page.route('http://local/**', (r) => {
@@ -28,7 +31,31 @@ try {
   });
   await page.goto('http://local/');
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  await page.evaluate(() => {
+  await page.evaluate((memory) => {
+    if (memory) {
+      const refs = [];
+      const create = document.createElement.bind(document);
+      document.createElement = (name, ...args) => {
+        const el = create(name, ...args);
+        if (name === 'canvas') refs.push(new WeakRef(el));
+        return el;
+      };
+      const peak = (window.peak = { heap: 0, offscreen: 0, totalPixels: 0 });
+      window.sampleMemory = () => {
+        let pixels = 0,
+          offscreen = 0;
+        for (const ref of refs) {
+          const c = ref.deref();
+          if (!c) continue;
+          const n = c.width * c.height;
+          pixels += n;
+          if (!c.isConnected) offscreen += n;
+        }
+        peak.heap = Math.max(peak.heap, performance.memory.usedJSHeapSize);
+        peak.offscreen = Math.max(peak.offscreen, offscreen * 4);
+        peak.totalPixels = Math.max(peak.totalPixels, pixels * 4);
+      };
+    }
     window.reads = 0;
     const proto = CanvasRenderingContext2D.prototype;
     const read = proto.getImageData;
@@ -39,7 +66,7 @@ try {
     initGfx(3);
     if (!G.cartPacks[0] || !G.cartPacks[3] || G.cartPacks[2] || G.combat)
       throw new Error('首屏只需默认和选中摊车，战斗图集应分帧准备');
-  });
+  }, memory);
   await page.waitForFunction(
     () =>
       G.plazaBaked &&
@@ -97,6 +124,14 @@ try {
       const ctx = c.getContext('2d');
       ctx.scale(c.width / 750, c.width / 750);
       const o = { ctx, game: g, now: 0, viewH: 1623, fx, wheelAngle: 1, joy: { active: false } };
+      const counts = [
+        g.guests.items.length,
+        g.loot.items.length,
+        g.shots.items.filter((q) => q.kind === 2).length,
+        g.shots.items.filter((q) => q.kind === 0).length,
+        g.texts.items.length,
+      ];
+      window.peak && Object.assign(window.peak, { heap: 0, offscreen: 0, totalPixels: 0 });
       const submit = [],
         flush = [];
       for (let i = 0; i < 155; i++) {
@@ -107,6 +142,7 @@ try {
         const b = performance.now();
         ctx.getImageData(0, 0, 1, 1);
         const end = performance.now();
+        window.sampleMemory?.();
         if (i >= 35) {
           submit.push(b - a);
           flush.push(end - a);
@@ -116,12 +152,15 @@ try {
         switches = 0;
       let paths = 0,
         images = 0,
-        ops = 0;
+        ops = 0,
+        paints = 0,
+        area = 0;
       for (const name of [
         'save',
         'restore',
         'transform',
         'setTransform',
+        'getTransform',
         'quadraticCurveTo',
         'strokeText',
         'strokeRect',
@@ -146,46 +185,93 @@ try {
         const old = ctx[name].bind(ctx);
         ctx[name] = (...args) => {
           ops++;
+          if (
+            [
+              'drawImage',
+              'fill',
+              'stroke',
+              'fillRect',
+              'strokeRect',
+              'fillText',
+              'strokeText',
+              'clearRect',
+            ].includes(name)
+          )
+            paints++;
           if (name === 'drawImage') {
             images++;
+            const [src] = args;
+            area += args.length === 3 ? src.width * src.height : args.at(-1) * args.at(-2);
             if (previous !== args[0]) switches++;
             previous = args[0];
           }
           if (name === 'beginPath') paths++;
-          old(...args);
+          return old(...args);
         };
       }
       drawWorld(o);
+      const matrix = CanvasRenderingContext2D.prototype.getTransform.call(ctx);
+      if (
+        matrix.b ||
+        matrix.c ||
+        matrix.e ||
+        matrix.f ||
+        Math.abs(matrix.a - c.width / 750) > 1e-6 ||
+        matrix.a !== matrix.d ||
+        ctx.globalAlpha !== 1
+      )
+        throw Error('战斗绘制后必须恢复缩放、相机与透明度');
+      const { width, height } = c;
       c.remove();
-      const stats = (a) => {
+      // 场景各用一套粒子和主画布，切档前主动释放，避免上一档被当成离屏缓存。
+      fx.releaseTextures();
+      c.width = c.height = 1;
+      // 保留按时间排列的原始样本，合并多轮时再一起排序。
+      const stats = (values) => {
+        const a = values.slice();
         a.sort((x, y) => x - y);
-        return [a[59], a[113]].map((x) => +x.toFixed(2));
+        return [a[59], a[113], a[118]].map((x) => +x.toFixed(2));
       };
       return {
         ms,
-        width: c.width,
-        height: c.height,
+        width, height,
+        counts,
+        paints,
+        area: Math.round(area),
+        peakBytes: window.peak,
+        stalled: flush.filter((ms) => ms > 33).length,
+        frames: flush.length,
         switches,
         ops,
         paths,
         images,
         submit: stats(submit),
+        samples: flush,
         flush: stats(flush),
         particles: fx.list.length,
       };
     }, ms);
-    console.log(result);
+    const { samples, ...summary } = result;
+    console.log(JSON.stringify(summary));
+    if (process.argv.includes('--samples')) console.log(JSON.stringify(samples.map((n) => +n.toFixed(6))));
     results.push(result);
   }
   for (const result of results) {
     const slow = result.ms > 23;
+    assert.deepEqual(result.counts, [138, 90, 18, 65, 32], '满屏场景的食客、掉落、火锅、烤串或飘字数量变了');
     assert.deepEqual(
       [result.width, result.height, result.particles],
       slow ? [410, 887, 72] : [585, 1266, 220],
       '不得通过降低画布分辨率或减少粒子来满足预算',
     );
-    assert.ok(result.ops <= (slow ? 2200 : 2500), '满屏绘制调用超出预算，请检查食客变换、阴影与火星路径');
+    assert.ok(result.ops <= (slow ? 1600 : 1900), '满屏绘制调用超出预算，请检查食客变换、阴影与火星路径');
+    assert.ok(result.area < (slow ? 6400000 : 6500000), '贴图目标矩形总面积回升，请检查透明留边');
+    assert.ok(result.images >= (slow ? 689 : 845), '满屏贴图减少，请检查是否漏画或提前降档');
     assert.ok(result.switches <= 260, '贴图切换过多，请检查食客、掉落和粒子图集');
+    if (memory) {
+      assert.ok(result.peakBytes.offscreen < (slow ? 11 : 26) * 1048576, '离屏画布超过长测预算');
+      continue;
+    }
     assert.ok(result.flush[1] < (slow ? 20 : 25), '画布复测超时，请在空闲机器上复测并排查重复绘制');
   }
 } finally {

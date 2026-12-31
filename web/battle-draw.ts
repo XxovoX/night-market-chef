@@ -56,22 +56,44 @@ export function drawShadows(
 }
 
 // 一次合并平移、旋转和镜像。兼容只提供基础变换的小游戏画布。
-export function placeGuest(
+export function worldTransform(ctx: CanvasRenderingContext2D) {
+  if (typeof ctx.getTransform !== 'function' || typeof ctx.setTransform !== 'function') return;
+  try {
+    const m = ctx.getTransform();
+    if (m && m.b === 0 && m.c === 0 && Number.isFinite(m.a + m.d + m.e + m.f)) return m;
+  } catch {
+    // 部分宿主有方法但未实现，继续用相对变换。
+  }
+}
+
+export function applyPose(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   angle: number,
-  sx: number,
-  sy: number,
+  sx = 1,
+  sy = 1,
+  base?: DOMMatrix,
 ) {
-  if (typeof ctx.transform === 'function') {
+  if (base) {
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    ctx.setTransform(
+      base.a * c * sx,
+      base.d * s * sx,
+      -base.a * s * sy,
+      base.d * c * sy,
+      base.e + base.a * x,
+      base.f + base.d * y,
+    );
+  } else if (typeof ctx.transform === 'function') {
     const c = Math.cos(angle),
       s = Math.sin(angle);
     ctx.transform(c * sx, s * sx, -s * sy, c * sy, x, y);
   } else {
     ctx.translate(x, y);
     if (angle) ctx.rotate(angle);
-    ctx.scale(sx, sy);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
   }
 }
 

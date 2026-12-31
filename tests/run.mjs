@@ -426,15 +426,30 @@ assert.ok(gPace.level <= 8, `60 秒发育过快 (Lv.${gPace.level})，后期升�
 assert.ok(gPace.coins <= 400, `60 秒金币产出通胀 (${gPace.coins})，会毁掉局外改造循环`);
 
 // 11.3 反站桩挂机守卫：1 分钟满级小笼包完全不动（0 走位）必受远程拍客/霸体骑手威胁掉血
-const gAfk = new Game(restore(null), () => {}, () => {}, () => {}, 1, 0);
-gAfk.time = 65;
-gAfk.weapons[1] = MAX_WEAPON_LV;
-const startHp = gAfk.hp;
-for (let s = 0; s < 360; s++) {
-  if (gAfk.choices.length) gAfk.choose(gAfk.choices[0]);
-  gAfk.tick(0.05, 0, 0);
+// 升级可能增加生命上限。逐帧检查走位为零时的实际掉血，种子 10 覆盖加血上限的情形。
+{
+  const random = Math.random;
+  try {
+    for (const seed of [1, 10, 1230, 1231]) {
+      let state = seed;
+      Math.random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+      const gAfk = new Game(restore(null), () => {}, () => {}, () => {}, 1, 0);
+      gAfk.time = 65;
+      gAfk.weapons[1] = MAX_WEAPON_LV;
+      let lost = 0;
+      for (let s = 0; s < 360; s++) {
+        if (gAfk.choices.length) gAfk.choose(gAfk.choices[0]);
+        const before = gAfk.hp;
+        gAfk.tick(0.05, 0, 0);
+        lost += Math.max(0, before - gAfk.hp);
+      }
+      assert.ok(lost > 0 && gAfk.hp < gAfk.max,
+        `种子 ${seed} 满级小笼包站桩 18 秒未受伤或仍满血，检查拍客和骑手威胁（累计掉血 ${lost}，生命 ${gAfk.hp}/${gAfk.max}）`);
+    }
+  } finally {
+    Math.random = random;
+  }
 }
-assert.ok(gAfk.hp < startHp, `1 分钟满级小笼包站桩挂机 18 秒仍未掉血 (${gAfk.hp}/${startHp})，存在无敌挂机漏洞`);
 const sMile = restore(JSON.stringify({ coins: 10, totalFed: 55, totalBursts: 2 }));
 assert.equal(claimMilestone(sMile, 0), true);
 assert.equal(sMile.coins, 60);

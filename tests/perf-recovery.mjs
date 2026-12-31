@@ -54,6 +54,11 @@ try {
           document.dispatchEvent(new Event('visibilitychange'));
         };
         const proto = CanvasRenderingContext2D.prototype;
+        // 三端桌面预览模拟缺少可选矩阵接口的宿主，手机预览走完整路径。
+        if (low) {
+          proto.getTransform = undefined;
+          proto.transform = undefined;
+        }
         const draw = proto.drawImage;
         const maps = new WeakSet();
         proto.drawImage = function (img, ...args) {
@@ -167,6 +172,12 @@ try {
         memorySize: 4096,
         benchmarkLevel: 30,
       });
+      const proto = CanvasRenderingContext2D.prototype;
+      if (name === 'wx') proto.getTransform = undefined;
+      else
+        proto.getTransform = () => {
+          throw Error('模拟宿主未实现矩阵读取');
+        };
       const shows = [];
       const fonts = {};
       const screens = [];

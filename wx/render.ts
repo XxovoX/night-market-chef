@@ -1,5 +1,5 @@
 import { drawTile, makeVignette } from '../web/battle-assets';
-import { placeGuest, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
+import { applyPose, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows } from '../web/battle-draw';
 /**
  * 局内世界渲染 + 屏外目标箭头 + 首页灯笼：由 web.ts 的 drawScene 移植到微信 Canvas 2D，
  * 复用同一套预烘焙贴图与粒子池（FxPool）。
@@ -230,6 +230,7 @@ export function drawWorld(o: SceneOpts) {
 
   // 4. 食客渲染
   drawShadows(ctx, game, false, visL, visT, visR, visB, createCanvas);
+  const guestBase = worldTransform(ctx);
   let fedBubblesLeft = 5;
   let tauntBubblesLeft = 4;
   for (const e of game.guests.items) {
@@ -335,12 +336,14 @@ export function drawWorld(o: SceneOpts) {
     const kbTilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
     const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
     const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
-    ctx.save();
     const pack = G.guestPacks[e.kind];
     const sp = G.guestSprites[e.kind];
-    const flipX = sp && (sp.naturalWidth || sp.width) > 0 && game.player.x < e.x ? -1 : 1;
-    placeGuest(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY);
-    if (sp && (sp.naturalWidth || sp.width) > 0) {
+    const ready = sp && (sp.naturalWidth || sp.width) > 0;
+    const flipX = ready && game.player.x < e.x ? -1 : 1;
+    const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
+    if (!base) ctx.save();
+    applyPose(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY, base);
+    if (ready) {
       const size = e.r * 2.55;
       const imgSrc = e.flash > 0 ? (pack && pack.flash) || sp : e.fire > 0 ? (pack && pack.fire) || sp : e.slow > 0 ? (pack && pack.slow) || sp : sp;
       drawTile(ctx, imgSrc, -size / 2, -size / 2, size);
@@ -376,7 +379,8 @@ export function drawWorld(o: SceneOpts) {
       const vr = e.r + 14;
       ctx.drawImage(G.tofuGlowTex, -vr, -vr, vr * 2, vr * 2);
     }
-    ctx.restore();
+    if (base) ctx.setTransform(base.a, 0, 0, base.d, base.e, base.f);
+    else ctx.restore();
 
     const mhp = Math.max(1, e.maxHp || e.hp);
     if (e.hp < mhp || e.kind === 5 || e.kind === 7 || e.kind === 9 || e.mark >= 2) {

@@ -1,5 +1,5 @@
 import { afterPaint, makeSheet, drawTile, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
-import { placeGuest, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
+import { applyPose, worldTransform, makeBubbleCache, isCharging, guestDrawPadding, drawOffscreenArrows, drawShadows, makeTextCache } from './web/battle-draw';
 import { lowEndDevice } from './web/frame-budget';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
@@ -2651,6 +2651,7 @@ export function mountWebGame() {
 
     // 4. 食客渲染（含预警光带、拍客闪光扇区、Q弹动画、饱腹进度条、吃饱开心离场；普通气泡限量+宽度缓存，零重复 measureText）
     drawShadows(ctx, game, false, visL, visT, visR, visB);
+    const guestBase = worldTransform(ctx);
     let fedBubblesLeft = 5;
     let tauntBubblesLeft = 4;
     for (const e of game.guests.items) {
@@ -2764,13 +2765,15 @@ export function mountWebGame() {
       const kbTilt = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
       const scaleX = 1 + (stepFrame === 0 ? -0.035 : 0.035) + sqWave * 0.3;
       const scaleY = 1 + (stepFrame === 0 ? 0.04 : -0.03) - sqWave * 0.24;
-      ctx.save();
       const pack = guestPacks[e.kind];
       const sp = guestSprites[e.kind];
-      const flipX = sp && sp.complete && sp.naturalWidth > 0 && game.player.x < e.x ? -1 : 1;
-      placeGuest(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY);
+      const ready = sp && sp.complete && sp.naturalWidth > 0;
+      const flipX = ready && game.player.x < e.x ? -1 : 1;
+      const base = ready && !(e.kind === 2 && e.wait > 0) && !(e.fire > 0 || e.fragile > 0) ? guestBase : undefined;
+      if (!base) ctx.save();
+      applyPose(ctx, e.x, e.y - strideLift, strideTilt + kbTilt, scaleX * flipX, scaleY, base);
 
-      if (sp && sp.complete && sp.naturalWidth > 0) {
+      if (ready) {
         const size = e.r * 2.55;
         const imgSrc: CanvasImageSource =
           e.flash > 0
@@ -2816,7 +2819,8 @@ export function mountWebGame() {
         const vr = e.r + 14;
         ctx.drawImage(tofuGlowTex, -vr, -vr, vr * 2, vr * 2);
       }
-      ctx.restore();
+      if (base) ctx.setTransform(base.a, 0, 0, base.d, base.e, base.f);
+      else ctx.restore();
 
       // 单层经典扣减进度条（精英 / Boss / VIP / 评审团常驻血条）
       const mhp = Math.max(1, e.maxHp || e.hp);

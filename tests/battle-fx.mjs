@@ -1,5 +1,6 @@
 // 抖音小游戏同构包。固定时钟和构筑，跑真实战斗循环，留出可逐帧对比的画面。
 import { chromium } from 'playwright';
+import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -8,9 +9,55 @@ const out = resolve('local', 'battle-fx');
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 try {
+  // 用真实图集逐格检查两档透明边。只在测试里读像素，游戏本身不新增读回。
+  const atlasTest = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      contents: `import {makeCombatFx, combatRects} from './web/combat-fx';
+      Object.assign(window, {makeCombatFx, combatRects});`,
+    },
+    bundle: true,
+    write: false,
+  });
+  const check = await browser.newPage();
+  await check.addScriptTag({ content: atlasTest.outputFiles[0].text });
+  await check.evaluate(() => {
+    for (const factor of [1, 0.5]) {
+      let atlas;
+      makeCombatFx((width, height) => {
+        atlas = document.createElement('canvas');
+        atlas.width = width;
+        atlas.height = height;
+        return atlas;
+      }, factor === 0.5);
+      const { width, height } = atlas;
+      const pixels = atlas.getContext('2d').getImageData(0, 0, width, height).data;
+      const cell = 256 * factor;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (!pixels[4 * (y * width + x) + 3]) continue;
+          const id = Math.floor(y / cell) * 4 + Math.floor(x / cell);
+          const dx = x % cell,
+            dy = y % (id === 11 ? cell / 2 : cell);
+          const [l, t, w, h] = combatRects[id];
+          if (
+            dx <= l * factor ||
+            dy <= t * factor ||
+            dx >= (l + w) * factor - 1 ||
+            dy >= (t + h) * factor - 1
+          )
+            throw Error('特效图块 ' + id + ' 的取样边界需要扩大，位置 ' + [x, y] + '，比例 ' + factor);
+        }
+      }
+    }
+  });
+  await check.close();
   const errors = [];
   for (const width of [390, 1280]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 800 }, deviceScaleFactor: 2 });
+    const page = await browser.newPage({
+      viewport: { width, height: width === 390 ? 844 : 800 },
+      deviceScaleFactor: 2,
+    });
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
@@ -20,8 +67,13 @@ try {
       window.tiles = new Set();
       const draw = CanvasRenderingContext2D.prototype.drawImage;
       CanvasRenderingContext2D.prototype.drawImage = function (...args) {
-        if (args.length === 9 && args[0].width === 1024 && args[0].height === 1024 && this.canvas.isConnected) {
-          window.tiles.add(args[2] / 64 + args[1] / 256);
+        if (
+          args.length === 9 &&
+          args[0].width === 1024 &&
+          args[0].height === 1024 &&
+          this.canvas.isConnected
+        ) {
+          window.tiles.add(Math.floor(args[2] / 256) * 4 + Math.floor(args[1] / 256));
         }
         return draw.apply(this, args);
       };
@@ -79,7 +131,13 @@ try {
             if ([12, 26, 46, 102].includes(f))
               frames.push(document.querySelector('canvas').toDataURL('image/jpeg', 0.94).split(',')[1]);
           }
-          return { tiles: [...window.tiles], frames, seen: [...seen], p95: times.sort((a, b) => a - b)[118], time: g.time };
+          return {
+            tiles: [...window.tiles],
+            frames,
+            seen: [...seen],
+            p95: times.sort((a, b) => a - b)[118],
+            time: g.time,
+          };
         },
         { ids, name, level },
       );
@@ -91,7 +149,12 @@ try {
       assert.ok(result.time > 1);
       assert.ok(result.seen.includes(8), '颠勺未触发');
       // 与 makeCombatFx 的图集对应，分别验证完整抛落、双汤、近身与远程组合。
-      const expected = { pot: [0, 3, 8, 12], dual: [0, 1, 3, 8, 9, 12], blades: [7, 8, 11, 13], beam: [0, 5, 9, 10] };
+      const expected = {
+        pot: [0, 3, 8, 12],
+        dual: [0, 1, 3, 8, 9, 12],
+        blades: [7, 8, 11, 13],
+        beam: [0, 5, 9, 10],
+      };
       for (const tile of [2, 6, 14, 15, ...expected[name]])
         assert.ok(result.tiles.includes(tile), name + ' 未绘制图块 ' + tile);
       if (name === 'pot') assert.ok(!result.tiles.includes(1), '普通火锅不应出现白汤');

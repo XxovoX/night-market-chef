@@ -9,7 +9,7 @@ const bundle = await build({
       export { requestImage } from './web/battle-assets'
       export { FxPool, SoundEngine } from './assets/scripts/polish'
       export { makeCombatFx } from './web/combat-fx'
-      export { isCharging, guestDrawPadding, drawShadows, makeBubbleCache, makeTextCache } from './web/battle-draw'`,
+      export { applyPose, worldTransform, isCharging, guestDrawPadding, drawShadows, makeBubbleCache, makeTextCache } from './web/battle-draw'`,
   },
   bundle: true,
   write: false,
@@ -24,6 +24,8 @@ const {
   SoundEngine,
   FxPool,
   makeCombatFx,
+  applyPose,
+  worldTransform,
   isCharging,
   guestDrawPadding,
   drawShadows,
@@ -200,6 +202,31 @@ function checkReuse() {
 }
 
 // 记录实际绘制指令，不用截图，不把模拟画布耗时当作真机帧率。
+function checkTransforms() {
+  const calls = [];
+  const ctx = {
+    translate: (...args) => calls.push(args),
+    rotate: (...args) => calls.push(args),
+    scale: (...args) => calls.push(args),
+    setTransform: (...args) => calls.push(args),
+  };
+  assert.equal(worldTransform(ctx), undefined);
+  applyPose(ctx, 10, 20, 1, -1, 2);
+  assert.deepEqual(calls.splice(0), [[10, 20], [1], [-1, 2]]);
+  ctx.getTransform = () => {
+    throw Error('宿主未实现');
+  };
+  assert.equal(worldTransform(ctx), undefined);
+  const matrix = { a: 2, b: 0, c: 0, d: 3, e: 11, f: 7 };
+  ctx.getTransform = () => matrix;
+  applyPose(ctx, 10, 20, 1, -1, 2, worldTransform(ctx));
+  const c = Math.cos(1),
+    s = Math.sin(1);
+  assert.deepEqual(calls, [[-2 * c, -3 * s, -4 * s, 6 * c, 31, 67]], '镜像和非均匀缩放须保留相机偏移');
+  matrix.c = 1;
+  assert.equal(worldTransform(ctx), undefined, '倾斜父画布应沿用相对变换');
+}
+
 function checkDraws() {
   let paths = 0,
     fills = 0,
@@ -377,6 +404,7 @@ try {
     assert.deepEqual(original, stress(weapons, 34), '自动降档不应影响随机序列和战斗进程');
     assert.deepEqual(original, stress(weapons, 16.67, true), '锁定流畅不应影响随机序列和战斗进程');
   }
+  checkTransforms();
   checkDraws();
 } finally {
   Math.random = random;

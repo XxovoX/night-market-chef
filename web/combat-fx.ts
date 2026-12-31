@@ -1,3 +1,4 @@
+import { applyPose, worldTransform } from './battle-draw';
 import type { Game, Thing } from '../assets/scripts/game';
 import { HOTPOT_FLIGHT, TAU } from '../assets/scripts/data/constants';
 
@@ -133,6 +134,30 @@ function star(c: Brush, x: number, y: number, r: number, col: string) {
   c.fill();
 }
 
+// 每格以原始 256 像素为单位记录取样矩形，保留双线性插值的透明边。
+// 不缩放源图，不重排图层。改图时 tests/battle-fx.mjs 会逐像素检查留边。
+const liquidRect = [16, 14, 230, 232];
+const waveRect = [22, 14, 226, 232];
+const trailRect = [4, 98, 250, 60];
+export const combatRects = [
+  liquidRect,
+  liquidRect,
+  [36, 36, 184, 184],
+  [6, 8, 240, 242],
+  waveRect,
+  waveRect,
+  waveRect,
+  [12, 18, 232, 220],
+  trailRect,
+  trailRect,
+  trailRect,
+  [14, 42, 232, 44],
+  [92, 16, 118, 216],
+  [116, 16, 132, 188],
+  [0, 0, 256, 256],
+  [12, 26, 232, 210],
+];
+
 // 各端共享一张局内图集。每格独立留边，范围圈按画布尺寸另行缓存。
 export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanvasElement, compact = false) {
   const factor = compact ? 0.5 : 1;
@@ -148,8 +173,23 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     c.translate(x + 128, y + 128);
     paint(c);
     c.restore();
+    const [left, top, width, height] = combatRects[id];
+    const sx = (x + left) * factor,
+      sy = (y + top) * factor;
+    const sw = width * factor,
+      sh = height * factor;
     return (ctx: Brush, cx: number, cy: number, w: number, h = w) =>
-      ctx.drawImage(atlas, x * factor, y * factor, 256 * factor, 256 * factor, cx - w / 2, cy - h / 2, w, h);
+      ctx.drawImage(
+        atlas,
+        sx,
+        sy,
+        sw,
+        sh,
+        cx + w * ((left - 128) / 256),
+        cy + h * ((top - 128) / 256),
+        w * (width / 256),
+        h * (height / 256),
+      );
   }
   const red = tile(0, (g) => liquid(g, false)),
     white = tile(1, (g) => liquid(g, true));
@@ -287,25 +327,43 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     star(g, 70, -65, 32, cream);
   });
   // 两轮齐射可能有不同的范围加成，红白锅各保留最近两种尺寸。范围圈固定在落点，汤面、泡沫和溅射独立运动。
-  const rims: HTMLCanvasElement[] = [];
+  const rims: { canvas: HTMLCanvasElement; pixels: number; left: number; top: number }[] = [];
   function drawRim(ctx: Brush, cool: boolean, x: number, y: number, size: number, fade: number) {
     const index = cool ? 2 : 0;
     const scale = ctx.canvas?.width / 750 || 1;
     const pixels = Math.max(1, Math.min(compact ? 256 : 512, Math.round(size * scale)));
     let rim = rims[index];
-    if (!rim || rim.width !== pixels) {
+    if (!rim || rim.pixels !== pixels) {
       const other = rims[index + 1];
       rims[index + 1] = rim;
-      rim = rims[index] = other ?? (createSurface ? createSurface(1, 1) : document.createElement('canvas'));
-      if (!other || rim.width !== pixels) {
-        rim.width = rim.height = pixels;
-        const brush = rim.getContext('2d')!;
+      rim = rims[index] = other ?? {
+        canvas: createSurface ? createSurface(1, 1) : document.createElement('canvas'),
+        pixels: 0,
+        left: 0,
+        top: 0,
+      };
+      if (rim.pixels !== pixels) {
+        // 从原图格的透明留边向外取整。只缩小存储范围，保持像素中心和缩放比例。
+        const [l, t, w, h] = waveRect;
+        rim.pixels = pixels;
+        rim.left = Math.floor((pixels * l) / 256);
+        rim.top = Math.floor((pixels * t) / 256);
+        rim.canvas.width = Math.ceil((pixels * (l + w)) / 256) - rim.left;
+        rim.canvas.height = Math.ceil((pixels * (t + h)) / 256) - rim.top;
+        const brush = rim.canvas.getContext('2d')!;
         brush.globalAlpha = 0.24;
-        (cool ? mint : gold)(brush, pixels / 2, pixels / 2, pixels);
+        (cool ? mint : gold)(brush, pixels / 2 - rim.left, pixels / 2 - rim.top, pixels);
       }
     }
     ctx.globalAlpha = fade;
-    ctx.drawImage(rim, x - size / 2, y - size / 2, size, size);
+    const unit = size / pixels;
+    ctx.drawImage(
+      rim.canvas,
+      x - size / 2 + rim.left * unit,
+      y - size / 2 + rim.top * unit,
+      rim.canvas.width * unit,
+      rim.canvas.height * unit,
+    );
   }
 
   function pool(
@@ -323,14 +381,14 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
   ) {
     const fade = min(1, life / 0.42),
       impact = min(1, age / 0.32);
-    const size = 2.56 * (evo ? min(81, r * 0.72) : r) * (1 - 0.32 * Math.pow(1 - impact, 6) + 0.035 * sin(impact * TAU));
+    const size =
+      2.56 * (evo ? min(81, r * 0.72) : r) * (1 - 0.32 * Math.pow(1 - impact, 6) + 0.035 * sin(impact * TAU));
     const angle = id * 2.4 + age * (cool ? -0.28 : 0.34);
     ctx.save();
     if (evo) drawRim(ctx, cool, x, y, 2.44 * r, fade);
-    ctx.translate(x, y);
-    ctx.rotate(angle);
     const wobble = 0.047 * sin(age * 5 + id * 7);
-    ctx.scale(1 + wobble, 1 - wobble);
+    if (!compact) ctx.save();
+    applyPose(ctx, x, y, angle, 1 + wobble, 1 - wobble);
     ctx.globalAlpha = fade * (evo ? 0.69 : 0.88);
     (cool ? white : red)(ctx, 0, 0, size);
     // 只简化装饰，保留红白汤底、范围光晕和落地溅射。
@@ -347,9 +405,8 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       ctx.restore();
       return;
     }
-    ctx.rotate(-age * 1.45);
-    ctx.scale(1 / (1 + wobble), 1 / (1 - wobble));
-    ctx.rotate(-angle);
+    ctx.restore();
+    ctx.translate(x, y);
     const rise = (age * 0.95 + id * 0.34) % 1;
     ctx.globalAlpha = fade * sin(rise * PI) * 0.52;
     steam(ctx, sin(angle * 3) * size * 0.12, -size * (0.05 + rise * 0.4), size * 0.23, size * 0.4);
@@ -410,8 +467,19 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     oval(ctx, '#fff', 5, -6, 6, 3, 0.32);
     ctx.restore();
   }
+  const [sx, sy, sw, sh] = combatRects[11];
   function skewer(ctx: Brush, evo: boolean) {
-    ctx.drawImage(atlas, 768 * factor, (evo ? 640 : 512) * factor, 256 * factor, 128 * factor, -90, -32, 128, 64);
+    ctx.drawImage(
+      atlas,
+      (768 + sx) * factor,
+      ((evo ? 640 : 512) + sy) * factor,
+      sw * factor,
+      sh * factor,
+      -90 + sx / 2,
+      -32 + sy / 2,
+      sw / 2,
+      sh / 2,
+    );
   }
   function orbit(
     ctx: Brush,
@@ -424,9 +492,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     img: HTMLImageElement,
   ) {
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    if (outer) ctx.scale(1, -1);
+    applyPose(ctx, x, y, angle, 1, outer ? -1 : 1);
     ctx.globalAlpha = evo ? 1 : 0.78;
     orbitArc(ctx, r * 0.47, -r * 0.36, r * 1.28);
     ctx.globalAlpha = 1;
@@ -524,8 +590,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           u = min(1, q.age / (dash ? 0.28 : 0.38));
         const size = q.r * 2.44 * (dash ? 1 - 0.7 * (1 - u) ** 3 : 0.25 + 0.75 * u);
         ctx.save();
-        ctx.translate(q.x, q.y);
-        ctx.rotate(q.age * 3 + q.id);
+        applyPose(ctx, q.x, q.y, q.age * 3 + q.id);
         ctx.globalAlpha = 1 - u * u;
         (dash ? gold : g.weapons[6] === 6 ? violet : mint)(ctx, 0, 0, size);
         ctx.globalAlpha *= 0.55;
@@ -533,14 +598,39 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         ctx.restore();
       }
     },
-    air(ctx: Brush, g: Game, icons: HTMLImageElement[], l: number, t: number, r: number, b: number, reduced = false) {
+    air(
+      ctx: Brush,
+      g: Game,
+      icons: HTMLImageElement[],
+      l: number,
+      t: number,
+      r: number,
+      b: number,
+      reduced = false,
+    ) {
       g.orbit((pt, outer) => {
         const dx = pt.x - g.player.x,
           dy = pt.y - g.player.y;
-        orbit(ctx, g.player.x, g.player.y, Math.atan2(dy, dx), Math.hypot(dx, dy), outer, g.weapons[1] === 6, icons[1]);
+        orbit(
+          ctx,
+          g.player.x,
+          g.player.y,
+          Math.atan2(dy, dx),
+          Math.hypot(dx, dy),
+          outer,
+          g.weapons[1] === 6,
+          icons[1],
+        );
       });
+      // 连续烤串共享一次状态保护。遇到其他弹道先恢复，相对层次不变。
+      const base = worldTransform(ctx);
+      let batch = false;
       for (const q of g.shots.items) {
         if (q.life <= 0 || q.kind === 6 || q.kind === 8) continue;
+        if (batch && q.kind !== 0) {
+          ctx.restore();
+          batch = false;
+        }
         if (q.kind === 2) {
           if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b);
           continue;
@@ -548,9 +638,9 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         const pad = q.kind === 0 ? 96 : q.kind === 4 ? q.r * 1.9 + 8 : q.r + 116;
         if (q.x < l - pad || q.x > r + pad || q.y < t - pad || q.y > b + pad) continue;
         const evo = g.weapons[q.kind] === 6;
-        ctx.save();
-        ctx.translate(q.x, q.y);
-        ctx.rotate(q.angle);
+        if (!batch) ctx.save();
+        batch = !!base && q.kind === 0;
+        applyPose(ctx, q.x, q.y, q.angle, 1, 1, batch ? base : undefined);
         const img = icons[q.kind];
         const size = q.r * (q.kind === 3 ? 2.5 : 2.1);
         if (q.kind === 0) {
@@ -600,8 +690,9 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           if (img?.naturalWidth || img?.width) ctx.drawImage(img, -s / 2, -s / 2, s, s);
           else star(ctx, 0, 0, s / 2, cream);
         }
-        ctx.restore();
+        if (!batch) ctx.restore();
       }
+      if (batch) ctx.restore();
     },
   };
 }
