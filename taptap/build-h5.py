@@ -19,7 +19,8 @@ with TemporaryDirectory(dir="taptap") as tmp:
     root = Path(tmp)
     for folder in ("assets", "web"):
         shutil.copytree(folder, root / folder)
-    shutil.copy("build.mjs", root)
+    for source in ("build.mjs", "chengdu-art.mjs"):
+        shutil.copy(source, root)
     web = Path("web.ts").read_text()
     # 只删除赞赏探测函数及入口，保留相邻的营业面板和菜单刷新逻辑。
     web = replace(web, r"(?m)^  function syncXhsRewardEntry\(\) \{.*?^  \}\n")

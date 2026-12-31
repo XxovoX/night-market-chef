@@ -17,7 +17,7 @@ cd dist && python3 -m http.server 4173      # 本地静态预览（访问 http:/
 cd dist-wx-preview && python3 -m http.server 4174  # 微信端同构预览（访问 http://127.0.0.1:4174/）
 ```
 
-- **CI**：`.github/workflows/ci.yml` 在每次 push / PR 自动执行 `npm ci` → `npm test` → `npm run build`。
+- **CI**：`.github/workflows/ci.yml` 在每次 push / PR 自动执行 `npm ci` → `npm test` → `npm run build` → `python3 taptap/build-h5.py`。
 - **TypeScript 边界**：`tsconfig.json` 检查 `assets/scripts/`、`web/` 与 `wx/` 下全部 `.ts`，以及入口 `web.ts`，排除了依赖 Cocos `cc` 模块的旧占位 `assets/scripts/NightMarket.ts`。
 - **微信发布**：`dist-wx/` 由微信开发者工具导入；优先读取 WX_APPID，再读本机 local/wx-appid，缺省使用开发者工具游客测试号（`wx6ac3f5090a6b99c5`），正式上传需 `WX_APPID` 为真实小游戏 AppID。CLI 会拒绝游客 AppID，预览/上传前先确认 AppID。
 
