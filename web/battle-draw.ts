@@ -101,22 +101,22 @@ export function walkStep(e: Thing, age: number) {
   return e.kind === 8 ? 0 : Math.floor((age * 6.2 + e.id * 0.7) % 2);
 }
 
-// 受击前两帧锁住目标的动作，随后沿远离摊主的方向回弹。仅贴图偏移。
+// 命中先锁住姿势，再快速弹出、缓慢回位。只偏移贴图。
 export function guestPose(ctx: CanvasRenderingContext2D, e: Thing, g: Game, flip: number, base?: DOMMatrix) {
-  const held = e.impact > (e.impactHeavy ? 0.138 : 0.161);
+  const held = e.impact > 0.18 - e.impactHold;
   const age = held ? e.impactAge : e.age;
   const step = walkStep(e, age);
   const tilt = e.kind === 8 ? 0 : (step ? 0.075 : -0.075) * (e.fire > 0 ? 1.55 : 1);
   const lift = e.kind === 8 || step ? 0 : 2.4;
-  const recoil = held ? 0 : Math.sin(Math.min(1, e.squish / 0.16) * Math.PI);
+  const u = held ? 0 : 1 - e.impact / (0.18 - e.impactHold);
+  const recoil = e.impact > 0 ? 6.75 * u * (1 - u) ** 2 : Math.sin(Math.min(1, e.squish / 0.16) * Math.PI);
   const lean = Math.abs(e.kbx) + Math.abs(e.kby) > 70 ? Math.max(-0.26, Math.min(0.26, e.kbx * 0.00085)) : 0;
   let x = held ? e.impactX : e.x;
   let y = held ? e.impactY : e.y;
   if (e.impact > 0 && !held && e.kind !== 8) {
-    const dx = x - g.player.x, dy = y - g.player.y;
-    const k = recoil * (e.kind === 7 ? 2 : e.impactHeavy ? 9 : 4) / Math.max(1, Math.hypot(dx, dy));
-    x += dx * k;
-    y += dy * k;
+    const k = recoil * (e.kind === 7 ? 2 : e.impactHeavy ? 11 : 5);
+    x += e.impactDirX * k;
+    y += e.impactDirY * k;
   }
   applyPose(ctx, x, y - lift, tilt + (held ? 0 : lean), (1 + (step ? 0.035 : -0.035) + recoil * 0.3) * flip,
     1 + (step ? -0.03 : 0.04) - recoil * 0.24, base);
@@ -271,10 +271,18 @@ export function drawPopups(ctx: CanvasRenderingContext2D, items: Thing[],
     if (a.x < l - 100 || a.x > r + 100 || a.y < t - 90 || a.y > b + 90) continue;
     const tier = a.kind === -3 ? 'crit' : a.kind === -2 ? 'dmg' : 'praise';
     const sp = batch[i] ?? getTextSprite(a.label, a.color, tier);
-    const scale = tier === 'praise' ? 1 : textBounce(a.life) * (tier === 'crit' ? 1.28 : 0.92);
+    const scale = tier === 'praise' ? 1 : textBounce(a.life) * (tier === 'crit' ? 1.28 : 1.07);
     const w = sp.w * scale, h = sp.h * scale;
-    ctx.globalAlpha = Math.max(0, Math.min(1, a.life * 1.87));
-    ctx.drawImage(sp.canvas, sp.x, sp.y, sp.w, sp.h, a.x - w / 2, a.y - h / 2, w, h);
+    let x = a.x, y = a.y;
+    if (a.damageTarget) {
+      // 暴击走高弧线，普攻向左让位。合并只改总数，不重播起跳。
+      const age = Math.max(0, 0.78 - a.life);
+      const rise = 1 - (1 - Math.min(1, age / 0.24)) ** 3;
+      x += (tier === 'crit' ? 15 : -9) * rise;
+      y -= (tier === 'crit' ? 23 : 13) * rise + 12;
+    }
+    ctx.globalAlpha = Math.max(0, Math.min(1, a.life * (a.damageTarget ? 3.2 : 1.87)));
+    ctx.drawImage(sp.canvas, sp.x, sp.y, sp.w, sp.h, x - w / 2, y - h / 2, w, h);
   }
   batch.length = 0;
   ctx.globalAlpha = 1;

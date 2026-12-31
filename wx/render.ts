@@ -117,7 +117,7 @@ export function drawWorld(o: SceneOpts) {
 
   if (G.plazaBaked || (G.plazaMap && (G.plazaMap.naturalWidth || G.plazaMap.width) > 0)) {
     drawPlaza(ctx, G.plazaBaked, G.plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
-    ctx.drawImage(G.warmGlowTex, game.player.x - 190, game.player.y - 190, 380, 380);
+    G.combat.kitchen(ctx, game, G.warmGlowTex);
   }
 
   // 1.5 地面残留
@@ -229,10 +229,10 @@ export function drawWorld(o: SceneOpts) {
     if (e.leave > 0) {
       const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
       const elapsed = total - Math.max(0, e.leave);
-      const hop = Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
+      const hop = elapsed < e.impactHold ? 0 : Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
       const alpha = Math.min(1, e.leave / 0.3);
       ctx.save();
-      const hold = e.impactHeavy && elapsed < 0.042;
+      const hold = elapsed < e.impactHold;
       ctx.translate(hold ? e.impactX : e.x, hold ? e.impactY : e.y);
       G.combat.reaction(ctx, e, elapsed);
       ctx.globalAlpha = alpha;
@@ -247,7 +247,7 @@ export function drawWorld(o: SceneOpts) {
       ctx.fill();
       ctx.save();
       ctx.translate(0, -hop);
-      ctx.rotate(Math.sin(e.age * 12 + e.id) * 0.08);
+      ctx.rotate(Math.sin((hold ? e.impactAge : e.age) * 12 + e.id) * 0.08);
       const pack = G.guestPacks[e.kind];
       const sp = G.guestSprites[e.kind];
       if (sp && (sp.naturalWidth || sp.width) > 0) {
@@ -571,7 +571,7 @@ export function drawWorld(o: SceneOpts) {
   // 8.5 粒子
   fx.draw(ctx, visL, visT, visR, visB);
 
-  G.combat.focus(ctx, game);
+  G.combat.focus(ctx, game, camX, camY, viewH);
   // 8.6 敌方弹幕（前景层确保清晰可躲）
   for (const b of game.enemyBullets) {
     if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;

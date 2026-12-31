@@ -270,7 +270,10 @@ export function renderHud(a: Api) {
     const label = g.comboTier === 3 ? `${g.combo} 连喂 · 巅峰！` : `${g.combo} 连喂！`;
     const bw = measure(label, 25, 700) + 32;
     const bx = right - bw;
-    const by = belowY + 50;
+    // 右侧空位足够时和装备同行，否则独占下一行，避免长播报覆盖连喂数。
+    const wrap = bx < eqX + 8 || synBadges.length > 0;
+    const by = belowY + (wrap ? cellS + 4 : (cellS - 42) / 2);
+    if (wrap) belowY += 48;
     if (g.comboTier === 3) {
       fillRR(bx, by, bw, 42, 21, '#ffd65a');
       text(label, bx + bw / 2, by + 22, { size: 25, weight: 700, color: '#181818', align: 'center' });
@@ -281,6 +284,8 @@ export function renderHud(a: Api) {
       fillRR(bx, by, bw, 42, 21, '#ffd65a');
       text(label, bx + bw / 2, by + 22, { size: 25, weight: 700, color: '#181818', align: 'center' });
     }
+    ui.ctx.fillStyle = '#fff6c5';
+    ui.ctx.fillRect(bx + bw * 0.12, by + 37, bw * 0.76 * Math.min(1, g.comboTimer / g.comboDuration), 4);
   }
   belowY += cellS + 8;
 

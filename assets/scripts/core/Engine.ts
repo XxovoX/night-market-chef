@@ -139,8 +139,15 @@ export class Game {
   private lastImpact = -1
   evolutionDish = -1
   evolutionTime = 0
+  levelFlash = 0
+  comboFlash = 0
+  get comboDuration() {
+    return this.synergyLevel('street') >= 2 ? 4.8 : 3.2
+  }
 
   advanceFeedback(dt: number) {
+    this.levelFlash = Math.max(0, this.levelFlash - dt)
+    this.comboFlash = Math.max(0, this.comboFlash - dt)
     this.impactPulse = Math.max(0, this.impactPulse - dt)
     this.evolutionTime = Math.max(0, this.evolutionTime - dt)
     // 收摊后战斗时钟停止，胜利演出仍需结束定格与闪白。
@@ -1216,6 +1223,7 @@ export class Game {
       if (HEX_ROUND_LEVELS.some(lv => lv === this.level)) this.pendingHexLevel = this.level
       if (this.passives[7] > 0) this.heal(8 * this.passives[7])
       if (this.hasHex(95)) this.heal(8)
+      this.levelFlash = 0.48
       this.sound('level_up')
     }
     this.choices = this.rollChoices()
@@ -1400,6 +1408,9 @@ export class Game {
       this.evoFlash = 0.45
       this.evolutionDish = idx
       this.evolutionTime = 0.74
+      this.levelFlash = 0
+      this.sound('evolve')
+      this.pulse(2.1)
       this.onEffect('evo', this.player.x, this.player.y)
       this.say((this.golden[idx] ? '黄金配方 · 招牌套餐：' : '招牌套餐：') + packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
@@ -1522,6 +1533,8 @@ export class Game {
     if (k === 9) e.life = 18
     if (k === 7) {
       this.boss = e
+      this.sound('boss_enter')
+      this.pulse(2.2)
       this.bossPhase = 1
       this.bossBulletCd = 4.0
       this.bossBarrelCd = 10
@@ -2129,7 +2142,15 @@ export class Game {
       e.impactX = e.x
       e.impactY = e.y
       e.impactAge = e.age
-      e.flash = heavy ? 0.075 : 0.042
+      // 普通、暴击、喂饱、精英与首领收尾。方向取命中时的方位，玩家绕行不会拉着目标转。
+      const finish = e.hp <= 0
+      e.impactHold = finish ? (e.kind === 7 ? 0.096 : e.kind === 5 || e.kind === 9 ? 0.076 : 0.056) : crit ? 0.04 : 0.019
+      e.impactDish = dishDamage && i >= 0 && i < WEAPON_COUNT ? i : -1
+      const dx = e.x - this.player.x, dy = e.y - this.player.y
+      const len = Math.max(1, Math.hypot(dx, dy))
+      e.impactDirX = dx / len
+      e.impactDirY = dy / len
+      e.flash = e.impactHold + (heavy ? 0.035 : 0.023)
       e.squish = 0.16
     }
     if (crit && !isSecondary) this.pulse(e.kind === 7 ? 2 : 1.2)
@@ -2274,7 +2295,7 @@ export class Game {
 
     if (e.kind === 5 || e.kind === 7 || e.kind === 9) {
       this.pulse(e.kind === 7 ? 4 : 2.8)
-      this.sound('finish_heavy')
+      this.sound(e.kind === 7 ? 'boss_finish' : 'finish_heavy')
     } else {
       if (e.kind !== 6 && (this.fed + 1) % 10 === 0) this.pulse(1.6)
       this.sound('fed')
@@ -2330,10 +2351,13 @@ export class Game {
       if (e.source === String(this.damageSerial)) this.cleanElite = true
     }
     this.combo++
-    this.comboTimer = this.synergyLevel('street') >= 2 ? 4.8 : 3.2
+    this.comboTimer = this.comboDuration
     if (this.combo > this.maxCombo) this.maxCombo = this.combo
     this.checkWeaponUnlocks()
     if (this.combo === 10 || this.combo === 25 || this.combo === 50 || this.combo === 100) {
+      this.comboFlash = 0.42
+      this.sound(`combo_${this.comboTier}`)
+      this.pulse(1.6 + this.comboTier * 0.28)
       this.popup(this.player, `${this.combo} 连喂！`, '#ffd65a', -3)
     }
     // 街头绝活 3 件套：每 25 连喂自动免费齐射
@@ -2965,6 +2989,8 @@ export class Game {
       if (k === 7) {
         if (this.bossPhase === 1 && e.hp <= e.maxHp * 0.5) {
           this.bossPhase = 2
+          this.sound('boss_phase')
+          this.pulse(3.2)
           this.bossInvuln = 1.5 // 1.5 秒狂暴转场无敌保护，防止高爆发直接蒸发跳过二阶段演出
           this.rivalSay(CURRENT_CITY.bossTauntPhase2)
           this.say('博主二阶段！躲聚光灯打辣油桶')

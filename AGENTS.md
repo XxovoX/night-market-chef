@@ -95,9 +95,10 @@ tests/wx-preview.mjs            微信端浏览器同构逐屏截图脚本（Pla
 settings/v2/packages/project.json 旧 Cocos 750×1334 FIT_WIDTH 设计分辨率
 assets/resources/
   ├── sprites/                大地图 plaza_map.jpg、首页 home_bg.jpg、摊车/食客/道具贴图
+  ├── sprites/impact.png      八道菜命中和喂饱爆点，3×3 格，每格 192 像素
   ├── sprites/icons/          dish_0..7.png、spice_0..7.png、ui_*.png
   ├── sprites/ui/             三阶手绘卡框 card_silver.png / card_gold.png / card_prism.png
-  ├── audio/                  bgm_nightmarket.m4a + 7 个短音效 sfx_*.m4a
+  ├── audio/                  bgm_nightmarket.m4a 与 sfx_*.m4a（离线网页将短音打入脚本）
   └── fonts/                  离线字体 smiley-sans-subset.woff2 / geist-latin.woff2 / geist-mono-latin.woff2
 ```
 

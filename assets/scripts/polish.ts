@@ -76,8 +76,19 @@ export const UI_ICONS = {
   stamp: './sprites/ui/stamp_seal.png',
 };
 
-/** 离线采样音频清单（总控 < 200KB，纯器乐/拟声无机械AI人声，纯相对路径） */
+// 离线网页直接解码包内短音，避免 file 协议下读取相对路径被浏览器拦截。
+declare const __PACKED_SFX__: Record<string, string> | undefined;
 export const AUDIO_FILES = {
+  ember: './audio/sfx_ember.m4a',
+  bamboo: './audio/sfx_bamboo.m4a',
+  oil: './audio/sfx_oil.m4a',
+  bounce: './audio/sfx_bounce.m4a',
+  steel: './audio/sfx_steel.m4a',
+  tea: './audio/sfx_tea.m4a',
+  bubble: './audio/sfx_bubble.m4a',
+  glass: './audio/sfx_glass.m4a',
+  gong: './audio/sfx_gong.m4a',
+  puff: './audio/sfx_puff.m4a',
   bgm: './audio/bgm_nightmarket.m4a',
   dash: './audio/sfx_dash.m4a',
   sizzle: './audio/sfx_sizzle.m4a',
@@ -88,6 +99,7 @@ export const AUDIO_FILES = {
   victory: './audio/sfx_victory.m4a',
 } as const;
 export type AudioKey = keyof typeof AUDIO_FILES;
+const dishHits: readonly AudioKey[] = ['ember', 'bamboo', 'oil', 'bounce', 'steel', 'tea', 'bubble', 'glass'];
 
 type Shape = 'dot' | 'ring' | 'heart' | 'smoke' | 'spark';
 
@@ -571,6 +583,7 @@ export class SoundEngine {
   private lastCoinMs = 0;
   private fedStreak = 0;
   private lastFedMs = 0;
+  private hitSerial = 0;
   private lastHitAnyMs = 0;
   private lastVoiceMs = 0;
   private rerollStreak = 0;
@@ -601,7 +614,9 @@ export class SoundEngine {
 
   private preloadSamples() {
     const native = (globalThis as any).tt || (globalThis as any).wx;
-    if (this.samplesRequested || !native?.getFileSystemManager || !this.ctx?.decodeAudioData) return;
+    if (this.samplesRequested || !this.ctx?.decodeAudioData) return;
+    const packed = typeof __PACKED_SFX__ === 'undefined' ? undefined : __PACKED_SFX__;
+    if (!native?.getFileSystemManager && !packed && typeof fetch !== 'function') return;
     this.samplesRequested = true;
     const ctx = this.ctx;
     // 微信 / 抖音小游戏从包内读取，解码失败的单个音效继续用程序合成。
@@ -618,15 +633,26 @@ export class SoundEngine {
         done = true;
       };
       try {
-        native.getFileSystemManager().readFile({
-          filePath: AUDIO_FILES[key].slice(2),
-          success: ({ data }: { data: ArrayBuffer }) => {
-            try {
-              ctx.decodeAudioData(data, save, fail)?.then(save, fail);
-            } catch { fail(); }
-          },
-          fail,
-        });
+        const decode = (data: ArrayBuffer) => {
+          try {
+            ctx.decodeAudioData(data, save, fail)?.then(save, fail);
+          } catch { fail(); }
+        };
+        const path = AUDIO_FILES[key];
+        if (native?.getFileSystemManager) {
+          native.getFileSystemManager().readFile({
+            filePath: path.slice(2),
+            success: ({ data }: { data: ArrayBuffer }) => decode(data),
+            fail,
+          });
+        } else if (packed?.[path]) {
+          const bytes = atob(packed[path]);
+          const buffer = new Uint8Array(bytes.length);
+          for (let i = 0; i < bytes.length; i++) buffer[i] = bytes.charCodeAt(i);
+          decode(buffer.buffer);
+        } else if (typeof location !== 'undefined' && location.protocol !== 'file:') {
+          fetch(path).then(r => r.arrayBuffer()).then(decode, fail);
+        }
       } catch { fail(); }
     };
     for (const key of Object.keys(AUDIO_FILES) as AudioKey[]) read(key, true);
@@ -875,7 +901,41 @@ export class SoundEngine {
     }
     const jit = () => 0.94 + Math.random() * 0.12;
 
+    // 采样承担材质，短促合成音补手机扬声器上的冲击。序号只影响音色，不消耗战斗随机数。
+    if (key.startsWith('hit_')) {
+      const id = Number(key.slice(4));
+      const sample = dishHits[id];
+      if (sample && this.playSample(sample, id === 7 ? 0.24 : 0.31, 0.97 + (this.hitSerial++ % 5) * 0.016)) {
+        if (id === 3) this.tone(186, 640, 0.093, 'triangle', 0.16);
+        else if (id === 4) this.tone(1240, 570, 0.07, 'triangle', 0.09);
+        else if (id === 5) this.noise(0.075, 'highpass', 2900, 0.07);
+        else if (id === 7) this.tone(1046, 1396, 0.06, 'sine', 0.085);
+        else this.tone(id === 6 ? 156 : 285, id === 6 ? 48 : 92, id === 6 ? 0.14 : 0.068, 'sine', 0.15);
+        return;
+      }
+    }
     switch (key) {
+      case 'boss_enter':
+      case 'boss_phase':
+      case 'boss_finish': {
+        const phase = key === 'boss_phase', finish = key === 'boss_finish';
+        this.playSample('gong', finish ? 0.41 : 0.34, phase ? 1.32 : finish ? 0.74 : 1);
+        this.tone(phase ? 385 : 190, 56, 0.24, 'triangle', 0.15);
+        if (phase) this.tone(330, 74, 0.17, 'triangle', 0.14, 0.14);
+        if (finish) this.playSample('glass', 0.25, 0.83);
+        break;
+      }
+      case 'combo_0': case 'combo_1': case 'combo_2': case 'combo_3': {
+        const rate = 1 + Number(key.slice(6)) * 0.16;
+        this.playSample('puff', 0.26, rate);
+        this.tone(480 * rate, 1140 * rate, 0.12, 'triangle', 0.115, 0.035);
+        break;
+      }
+      case 'evolve':
+        this.playSample('puff', 0.36, 0.72);
+        this.playSample('glass', 0.27, 0.89);
+        this.tone(180, 950, 0.32, 'sine', 0.1, 0.04);
+        break;
       case 'hit_0': // 炭火烤串：厚实穿透“啪”声 + 炭火脆响（稳压 BGM，拳拳到肉）
         this.tone(240 * jit(), 95, 0.055, 'triangle', 0.145);
         this.tone(680 * jit(), 260, 0.045, 'triangle', 0.11);

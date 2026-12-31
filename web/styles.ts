@@ -116,7 +116,8 @@ dialog .modal-box{max-height:84vh;max-height:84dvh}
 .buff-pill.golden{background:rgba(232,90,42,.9);box-shadow:inset 0 0 0 1px rgba(255,224,102,.65);color:#ffffff}
 .synergy-bar{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .syn-pill{font-size:11px;font-weight:600;padding:4px 8px;border-radius:8px;background:rgba(232,90,42,.88);color:#ffffff}
-.combo-badge{font-family:var(--font-display);background:linear-gradient(90deg,#ffd65a,#ff8a3d);color:#181818;font-weight:400;font-size:15px;letter-spacing:.04em;padding:4px 12px;border-radius:16px;box-shadow:0 4px 12px rgba(255,140,40,.35);font-variant-numeric:tabular-nums}
+.combo-badge::after{content:"";position:absolute;bottom:0;left:12%;width:76%;height:4px;background:#fff6c5;transform-origin:left;transform:scaleX(var(--remaining,1))}
+.combo-badge{position:relative;font-family:var(--font-display);background:linear-gradient(90deg,#ffd65a,#ff8a3d);color:#181818;font-weight:400;font-size:15px;letter-spacing:.04em;padding:4px 12px;border-radius:16px;box-shadow:0 4px 12px rgba(255,140,40,.35);font-variant-numeric:tabular-nums}
 .combo-badge.t2{background:linear-gradient(135deg,#ff8a3d,#e85a2a);color:#ffffff}
 .combo-badge.t3{background:linear-gradient(135deg,#ffd65a,#ff6b2b);color:#181818;box-shadow:0 0 16px rgba(255,214,90,.65)}
 .hud-msg-slot{position:relative;height:32px;flex-shrink:0;pointer-events:none}

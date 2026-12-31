@@ -2245,6 +2245,7 @@ export function mountWebGame() {
     }
 
     const comboKey = game.combo >= 3 ? `${game.combo}|${game.comboTier}` : '';
+    if (comboKey) hudComboEl.style.setProperty('--remaining', Math.min(1, game.comboTimer / game.comboDuration).toFixed(2));
     if (comboKey !== lastComboKey) {
       lastComboKey = comboKey;
       hudComboEl.classList.remove('t2', 't3');
@@ -2581,7 +2582,7 @@ export function mountWebGame() {
 
     if (plazaBaked || (plazaMap.complete && plazaMap.naturalWidth > 0)) {
       drawPlaza(ctx, plazaBaked, plazaMap, mapHalfW, mapHalfH, visL, visT, visR, visB);
-      ctx.drawImage(warmGlowTex, game.player.x - 190, game.player.y - 190, 380, 380);
+      combat.kitchen(ctx, game, warmGlowTex);
     }
 
     // 1.5 地面残留（全部走预烘焙水彩柔光贴图，告别硬描边圆圈）
@@ -2714,10 +2715,10 @@ export function mountWebGame() {
       if (e.leave > 0) {
         const total = e.kind === 7 ? 1.6 : e.kind === 5 ? 1.05 : 0.95;
         const elapsed = total - Math.max(0, e.leave);
-        const hop = Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
+        const hop = elapsed < e.impactHold ? 0 : Math.abs(Math.sin(e.age * 14 + e.id)) * (e.kind === 7 ? 4 : 9);
         const alpha = Math.min(1, e.leave / 0.3);
         ctx.save();
-        const hold = e.impactHeavy && elapsed < 0.042;
+        const hold = elapsed < e.impactHold;
         ctx.translate(hold ? e.impactX : e.x, hold ? e.impactY : e.y);
         combat.reaction(ctx, e, elapsed);
         ctx.globalAlpha = alpha;
@@ -2735,7 +2736,7 @@ export function mountWebGame() {
         // 吃饱开心提亮贴图 + 轻快摇摆蹦跳
         ctx.save();
         ctx.translate(0, -hop);
-        ctx.rotate(Math.sin(e.age * 12 + e.id) * 0.08);
+        ctx.rotate(Math.sin((hold ? e.impactAge : e.age) * 12 + e.id) * 0.08);
         const pack = guestPacks[e.kind];
         const sp = guestSprites[e.kind];
         if (sp && sp.complete && sp.naturalWidth > 0) {
@@ -3090,7 +3091,7 @@ export function mountWebGame() {
     // 8.5 打击火花、满足爱心与锅气烟雾粒子（带视口剔除，零 save/restore 绘制）
     fx.draw(ctx, visL, visT, visR, visB);
 
-    combat.focus(ctx, game);
+    combat.focus(ctx, game, camX, camY, viewH);
     // 8.6 远程敌方弹幕（前景层确保清晰可躲）
     for (const b of game.enemyBullets) {
       if (b.x < visL - 40 || b.x > visR + 40 || b.y < visT - 40 || b.y > visB + 40) continue;

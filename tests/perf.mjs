@@ -408,6 +408,19 @@ function checkRetry() {
     for (const task of queue.splice(0)) task();
     assert.ok(reads.size >= 8 && [...reads.values()].every((n) => n === 2) && sound.getSample('bgm'));
     assert.equal(queue.length, 0);
+    const material = new Set();
+    sound.tone = sound.noise = () => {};
+    sound.playSample = key => {
+      const path = sound.getSample(key);
+      assert.ok(reads.has(path), '打击音应使用已解码的本地采样');
+      material.add(path);
+      return true;
+    };
+    for (let i = 0; i < 8; i++) {
+      sound.lastHitAnyMs = -100;
+      sound.play('hit_' + i);
+    }
+    assert.equal(material.size, 8, '八道主菜应各有独立命中采样');
   } finally {
     globalThis.setTimeout = timer;
     delete globalThis.wx;

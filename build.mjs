@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const distDir = join(process.cwd(), 'dist');
@@ -15,7 +15,13 @@ const zipPath = join(distDir, 'night-market-chef-web-mobile.zip');
 mkdirSync(distDir, { recursive: true });
 mkdirSync(spritesDist, { recursive: true });
 
+const audioFiles = readdirSync(audioSrc);
+const samples = Object.fromEntries(audioFiles
+  .filter(name => name.startsWith('sfx_') && name.endsWith('.m4a'))
+  .map(name => ['./audio/' + name, readFileSync(join(audioSrc, name), 'base64')]));
+
 await build({
+  define: { __PACKED_SFX__: JSON.stringify(samples) },
   entryPoints: ['web.ts'],
   bundle: true,
   minify: true,
@@ -30,7 +36,9 @@ if (existsSync(spritesSrc)) {
 }
 if (existsSync(audioSrc)) {
   mkdirSync(audioDist, { recursive: true });
-  cpSync(audioSrc, audioDist, { recursive: true });
+  for (const name of audioFiles) {
+    if (!samples['./audio/' + name]) cpSync(join(audioSrc, name), join(audioDist, name));
+  }
 }
 if (existsSync(fontsSrc)) {
   mkdirSync(fontsDist, { recursive: true });
@@ -61,7 +69,7 @@ writeFileSync(join(distDir, 'index.html'), html, 'utf8');
 try {
   const entries = ['index.html', 'app.js'];
   if (existsSync(spritesDist)) entries.push('sprites');
-  if (existsSync(audioDist)) entries.push('audio');
+  for (const name of audioFiles) if (!samples['./audio/' + name]) entries.push('audio/' + name);
   if (existsSync(fontsDist)) entries.push('fonts');
   rmSync(zipPath, { force: true });
   execFileSync('zip', ['-q', '-r', 'night-market-chef-web-mobile.zip', ...entries], { cwd: distDir });

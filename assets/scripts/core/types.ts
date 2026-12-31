@@ -58,6 +58,10 @@ export class Thing {
   impactY = 0
   impactAge = 0
   impactHeavy = false
+  impactHold = 0
+  impactDish = -1
+  impactDirX = 0
+  impactDirY = 0
   damageTarget = 0
   kbx = 0
   kby = 0
@@ -147,6 +151,8 @@ export class Pool {
       p.power =
         0
     p.impactHeavy = false
+    p.impactHold = p.impactDirX = p.impactDirY = 0
+    p.impactDish = -1
     p.volleyMul = 1
     p.mark = 0
     p.taste = ''
@@ -310,6 +316,11 @@ export type SoundEvent =
   | 'crit'
   | 'fed'
   | 'finish_heavy'
+  | 'boss_enter'
+  | 'boss_phase'
+  | 'boss_finish'
+  | 'evolve'
+  | 'combo_0' | 'combo_1' | 'combo_2' | 'combo_3'
   | 'pickup_xp'
   | 'pickup_coin'
   | 'pickup_chest'

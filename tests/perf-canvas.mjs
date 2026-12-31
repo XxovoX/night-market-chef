@@ -86,7 +86,7 @@ try {
   // 定位模式只做逐层对照。默认验收场景仍严格核对实体、粒子、像素与调用预算。
   const profile = process.argv.includes('--layers');
   const raf = process.argv.includes('--raf');
-  const cases = process.argv.includes('--hotpot') ? ['full', 'volley', 'landing'] : profile
+  const cases = process.argv.includes('--impacts') ? ['impacts'] : process.argv.includes('--hotpot') ? ['full', 'volley', 'landing'] : profile
     ? ['full', 'noText', 'noSoup', 'noGuests', 'noSkewers', 'moving', 'changing', 'full']
     : process.argv.includes('--original') ? ['full'] : ['full', 'compact'];
   for (const scenario of cases) {
@@ -191,6 +191,24 @@ try {
             if (age < HOTPOT_FLIGHT) phase = 'flight';
             else if (age < HOTPOT_FLIGHT + 0.32) phase = 'splash';
             else if (q.life < 0.42) phase = 'fade';
+          }
+        }
+        if (scenario === 'impacts') {
+          // 在原有满屏实体上额外循环触发八菜命中、重击、连喂和进化。
+          g.clock += 1 / 60;
+          g.combo = 100;
+          g.comboFlash = Math.max(0, 0.42 - (i + 35) % 60 / 60);
+          g.evolutionTime = Math.max(0, 0.74 - (i + 35) % 120 / 60);
+          g.evolutionDish = 5;
+          for (let j = 0; j < 32; j++) {
+            const e = g.guests.items[j];
+            e.impactDish = j % 8;
+            e.impactHeavy = j % 3 === 0;
+            e.impactHold = e.impactHeavy ? 0.04 : 0.019;
+            e.impactX = e.x;
+            e.impactY = e.y;
+            e.impact = 0.18 - ((i + j + 35) % 10) / 60;
+            e.flash = e.impact - 0.12;
           }
         }
         const a = performance.now();
@@ -319,7 +337,7 @@ try {
     const { samples, ...summary } = result;
     console.log(JSON.stringify(summary));
     if (process.argv.includes('--samples')) console.log(JSON.stringify(samples.map((n) => +n.toFixed(6))));
-    if (['full', 'compact', 'volley', 'landing'].includes(scenario)) results.push(result);
+    if (['full', 'compact', 'volley', 'landing', 'impacts'].includes(scenario)) results.push(result);
   }
   for (const result of results) {
     const slow = result.ms > 23;
@@ -329,6 +347,10 @@ try {
       slow ? [410, 887, 72] : [585, 1266, 220],
       '不得通过降低画布分辨率或减少粒子来满足预算',
     );
+    if (result.scenario === 'impacts') {
+      assert.ok(result.images >= 880 && result.ops <= 2100, '八菜同屏请检查特效缺失或重复绘制');
+      continue;
+    }
     if (result.scenario === 'volley' || result.scenario === 'landing') {
       assert.ok(result.images >= 845 && result.ops <= 2100, '落锅时请复核实体、特效与绘制次数');
       if (memory) assert.ok(result.peakBytes.offscreen < 26 * 1048576, '火锅离屏缓存超过预算');

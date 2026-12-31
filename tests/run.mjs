@@ -356,7 +356,8 @@ assert.ok(gSyn.hexRound);
 assert.ok(!gSyn.choices.includes(33), '未装备辣味主菜时不应刷出辣味专属海克斯');
 
 // 8. Boss 300 秒登场、暂停营业倒计时（取消 360 秒强制打烊）与二阶段狂暴
-const gBoss = new Game(restore(null));
+const bossSounds = [];
+const gBoss = new Game(restore(null), key => bossSounds.push(key));
 gBoss.time = 299.95;
 gBoss.tick(0.1, 0, 0);
 assert.ok(gBoss.boss, '300 秒应刷新关底 Boss');
@@ -368,6 +369,7 @@ assert.equal(gBoss.result, '', 'Boss 战不应因超时强制打烊');
 // 打至 40% 血量触发二阶段聚光灯与 1.5 秒转场无敌保护
 gBoss.boss.hp = gBoss.boss.maxHp * 0.4;
 gBoss.tick(0.05, 0, 0);
+assert.deepEqual(bossSounds.filter(key => key.startsWith('boss_')), ['boss_enter', 'boss_phase']);
 assert.equal(gBoss.bossPhase, 2, 'Boss 血量低于 50% 应进入二阶段直播间狂暴');
 assert.ok(gBoss.bossInvuln > 1.0, 'Boss 二阶段转场应有短暂无敌保护防秒杀');
 assert.equal(gBoss.spotlights.length, 2, 'Boss 二阶段应刷新 2 道追踪聚光灯');
@@ -803,6 +805,7 @@ assert.equal(gPop.texts.items.at(-1).label, '强制99');
   assert.equal(run.texts.items.length, 2, '超过合并窗口应重新弹出数字');
   run.passives[3] = 13; // 强制一次暴击，验证分组与局部停顿。
   run.hit(guest, 0, 12);
+  assert.ok(guest.impactHold > 0.03 && guest.impactHold < 0.05);
   assert.ok(guest.impactHeavy && guest.flash && run.impactPulse && !run.hitstop);
   assert.equal(run.texts.items.length, 3);
   assert.ok(sounds.includes('crit') && run.texts.items[2].label.endsWith('!'));
@@ -817,13 +820,16 @@ assert.equal(gPop.texts.items.at(-1).label, '强制99');
   run.guests.sweep();
   const reused = run.spawn(0);
   assert.equal(reused, guest);
+  assert.deepEqual([reused.impactDish, reused.impactHold, reused.impactDirX, reused.impactDirY], [-1, 0, 0, 0]);
   assert.ok(!reused.impact && !reused.impactHeavy && !reused.flash, '回收的食客不能继承亮帧和停顿');
 }
 {
-  const run = new Game(restore(null));
+  const sound = [];
+  const run = new Game(restore(null), key => sound.push(key));
   const boss = run.spawn(7);
   boss.hp = 1;
   run.hit(boss, 0, 100);
+  assert.ok(boss.impactHold > 0.08 && sound.includes('boss_finish'));
   assert.ok(run.result && boss.leave && run.impactAmplitude);
   run.advanceFeedback(0.2);
   assert.ok(!boss.flash && !run.impactAmplitude && boss.leave > 0 && boss.leave < 1.6,
@@ -838,10 +844,37 @@ assert.equal(gPop.texts.items.at(-1).label, '强制99');
     assert.ok(mod.CHARACTERS[i].blurb.match(/\d/), '选角需保留可量化的玩法差异');
   }
   assert.equal(unique.size, 6, '摊车不能复用同一张图片');
+  const impact = readFileSync('assets/resources/sprites/impact.png');
+  assert.deepEqual([impact.readUInt32BE(16), impact.readUInt32BE(20)], [576, 576], '八菜命中和收尾爆点应为 3×3 格');
   const sheet = readFileSync('assets/resources/sprites/combat.png');
   assert.deepEqual([sheet.readUInt32BE(16), sheet.readUInt32BE(20)], [768, 768], '特效图集应为 4×4 格，每格 192 像素');
 }
 
+
+{
+  for (let i = 0; i < 8; i++) {
+    const sound = [];
+    const r = new Game(restore(null), key => sound.push(key));
+    const e = r.spawn(0);
+    e.hp = e.maxHp = 5000;
+    r.hit(e, i, 10);
+    assert.equal(e.impactDish, i);
+    assert.ok(e.impactHold > 0 && e.impactHold < 0.03 && sound.includes('hit_' + i));
+    r.combo = [9, 24, 49, 99][i % 4];
+    e.hp = 1;
+    r.hit(e, i, 99);
+    assert.ok(e.leave > 0 && e.impactHold > 0.05 && !r.hitstop);
+    assert.ok(sound.includes('combo_' + (i % 4)) && r.comboFlash && r.comboTimer === r.comboDuration);
+    r.advanceFeedback(0.5);
+    assert.equal(r.comboFlash, 0);
+    r.xp = r.need;
+    r.offer();
+    assert.ok(r.levelFlash > 0);
+    r.choices = [16 + i];
+    r.choose(16 + i);
+    assert.ok(!r.levelFlash && r.evolutionDish === i && r.evolutionTime && sound.includes('evolve'));
+  }
+}
 
 // 18. 视口剔除正确性、饱腹进度条与双端离场同步守卫
 assert.ok(
@@ -860,6 +893,8 @@ const audioRefPat = /\.\/audio\/[a-zA-Z0-9_.-]+\.m4a/g;
 const audioRefs = [...new Set(polishSrc.match(audioRefPat) ?? [])];
 assert.ok(audioRefs.length >= 8, `离线音频采样数不足 (${audioRefs.length})，应包含 BGM + 真实感短音效`);
 assert.ok(!audioRefs.some((r) => r.includes('vo_')), '禁止引入生硬的机械 AI 语音文件');
+const packedAudio = readdirSync('assets/resources/audio').filter(name => name.endsWith('.m4a'));
+assert.deepEqual(audioRefs.slice().sort(), packedAudio.map(name => './audio/' + name).sort(), '每段包内音频都要登记并计入预算');
 let audioBytes = 0;
 for (const ref of audioRefs) {
   const diskPath = `assets/resources/${ref.slice(2)}`;

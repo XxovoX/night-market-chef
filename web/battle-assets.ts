@@ -306,6 +306,11 @@ export function makeBattleAssets(
   function bakeMap(img: HTMLImageElement) {
     if (active && !compact && !plazaBaked) plazaBaked = makeMapCache(img, allocate);
   }
+  let impacts: HTMLImageElement | undefined;
+  afterPaint(() => load('./sprites/impact.png', image => {
+    impacts = image;
+    combat?.loadImpacts(image);
+  }));
   let art: HTMLImageElement | undefined;
   afterPaint(() => load('./sprites/combat.png', image => {
     art = image;
@@ -395,6 +400,7 @@ export function makeBattleAssets(
     if (!combat) {
       combat = makeCombatFx(allocate, compact);
       if (art) combat.loadArt(art);
+      if (impacts) combat.loadImpacts(impacts);
     }
     light ??= makeBattleLight(allocate);
   }
