@@ -9,7 +9,7 @@ export function isCharging(e: Thing) {
 export function guestDrawPadding(e: Thing, charging: boolean) {
   if (charging) return 460;
   if (e.kind === 2 && e.wait > 0) return 200;
-  return e.kind < 5 && !e.mark && !e.taunt && !e.leave ? 76 : 170;
+  return e.kind < 5 && !e.mark && !e.leave ? 76 : 170;
 }
 
 // 同一张透明底图保留两种深浅，按实体脚下尺寸缩放。
@@ -131,10 +131,8 @@ export function makeBubbleCache(create: () => HTMLCanvasElement) {
     large: boolean,
     boss: boolean,
     y: number,
-    x = 0,
-    taunt = false,
   ) => {
-    const key = (taunt ? 'T' : boss ? 'B' : large ? 'L' : 'S') + label;
+    const key = (boss ? 'B' : large ? 'L' : 'S') + label;
     let tile = cache.get(key);
     if (!tile) {
       if (cache.size >= limit) {
@@ -146,26 +144,22 @@ export function makeBubbleCache(create: () => HTMLCanvasElement) {
       g.font = large ? 'bold 12px "PingFang SC", sans-serif' : 'bold 11px "PingFang SC", sans-serif';
       const w = Math.ceil(g.measureText(label).width) + 14;
       tile.width = (w + 4) * 2;
-      tile.height = taunt ? 48 : 46;
+      tile.height = 46;
       g.scale(2, 2);
       g.fillStyle = boss ? 'rgba(255,224,102,0.96)' : 'rgba(255,250,240,0.94)';
       g.strokeStyle = '#2d1814';
       g.lineWidth = 2;
       g.beginPath();
-      g.roundRect(2, 2, w, taunt ? 20 : 19, taunt ? 8 : 9);
+      g.roundRect(2, 2, w, 19, 9);
       g.fill();
       g.stroke();
       g.fillStyle = '#2d1814';
-      g.font = large
-        ? 'bold 12px "PingFang SC", sans-serif'
-        : taunt
-          ? 'bold 11px "PingFang SC", sans-serif'
-          : 'bold 10.5px "PingFang SC", sans-serif';
+      g.font = large ? 'bold 12px "PingFang SC", sans-serif' : 'bold 10.5px "PingFang SC", sans-serif';
       g.textAlign = 'center';
-      g.fillText(label, 2 + w / 2, taunt ? 16 : 15.5);
+      g.fillText(label, 2 + w / 2, 15.5);
       cache.set(key, tile);
     }
-    ctx.drawImage(tile, x - tile.width / 4, y - 2, tile.width / 2, tile.height / 2);
+    ctx.drawImage(tile, -tile.width / 4, y - 2, tile.width / 2, tile.height / 2);
   };
   return Object.assign(draw, {
     clear(compact = false) {

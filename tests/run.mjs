@@ -2696,16 +2696,49 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
 }
 {
   const util = await build({
-    stdin: { contents: "export * from './web/meta';export * from './web/receipt'", resolveDir: process.cwd() },
+    stdin: {
+      contents: "export * from './web/meta'; export * from './web/receipt'; export {STYLES} from './web/styles'; export {C} from './wx/ui'",
+      resolveDir: process.cwd(),
+    },
     bundle: true,
     format: 'esm',
     write: false,
   });
-  const { choiceMark, reactionRows, recommend, receiptStory } = await import(
+  const { choiceMark, reactionRows, recommend, receiptStory, CHOICE_META, RECEIPT_LOCATION, PRIMARY_BUTTON, STYLES, C } = await import(
     'data:text/javascript;base64,' + Buffer.from(util.outputFiles[0].text).toString('base64')
   );
   const s = restore(null);
   const run = new Game(s);
+  const ladle = CHOICE_META(run, 94);
+  assert.equal(ladle.icon, './sprites/icons/ui_ladle.png', '宽口大炒勺须显示炒勺图标，不能与火焰伤害混淆');
+  assert.equal(ladle.desc.replace(/\s/g, ''), '全菜范围+15%');
+  assert.ok(RECEIPT_LOCATION.includes(mod.CURRENT_CITY.mapName) && !/\d+:\d+/.test(RECEIPT_LOCATION));
+  for (const src of [webSrc, wxSrc]) {
+    assert.ok(src.includes('继续游戏') && !src.includes('继续颠勺'), '暂停主按钮只恢复游戏，请用「继续游戏」');
+    assert.ok(!/营业时刻|formatNightClock/.test(src) && src.includes('营业时长'), '屏显和保存小票只保留本局时长');
+    assert.doesNotMatch(src, /\be\.taunt\b/, '交战时不要在普通食客头上绘制闲聊气泡');
+  }
+
+  const luminance = (hex, brightness = 1) => {
+    const rgb = hex.slice(1).match(/../g).map(pair => {
+      const v = Math.min(255, Math.round(parseInt(pair, 16) * brightness)) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+  };
+  const checkContrast = (a, b, label) => {
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    assert.ok(ratio >= 4.5, label + '对比度为 ' + ratio.toFixed(2) + '，请调整字色或底色至至少 4.5:1');
+  };
+  const hover = Number(STYLES.match(/\.btn-primary:hover\{filter:brightness\(([\d.]+)\)/)?.[1] || 1);
+  for (const color of [PRIMARY_BUTTON.top, PRIMARY_BUTTON.bottom]) {
+    checkContrast(1, luminance(color, Math.max(1, hover)), '继续游戏和再来一摊的白字');
+  }
+  checkContrast(luminance(C.paperTagInk), luminance(C.paperTag), '小游戏首通标签');
+  const tag = STYLES.match(/\.receipt \.r-bonus-tag\{[^}]*background:(#\w+);color:(#\w+)/);
+  assert.ok(tag, '请核对小红书首通标签的背景和文字颜色');
+  checkContrast(luminance(tag[1]), luminance(tag[2]), '小红书首通标签');
+
   assert.equal(run.nextBarrel, 15);
   run.beginService();
   run.facing = Math.PI / 2;

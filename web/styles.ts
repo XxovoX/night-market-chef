@@ -1,3 +1,5 @@
+import { PRIMARY_BUTTON } from './meta';
+
 export const STYLES = `
 @font-face{font-family:"Smiley Sans";src:url("./fonts/smiley-sans-subset.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}
 @font-face{font-family:"Geist";src:url("./fonts/geist-latin.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
@@ -264,7 +266,7 @@ button.stall-row span,#formula summary{color:#ffcc70}
 /* 按钮体系（首页主行动为独立大作无框亮金文字 + 菱形火标；弹层主按钮得意黑 18px） */
 .btn{width:100%;min-height:48px;border:none;border-radius:14px;padding:12px 16px;font-size:15px;font-weight:600;letter-spacing:.02em;cursor:pointer;transition:transform .12s,background .15s,opacity .15s;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .btn:active{transform:scale(.97)}
-.btn-primary{font-family:var(--font-display);font-size:18px;font-weight:400;letter-spacing:.08em;background:linear-gradient(180deg,#f26532,#d64518);color:#ffffff;box-shadow:0 6px 20px rgba(232,90,42,.34)}
+.btn-primary{font-family:var(--font-display);font-size:18px;font-weight:400;letter-spacing:.08em;background:linear-gradient(180deg,${PRIMARY_BUTTON.top},${PRIMARY_BUTTON.bottom});color:#ffffff;box-shadow:0 6px 20px rgba(232,90,42,.34)}
 .btn-primary:hover{filter:brightness(1.06)}
 .btn-start-main{position:relative;min-height:48px;padding:4px 8px 4px 0;border:none;border-radius:0;background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:12px;font-family:var(--font-display);font-size:32px;font-weight:400;letter-spacing:.14em;color:#ffd65a;text-shadow:0 2px 0 rgba(105,28,8,.95),0 0 22px rgba(255,160,50,.45),0 4px 16px rgba(0,0,0,.95);transition:transform .14s ease,color .15s}
 .btn-start-main:hover{color:#fff0a8;transform:translateX(4px)}

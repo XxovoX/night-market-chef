@@ -220,7 +220,6 @@ export function drawWorld(o: SceneOpts) {
   drawShadows(ctx, game, false, visL, visT, visR, visB, createCanvas);
   const guestBase = worldTransform(ctx);
   let fedBubblesLeft = 5;
-  let tauntBubblesLeft = 4;
   for (const e of game.guests.items) {
     const isTelegraph = isCharging(e);
     const pad = guestDrawPadding(e, isTelegraph);
@@ -391,9 +390,6 @@ export function drawWorld(o: SceneOpts) {
       ctx.textAlign = 'center';
       const tag = e.kind === 9 ? `金冠VIP探子 ${Math.ceil(e.life)}s` : ['打工人', '大学生', '打卡拍客', '怕辣星人', '催单骑手', '深夜大胃王', '流浪橘猫', '毒舌探店博主', '爆香辣油桶', '美食探子'][e.kind] || '';
       ctx.fillText(tag, e.x, e.y - e.r - 19);
-    } else if (tauntBubblesLeft > 0 && e.taunt && e.fire <= 0 && (e.x - game.player.x) ** 2 + (e.y - game.player.y) ** 2 < 290 ** 2) {
-      tauntBubblesLeft--;
-      drawBubble(ctx, e.taunt, false, false, e.y - e.r - 36, e.x, true);
     }
   }
 

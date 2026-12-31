@@ -23,6 +23,7 @@ import { ADV_SPICE_ICONS, BUFF_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_I
 
 /** 对外正式名。存档键与离线包文件名仍用 night-market-chef，避免清掉已有进度。 */
 export const GAME_TITLE = '真香幸存者';
+export const PRIMARY_BUTTON = { top: '#c43d13', bottom: '#ad300e' } as const;
 
 export function recipeLabel(game: Game, id: number) {
   if (game.hasBranch(id, 1) && game.hasBranch(id, 2)) return '双秘方';
@@ -262,7 +263,7 @@ export const CHOICE_META = (game: Game, id: number) => {
     83: ADV_SPICE_ICONS[3], // 空锅赌徒
     84: UI_ICONS.fire, // 夜市爆满狂潮
     85: ADV_SPICE_ICONS[1], // 背水一战
-    94: MOD_ICONS[0], // 宽口大炒勺
+    94: UI_ICONS.ladle, // 宽口大炒勺
     95: MOD_ICONS[4], // 快手切配
     96: SPICE_ICONS[3], // 现磨胡椒粉
     97: BUFF_ICONS.buff_iron_lid, // 保鲜冰袋

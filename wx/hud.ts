@@ -31,7 +31,7 @@ import {
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { platform } from '../assets/scripts/platform';
 import { CHEF_ACTIVE_SHORT, CHOICE_META, choiceMark, recommend, reactionRows, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
-import { receiptStory, formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
+import { receiptStory, formatDamageNum, formatDuration, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
 import { getMetrics, IS_TT, sprite } from './env';
 import { G } from './gfx';
@@ -836,7 +836,7 @@ export function renderPause(a: Api) {
 
   // 底部按钮
   let fy = resumeY;
-  button({ x, y: fy, w, h: 84, label: '继续颠勺', kind: 'primary', size: 32, onTap: close });
+  button({ x, y: fy, w, h: 84, label: '继续游戏', kind: 'primary', size: 32, onTap: close });
   fy += 84 + 12;
   if (canReceipt) {
     button({
@@ -981,6 +981,7 @@ export function renderReceipt(a: Api) {
   const ink = isBlackGold ? '#f7e2a8' : C.paperInk;
   const muted = isBlackGold ? '#d4bc84' : C.paperMuted;
   const accent = isBlackGold ? '#ffd65a' : '#c9372c';
+  const badgeInk = isBlackGold ? paper : '#fff';
 
   fillRect(0, 0, W, ui.H, 'rgba(10,8,7,0.78)');
   hot(0, 0, W, ui.H, () => {});
@@ -1146,7 +1147,8 @@ export function renderReceipt(a: Api) {
 
   const viewX = sheetX + 26;
   const viewW = sheetW - 52;
-  beginScroll('receipt', viewX, sheetY + 12, viewW, sheetH - 24);
+  // 滑块从视口右端向内占 8，另留 6 给文字，正文和明细共用原来的右边界。
+  beginScroll('receipt', viewX, sheetY + 12, viewW + 14, sheetH - 24);
   let cy = sheetY + 34;
   const cxMid = sheetX + sheetW / 2;
 
@@ -1157,9 +1159,9 @@ export function renderReceipt(a: Api) {
   // 等级徽章
   const gw = 64;
   fillRR(cxMid + measure(heading, 44, 700, 'display') / 2 + 10, cy - 18, gw, 54, 16, accent);
-  text(g.grade, cxMid + measure(heading, 44, 700, 'display') / 2 + 10 + gw / 2, cy + 10, { size: 34, weight: 700, color: isBlackGold ? '#1c1410' : '#fff', align: 'center' });
+  text(g.grade, cxMid + measure(heading, 44, 700, 'display') / 2 + 10 + gw / 2, cy + 10, { size: 34, weight: 700, color: badgeInk, align: 'center' });
   cy += 58;
-  text(`营业时刻 ${formatNightClock(g.marketTime)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, cxMid, cy, { size: 21, weight: 500, family: 'mono', color: muted, align: 'center', maxWidth: viewW });
+  text(RECEIPT_LOCATION, cxMid, cy, { size: 21, weight: 500, family: 'mono', color: muted, align: 'center', maxWidth: viewW });
   cy += 40; // 下方 0.37 further
 
   text(story.line,cxMid,cy,{size:25,weight:600,color:accent,align:'center',maxWidth:viewW});
@@ -1175,8 +1177,8 @@ export function renderReceipt(a: Api) {
         bx = viewX;
         by += 50;
       }
-      fillRR(bx, by, bw, 40, 20, isBlackGold ? 'rgba(255,214,90,0.16)' : 'rgba(232,90,42,0.12)');
-      text(tag, bx + bw / 2, by + 21, { size: 21, weight: 600, color: accent, align: 'center' });
+      fillRR(bx, by, bw, 40, 20, isBlackGold ? 'rgba(255,214,90,0.16)' : C.paperTag);
+      text(tag, bx + bw / 2, by + 21, { size: 21, weight: 600, color: isBlackGold ? accent : C.paperTagInk, align: 'center' });
       bx += bw + 8;
     }
     cy = by + 54;
@@ -1299,7 +1301,7 @@ export function renderReceipt(a: Api) {
         const tag = r.isAce ? '王牌' : '招牌';
         const tagW = measure(tag, 18, 700) + 18;
         fillRR(viewX + nmW + 10, cy - 6, tagW, 28, 8, r.isAce ? accent : isBlackGold ? '#ffd65a' : '#b45309');
-        text(tag, viewX + nmW + 10 + tagW / 2, cy + 9, { size: 18, weight: 700, color: '#fff', align: 'center' });
+        text(tag, viewX + nmW + 10 + tagW / 2, cy + 9, { size: 18, weight: 700, color: badgeInk, align: 'center' });
       }
       const pct = totalDmg > 0 ? `${r.share.toFixed(1).replace(/\.0$/, '')}%` : '0%';
       text(`${formatDamageNum(r.damage)}  ${pct}`, viewX + viewW, cy + 8, { size: 24, weight: 600, color: accent, align: 'right' });

@@ -3,10 +3,10 @@
  * 微信端通过 cv.toTempFilePath 导出临时文件后保存相册/分享；
  * 浏览器预览端导出 dataURL 供下载。
  */
-import { CHARACTERS, CURRENT_CITY, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
+import { CHARACTERS, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
 import { DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
 import { FONTS, createOffscreenCanvas } from './env';
-import { receiptStory, formatDamageNum, formatDuration, formatNightClock, receiptHeading } from '../web/receipt';
+import { receiptStory, formatDamageNum, formatDuration, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
 
 function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   if (w <= 0) return;
@@ -83,7 +83,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   g.fillText(`${heading} [${game.grade}]`, 280, 82);
   g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
   g.font = `400 18px ${mono}`;
-  g.fillText(`营业时刻 ${formatNightClock(game.marketTime)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, 280, 118);
+  g.fillText(RECEIPT_LOCATION, 280, 118);
 
   g.strokeStyle = isBlackGold ? '#8a6d3b' : 'rgba(24,24,24,0.18)';
   g.lineWidth = 2;

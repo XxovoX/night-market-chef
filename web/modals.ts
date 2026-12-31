@@ -1,6 +1,7 @@
 import { CURRENT_CITY } from '../assets/scripts/game';
 import { UI_ICONS } from '../assets/scripts/polish';
 import { GAME_TITLE } from './meta';
+import { RECEIPT_LOCATION } from './receipt';
 
 export const ico = (src: string, cls = 'ico') => `<img class="${cls}" src="${src}" alt="" />`;
 
@@ -254,7 +255,7 @@ export function gameShell(): string {
             <div class="build-list hidden" id="ps-synergies"></div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-primary" id="btn-resume" type="button">继续颠勺</button>
+            <button class="btn btn-primary" id="btn-resume" type="button">继续游戏</button>
             <button class="btn btn-secondary" id="btn-settle-pause" type="button">提前收摊看小票</button>
             <div class="pause-sub-row">
               <button class="btn btn-ghost" id="btn-restart-pause" type="button">重新开摊</button>
@@ -278,7 +279,7 @@ export function gameShell(): string {
             <div class="receipt" id="receipt-card">
               <h2><span id="rc-heading">夜市销冠小票</span><span class="grade-badge" id="rc-grade">S</span></h2>
               <div class="sub" id="rc-line"></div>
-              <div class="sub" id="rc-sub">营业时刻 19:00 · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
+              <div class="sub" id="rc-sub">${RECEIPT_LOCATION}</div>
               <div class="r-bonuses hidden" id="rc-bonuses"></div>
               <div class="sep"></div>
               <div class="r-row" id="rc-row-diff"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>

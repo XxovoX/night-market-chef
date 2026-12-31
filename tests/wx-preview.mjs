@@ -287,13 +287,21 @@ await page.evaluate(() => {
   g.weapons = [6, 6, 4, 0, 0, 0, 0, 0];
   g.passives = [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   g.output = [9200, 7100, 3800, 0, 0, 0, 0, 0];
-  g.totalDamage = 20100;
+  if (g.totalDamage !== 20100) throw Error('结算样本的菜品输出合计应为 20100');
   g.time = 322;
   g.finish('夜市销冠');
 });
 await wait(600);
 await shot('19-victory');
-await wait(1900);
+await page.waitForFunction(() => window.__wxGame.modal === 'receipt');
+const gutter = await page.evaluate(() => {
+  const { scrollViews, hot } = window.__wxGame.ui;
+  const view = scrollViews.receipt;
+  const details = hot.find(r => r.clip && r.h === 58);
+  if (!details || view.contentH <= view.h) throw Error('请让结算样本包含明细且足够长，确保能测试滚动条');
+  return view.x + view.w - 8 - (details.x + details.w);
+});
+assert.ok(gutter >= 6, '小票滚动条应在正文和输出明细的右边界之外');
 await shot('20-receipt');
 // 结算页滚动
 await page.mouse.move(195, 430);

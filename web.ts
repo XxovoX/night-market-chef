@@ -84,7 +84,7 @@ import {
   SPICE_MAX_DESC,
 } from './web/meta';
 import { STYLES } from './web/styles';
-import { buildReceiptDataUrl, drawRoundBar, formatDamageNum, formatDuration, formatNightClock, receiptHeading } from './web/receipt';
+import { buildReceiptDataUrl, drawRoundBar, formatDamageNum, formatDuration, receiptHeading } from './web/receipt';
 import { platform } from './assets/scripts/platform';
 
 
@@ -2474,7 +2474,6 @@ export function mountWebGame() {
       $('rc-grade').textContent = game.grade;
       $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
       $('rc-chef').textContent = `${runChef.name} · ${runChef.title}`;
-      $('rc-sub').textContent = `营业时刻 ${formatNightClock(game.marketTime)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
       $('rc-result').textContent = game.result;
       $('rc-time').textContent = formatDuration(game.duration);
       $('rc-fed').textContent = `${game.fed} 人`;
@@ -2753,7 +2752,6 @@ export function mountWebGame() {
     drawShadows(ctx, game, false, visL, visT, visR, visB);
     const guestBase = worldTransform(ctx);
     let fedBubblesLeft = 5;
-    let tauntBubblesLeft = 4;
     for (const e of game.guests.items) {
       const isTelegraph = isCharging(e);
       const pad = guestDrawPadding(e, isTelegraph);
@@ -2942,7 +2940,7 @@ export function mountWebGame() {
           ctx.fillRect(bx, by, bw * hpRatio, 5);
         }
       }
-      // 精英/Boss/VIP/评审团 名称小签 或 食客催单反差气泡
+      // 精英/Boss/VIP/评审团 名称小签
       if (e.mark >= 2) {
         const rTag = e.mark === 2 ? '嗜辣评委' : e.mark === 3 ? '甜党评委' : '怕辣评委';
         ctx.fillStyle = e.mark === 2 ? '#ff9e75' : e.mark === 3 ? '#ffe066' : '#86efac';
@@ -2955,9 +2953,6 @@ export function mountWebGame() {
         ctx.textAlign = 'center';
         const tag = e.kind === 9 ? `金冠VIP探子 ${Math.ceil(e.life)}s` : names[e.kind];
         ctx.fillText(tag, e.x, e.y - e.r - 19);
-      } else if (tauntBubblesLeft > 0 && e.taunt && e.fire <= 0 && (e.x - game.player.x) ** 2 + (e.y - game.player.y) ** 2 < 290 ** 2) {
-        tauntBubblesLeft--;
-        drawBubble(ctx, e.taunt, false, false, e.y - e.r - 36, e.x, true);
       }
     }
 

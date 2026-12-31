@@ -1,12 +1,7 @@
 import { pairReaction, SYNERGY_INFO, MILESTONES, HEX_AUGMENTS, CHARACTERS, CURRENT_CITY, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
 import { formulas, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from './meta';
 
-export function formatNightClock(sec: number): string {
-  const totalMin = 19 * 60 + Math.floor(sec);
-  const h = Math.floor(totalMin / 60) % 24;
-  const m = totalMin % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-}
+export const RECEIPT_LOCATION = `${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`;
 
 export function formatDuration(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -93,7 +88,7 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   g.fillText(`${heading} [${game.grade}]`, 280, 82);
   g.fillStyle = isBlackGold ? '#d4bc84' : '#6a6a6a';
   g.font = '400 18px "Geist Mono", monospace';
-  g.fillText(`营业时刻 ${formatNightClock(game.marketTime)} · ${CURRENT_CITY.station}${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}`, 280, 118);
+  g.fillText(RECEIPT_LOCATION, 280, 118);
 
   g.strokeStyle = isBlackGold ? '#8a6d3b' : 'rgba(24,24,24,0.18)';
   g.lineWidth = 2;

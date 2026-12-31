@@ -4,6 +4,7 @@
  * 每帧绘制时顺带登记热区，触摸按下/抬起后按热区派发，无需维护节点树。
  */
 import { FONTS, getMetrics, VIEW_W } from './env';
+import { PRIMARY_BUTTON } from '../web/meta';
 
 export const C = {
   bg: '#14100e',
@@ -30,6 +31,8 @@ export const C = {
   paper: '#faf7f0',
   paperInk: '#181818',
   paperMuted: '#6a6a6a',
+  paperTag: '#f7e4d7',
+  paperTagInk: '#b42e22',
   paperLine: 'rgba(24,24,24,0.14)',
   glass: 'rgba(20,16,14,0.86)',
 };
@@ -442,8 +445,8 @@ export function button(o: ButtonOpts): boolean {
   ctx.globalAlpha *= alpha;
   if (kind === 'primary') {
     const g = ctx.createLinearGradient(0, o.y, 0, o.y + o.h);
-    g.addColorStop(0, '#f26b3d');
-    g.addColorStop(1, '#d94a1e');
+    g.addColorStop(0, PRIMARY_BUTTON.top);
+    g.addColorStop(1, PRIMARY_BUTTON.bottom);
     fillRR(o.x, o.y, o.w, o.h, r, g as unknown as string);
     strokeRR(o.x + 1, o.y + 1, o.w - 2, o.h - 2, r - 1, 'rgba(255,214,150,0.35)', 2);
   } else if (kind === 'gold') {

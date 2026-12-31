@@ -68,6 +68,7 @@ export const UI_ICONS = {
   book: './sprites/icons/ui_book.png',
   cart: './sprites/icons/ui_cart.png',
   fire: './sprites/icons/ui_fire.png',
+  ladle: './sprites/icons/ui_ladle.png',
   lock: './sprites/icons/ui_lock.png',
   soundOn: './sprites/icons/ui_sound_on.png',
   soundOff: './sprites/icons/ui_sound_off.png',
