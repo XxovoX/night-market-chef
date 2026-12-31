@@ -3,10 +3,10 @@
  * 微信端通过 cv.toTempFilePath 导出临时文件后保存相册/分享；
  * 浏览器预览端导出 dataURL 供下载。
  */
-import { CHARACTERS, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
-import { DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
+import { Game, Save } from '../assets/scripts/game';
+import { GAME_TITLE } from '../web/meta';
 import { FONTS, createOffscreenCanvas } from './env';
-import { receiptStory, formatDamageNum, formatDuration, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
+import { receiptStory, receiptRows, formatDamageNum, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
 
 function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   if (w <= 0) return;
@@ -24,25 +24,11 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   if (!game) return null;
   const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
   const heading = receiptHeading(game.result);
-  const dmgReport = game.getDamageReport();
-  const dmgRows = dmgReport.filter((r) => r.damage > 0);
-  const showDiff = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id)).length > 1 || game.difficulty > 0;
+  const dmgRows = game.getDamageReport();
   const story = receiptStory(game);
-  const rows: [string, string][] = [];
-  const chef = CHARACTERS[game.characterId] || CHARACTERS[0];
-  if (showDiff) rows.push(['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`]);
-  rows.push(['出摊摊主', `${chef.name} · ${chef.title}`]);
-  rows.push(['营业结果', game.result]);
-  rows.push(['营业时长', formatDuration(game.duration)]);
-  rows.push(['喂饱食客', `${game.fed} 人`]);
-  rows.push(['最高连喂', `${game.maxCombo} 连`]);
-  if (game.perfectCount > 0) rows.push(['完美颠勺', `${game.perfectCount} 次`]);
-  if (game.bursts > 0) rows.push(['锅气爆发', `${game.bursts} 次`]);
-  rows.push(['王牌菜品', game.totalDamage ? game.ace : '暂无'],...story.build);
-  rows.push(['本局收入', game.incomeText]);
-
+  const rows = receiptRows(game, save);
   const tableTop = 218 + rows.length * 46;
-  const tableEnd = tableTop + 72 + Math.max(1, dmgRows.length) * 32 + 10;
+  const tableEnd = tableTop + 44 + Math.max(1, dmgRows.length) * 32 + 10;
   const canvasHeight = Math.max(820, tableEnd + 254);
   const c = createOffscreenCanvas(560, canvasHeight);
   c.width = 560;
@@ -115,18 +101,7 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
   g.stroke();
   g.setLineDash([]);
 
-  const loadout = game.weapons
-    .map((lv, i) => (lv > 0 ? (lv === 6 ? `${packageNames[i]}` : `${DISH_SHORT_NAMES[i]}Lv.${lv}`) : ''))
-    .filter(Boolean)
-    .join(' · ');
-  if (loadout) {
-    g.fillStyle = isBlackGold ? '#f5dca0' : '#6a6a6a';
-    g.textAlign = 'center';
-    g.font = `500 15px ${sans}`;
-    g.fillText(`本局阵容：${loadout}`, 280, tableTop + 30, 452);
-  }
-
-  const detailHeadY = tableTop + 60;
+  const detailHeadY = tableTop + 32;
   g.fillStyle = isBlackGold ? '#ffd65a' : '#6a6a6a';
   g.textAlign = 'left';
   g.font = `600 14px ${sans}`;
@@ -146,7 +121,8 @@ export function buildReceiptCanvas(game: Game | null, save: Save): { canvas: any
     g.fillStyle = isBlackGold ? '#fff4d6' : '#181818';
     g.font = `600 14px ${sans}`;
     const tag = r.isAce ? '  [王牌]' : r.isEvo ? '  [招牌]' : '';
-    g.fillText(`${r.name}${tag}`, 58, y);
+    const level = !r.isEvo && r.lv ? ` Lv.${r.lv}` : '';
+    g.fillText(`${r.name}${level}${tag}`, 58, y, 246);
     g.textAlign = 'right';
     g.fillStyle = isBlackGold ? '#ffd65a' : '#c9372c';
     g.fillText(`${formatDamageNum(r.damage)} · ${r.share.toFixed(1).replace(/\.0$/, '')}%`, 502, y);

@@ -40,7 +40,7 @@ import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICO
 import { feedbackArea } from './updates';
 import { globalBoard, type Board } from './global-rank';
 import { ttOpenRank, ttOpenSidebar, ttSidebarAvailable } from './tt-platform';
-import { DISH_ROLES, DISH_SHORT_ROLES, DIFF_SHORT, GAME_TITLE } from '../web/meta';
+import { DISH_ROLES, DISH_SHORT_ROLES, DIFF_SHORT, GAME_TITLE, menuGoal } from '../web/meta';
 import type { Api } from './api';
 import { IS_TT, sprite } from './env';
 import { G } from './gfx';
@@ -182,17 +182,8 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   text(GAME_TITLE, W / 2, titleY + 4, { size: titleSize, weight: 400, family: 'display', align: 'center', color: 'rgba(95,25,10,0.84)' });
   text(GAME_TITLE, W / 2, titleY, { size: titleSize, weight: 400, family: 'display', align: 'center', color: '#fffaf0', shadow: true });
 
-  const ruleY = titleY + (compact ? 48 : 54);
-  const ruleW = 224;
-  const rg = ctx.createLinearGradient(W / 2 - ruleW / 2, 0, W / 2 + ruleW / 2, 0);
-  rg.addColorStop(0, 'rgba(255,214,90,0)');
-  rg.addColorStop(0.5, 'rgba(255,214,90,0.72)');
-  rg.addColorStop(1, 'rgba(255,214,90,0)');
-  ctx.fillStyle = rg;
-  ctx.fillRect(W / 2 - ruleW / 2, ruleY, ruleW, 2);
-
-  const dishY = ruleY + 28;
-  text(`${CURRENT_CITY.city}限定 · ${CURRENT_CITY.dish}`, W / 2, dishY, { size: 23, weight: 500, color: 'rgba(255,242,222,0.86)', align: 'center', shadow: true });
+  const dishY = titleY + (compact ? 68 : 76);
+  text(CURRENT_CITY.dish, W / 2, dishY, { size: 23, weight: 500, color: 'rgba(255,242,222,0.86)', align: 'center', shadow: true });
   ui.toastY = dishY + 34;
 
   // 底部极静合规区高度核算
@@ -215,9 +206,8 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   const leftX = 42;
   const indentX = 78;
 
-  // 1. 主行动：◆ 开始出摊（无框亮金展示体 + 暖橙菱形火标）
+  // 1. 主行动
   const startMidY = cy + startH / 2;
-  drawDiamond(leftX + 10, startMidY, 9, '#ff6b35', '#ff8a3d');
   const startSize = compact ? 58 : 64;
   const startW = measure('开始出摊', startSize, 400, 'display');
   text('开始出摊', indentX, startMidY + 4, { size: startSize, weight: 400, family: 'display', color: 'rgba(105,28,8,0.95)' });
@@ -323,8 +313,8 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   // 5. 极轻里程碑提示（有未完成目标时淡显一行）
   if (nextM) {
     const cur = Math.min(nextM.target, Math.max(0, nextM.progress(save)));
-    hot(indentX,cy,512,40,()=>openStall(a,true));
-    text(`勋章 · ${nextM.title}（${cur}/${nextM.target}）`, indentX, cy + 16, { size: 21, weight: 400, color: 'rgba(255,238,214,0.62)', shadow: true });
+    hot(indentX - 8, cy, 520, 40, () => openStall(a, true));
+    text(menuGoal(nextM, cur), indentX, cy + 16, { size: 23, weight: 500, color: '#ffefd6', shadow: true });
   }
 
   // 底部第一行：左下 8+ 官方适龄标识 + 右下贴底工具栏（音效 / 更新日志 / 意见反馈 / 抖音侧边栏）

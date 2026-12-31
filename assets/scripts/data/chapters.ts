@@ -45,7 +45,7 @@ export const CITY_CHAPTERS: ICityChapter[] = [
     dishHeal: 1,
     bossName: '500万粉毒舌探店博主',
     bossIntroLine: '打烊前最后一单：500万粉毒舌博主来杭州直播打假了！',
-    bossTauntStart: '听说杭州是美食荒漠？5 分钟后我来直播打假！',
+    bossTauntStart: '5 分钟后直播打假！',
     bossTauntWave: '直播间 50 万人蹲守：杭州到底有没有夜宵？',
     bossTauntSpawn: '镜头对准西湖湖滨了，端出你的招牌菜！',
     bossTauntPhase2: '直播间冲上 100 万，弹幕全在刷「美食荒漠」！',

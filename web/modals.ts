@@ -24,7 +24,7 @@ export function gameShell(): string {
               <div class="hud-left-group">
                 <button class="icon-btn" id="btn-pause" type="button" aria-label="暂停游戏" title="暂停游戏与音量设置"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg></button>
                 <span class="lv-chip" id="txt-lv">Lv.1</span>
-                <div class="pill clock-pill" id="hud-clock"><img src="./sprites/guest_boss.png" alt="" /><span id="hud-clock-txt">05:00</span></div>
+                <div class="pill clock-pill" id="hud-clock"><span id="hud-clock-txt">05:00</span></div>
               </div>
               <div class="pill" id="hud-stats"><span>喂饱 <span id="hud-fed">0</span></span><span>·</span>${ico(UI_ICONS.coin, 'ico-xs')}<span id="hud-coins">0</span></div>
               <div class="hud-actions-spacer" aria-hidden="true"></div>
@@ -71,6 +71,7 @@ export function gameShell(): string {
             <circle class="dash-ring-bg" cx="42" cy="42" r="39"></circle>
             <circle class="dash-ring-fg" id="dash-ring-fg" cx="42" cy="42" r="39" stroke-dasharray="245.04" stroke-dashoffset="0"></circle>
           </svg>
+          <img class="dash-ladle" src="${UI_ICONS.ladle}" alt="" />
           <span id="dash-name">颠勺</span>
           <span class="dash-sub" id="dash-sub">就绪</span>
         </button>
@@ -87,14 +88,13 @@ export function gameShell(): string {
           <div class="menu-hero" id="menu-city">
             <div class="menu-kicker">${CURRENT_CITY.station} · ${CURRENT_CITY.city} · ${CURRENT_CITY.mapName}</div>
             <h1 class="brand-title">${GAME_TITLE}</h1>
-            <div class="menu-hero-rule" aria-hidden="true"></div>
-            <p class="menu-dish-note">${CURRENT_CITY.city}限定 · <b>${CURRENT_CITY.dish}</b></p>
+            <p class="menu-dish-note"><b>${CURRENT_CITY.dish}</b></p>
           </div>
         </div>
         <div class="menu-dock">
           <div class="menu-panel">
             <div class="menu-play-block">
-              <button class="btn-start-main" id="btn-start" type="button"><span class="start-cursor" aria-hidden="true"></span><span>开始出摊</span></button>
+              <button class="btn-start-main" id="btn-start" type="button"><span>开始出摊</span></button>
               <div class="dock-row hidden" id="diff-row">
                 <div class="diff-bar" id="diff-bar"></div>
               </div>
@@ -212,6 +212,7 @@ export function gameShell(): string {
             <div class="hex-sub-row">
               <span class="hex-lv-tag" id="level-badge">Lv.2</span>
               <div class="hex-loadout" id="level-loadout"></div>
+              <span id="level-capacity"></span>
             </div>
           </div>
           <div class="choice-list" id="choice-list"></div>
@@ -224,7 +225,7 @@ export function gameShell(): string {
       <div id="pause-overlay" class="overlay hidden">
         <div class="modal-box">
           <div class="modal-head">
-            <h2 class="modal-title">摊位暂歇中</h2>
+            <h2 class="modal-title">暂停</h2>
             <div class="modal-head-right">
               <button class="menu-age-link" data-feedback type="button">反馈</button><button class="modal-icon-btn" id="btn-mute-pause" type="button" aria-label="静音开关" title="静音开关">${ico(UI_ICONS.soundOn, 'ico')}</button>
               <button class="modal-close" id="btn-close-pause" type="button" aria-label="继续游戏">×</button>
@@ -233,17 +234,13 @@ export function gameShell(): string {
           <div class="modal-body" id="pause-body">
             <div class="pause-sub-row">
               <button class="btn btn-ghost" id="btn-swipe-dash" type="button"></button>
-              <button class="btn btn-ghost" id="btn-quality" type="button"></button>
               <button class="btn btn-ghost" id="btn-haptics" type="button"></button>
+              <button class="btn btn-ghost" id="btn-quality" type="button"></button>
               <button class="btn btn-ghost" id="btn-music" type="button"></button>
               <button class="btn btn-ghost" id="btn-effects" type="button"></button>
             </div>
             <div class="pause-chef-bar" id="ps-chef"></div>
-            <div class="pause-summary">
-              <div class="pause-stat"><div class="pause-stat-v" id="ps-time">00:00</div><div class="pause-stat-k">已营业</div></div>
-              <div class="pause-stat"><div class="pause-stat-v" id="ps-fed">0 人</div><div class="pause-stat-k">已喂饱</div></div>
-              <div class="pause-stat"><div class="pause-stat-v" id="ps-coins">0 金币</div><div class="pause-stat-k">本局收入</div></div>
-            </div>
+            <div class="pause-summary" id="ps-summary"></div>
             <details id="formula"><summary>味觉反应</summary><div id="formula-list"></div></details>
             <div class="pause-section-title">已备主菜</div>
             <div class="build-list" id="ps-weapons"></div>
@@ -284,13 +281,12 @@ export function gameShell(): string {
               <div class="sep"></div>
               <div class="r-row" id="rc-row-diff"><span>夜市档位</span><span id="rc-diff">夜市试营业</span></div>
               <div class="r-row"><span>出摊摊主</span><span id="rc-chef">土哥</span></div>
-              <div class="r-row"><span>营业结果</span><span id="rc-result">-</span></div>
+              <div class="r-row" id="rc-row-result"><span>营业结果</span><span id="rc-result">-</span></div>
               <div class="r-row"><span>营业时长</span><span id="rc-time">00:00</span></div>
               <div class="r-row"><span>喂饱食客</span><span id="rc-fed">0 人</span></div>
               <div class="r-row"><span>最高连喂</span><span id="rc-combo">0 连</span></div>
               <div class="r-row" id="rc-row-perfect"><span>完美颠勺</span><span id="rc-perfect">0 次</span></div>
               <div class="r-row" id="rc-row-fever"><span>锅气爆发</span><span id="rc-fever">0 次</span></div>
-              <div class="r-row"><span>王牌菜品</span><span id="rc-ace">-</span></div>
               <div id="rc-build"></div>
               <div class="r-row"><span>本局收入</span><span id="rc-coins">0 金币</span></div>
               <div class="sep"></div>

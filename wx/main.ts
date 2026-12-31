@@ -31,7 +31,7 @@ import {
 import { Game } from '../assets/scripts/game';
 import { CHEF_ICONS, FxPool, NightMarketBGM, SoundEngine } from '../assets/scripts/polish';
 import { platform } from '../assets/scripts/platform';
-import { GAME_TITLE } from '../web/meta';
+import { GAME_TITLE, HEX_TITLES } from '../web/meta';
 import type { Api, Modal, Prefs, RewardScene } from './api';
 import {
   freshHook,
@@ -332,8 +332,8 @@ function requestReroll() {
   const afterReroll = () => {
     if (!game) return;
     if (game.hexPromotedThisReroll) {
-      const tierLabel = game.hexTier === 'prism' ? '三棱彩' : '三黄金';
-      toast(`鸿运升阶！本轮绝活升至${tierLabel}！`);
+      const tierLabel = HEX_TITLES[game.hexTier];
+      toast(`升阶为${tierLabel}！`);
     }
     const tiers = game.choices.map((c) => game!.tierOf(c));
     if (tiers.includes('prism')) setTimeout(() => sound.play('hex_reveal_prism'), 160);

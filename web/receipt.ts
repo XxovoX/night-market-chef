@@ -14,6 +14,18 @@ export function receiptHeading(result: string): string {
   return '夜市打烊小票';
 }
 
+export function receiptDish(id: number, lv: number, top?: ReturnType<Game['getDamageReport']>[number]) {
+  if (top?.isAce && top.id === id) {
+    const name = lv === 6 ? '招牌' + DISH_SHORT_NAMES[id] : `${DISH_SHORT_NAMES[id]} Lv.${lv}`;
+    return { ace: true, label: `${name} ${Math.round(top.share)}%` };
+  }
+  return { ace: false, label: lv === 6 ? packageNames[id] : `${DISH_SHORT_NAMES[id]} Lv.${lv}` };
+}
+
+export function pauseSummary(game: Game) {
+  return `营业 ${formatDuration(game.duration)} · 喂饱 ${game.fed} 人 · ${game.endlessRound ? '金币仅当局' : game.incomeText}`;
+}
+
 export function formatDamageNum(n: number): string {
   const v = Math.max(0, Math.round(n));
   if (v >= 100000) return `${(v / 10000).toFixed(1)}万`;
@@ -27,29 +39,36 @@ export function drawRoundBar(g: CanvasRenderingContext2D, x: number, y: number, 
   g.fill();
 }
 
-export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: string; filename: string } | null {
-  if (!game) return null;
-  const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
-  const heading = receiptHeading(game.result);
-  const dmgReport = game.getDamageReport();
-  const dmgRows = dmgReport.filter((r) => r.damage > 0);
+export function showReceiptResult(result: string) {
+  return !receiptHeading(result).includes(result);
+}
+
+export function receiptRows(game: Game, save: Save) {
   const showDiff = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id)).length > 1 || game.difficulty > 0;
-  const story = receiptStory(game);
   const rows: [string, string][] = [];
   const chef = CHARACTERS[game.characterId] || CHARACTERS[0];
   if (showDiff) rows.push(['夜市档位', `${game.diffCfg.name} (${game.diffCfg.badge})`]);
   rows.push(['出摊摊主', `${chef.name} · ${chef.title}`]);
-  rows.push(['营业结果', game.result]);
+  if (showReceiptResult(game.result)) rows.push(['营业结果', game.result]);
   rows.push(['营业时长', formatDuration(game.duration)]);
   rows.push(['喂饱食客', `${game.fed} 人`]);
   rows.push(['最高连喂', `${game.maxCombo} 连`]);
   if (game.perfectCount > 0) rows.push(['完美颠勺', `${game.perfectCount} 次`]);
   if (game.bursts > 0) rows.push(['锅气爆发', `${game.bursts} 次`]);
-  rows.push(['王牌菜品', game.totalDamage ? game.ace : '暂无'],...story.build);
+  rows.push(...receiptStory(game).build);
   rows.push(['本局收入', game.incomeText]);
+  return rows;
+}
 
+export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: string; filename: string } | null {
+  if (!game) return null;
+  const isBlackGold = game.result === '夜市销冠' && game.difficulty === 2;
+  const heading = receiptHeading(game.result);
+  const dmgRows = game.getDamageReport();
+  const story = receiptStory(game);
+  const rows = receiptRows(game, save);
   const tableTop = 218 + rows.length * 46;
-  const tableEnd = tableTop + 72 + Math.max(1, dmgRows.length) * 32 + 10;
+  const tableEnd = tableTop + 44 + Math.max(1, dmgRows.length) * 32 + 10;
   const canvasHeight = Math.max(820, tableEnd + 254);
   const c = document.createElement('canvas');
   c.width = 560;
@@ -121,18 +140,7 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
   g.stroke();
   g.setLineDash([]);
 
-  const loadout = game.weapons
-    .map((lv, i) => (lv > 0 ? (lv === 6 ? `${packageNames[i]}` : `${DISH_SHORT_NAMES[i]}Lv.${lv}`) : ''))
-    .filter(Boolean)
-    .join(' · ');
-  if (loadout) {
-    g.fillStyle = isBlackGold ? '#f5dca0' : '#6a6a6a';
-    g.textAlign = 'center';
-    g.font = '500 15px "Geist", "PingFang SC", sans-serif';
-    g.fillText(`本局阵容：${loadout}`, 280, tableTop + 30, 452);
-  }
-
-  const detailHeadY = tableTop + 60;
+  const detailHeadY = tableTop + 32;
   g.fillStyle = isBlackGold ? '#ffd65a' : '#6a6a6a';
   g.textAlign = 'left';
   g.font = '600 14px "Geist", "PingFang SC", sans-serif';
@@ -152,7 +160,8 @@ export function buildReceiptDataUrl(game: Game | null, save: Save): { dataUrl: s
     g.fillStyle = isBlackGold ? '#fff4d6' : '#181818';
     g.font = '600 14px "Geist", "PingFang SC", sans-serif';
     const tag = r.isAce ? '  [王牌]' : r.isEvo ? '  [招牌]' : '';
-    g.fillText(`${r.name}${tag}`, 58, y);
+    const level = !r.isEvo && r.lv ? ` Lv.${r.lv}` : '';
+    g.fillText(`${r.name}${level}${tag}`, 58, y, 246);
     g.textAlign = 'right';
     g.fillStyle = isBlackGold ? '#ffd65a' : '#c9372c';
     g.fillText(`${formatDamageNum(r.damage)} · ${r.share.toFixed(1).replace(/\.0$/, '')}%`, 502, y);

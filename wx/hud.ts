@@ -11,17 +11,14 @@ import {
   BUFF_DROPS,
   CHARACTERS,
   CURRENT_CITY,
-  DIFFICULTIES,
   HEX_AUGMENTS,
   HEX_INDEX,
-  MAX_SLOTS,
   MAX_WEAPON_LV,
   SYNERGY_INFO,
   WEAPON_COUNT,
   advancedSpiceTotal,
   advancedSpices,
   dishes,
-  isDifficultyUnlocked,
   packageEffects,
   packageNames,
   spiceTotalEffect,
@@ -30,8 +27,8 @@ import {
 } from '../assets/scripts/game';
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { platform } from '../assets/scripts/platform';
-import { CHEF_ACTIVE_SHORT, CHOICE_META, choiceMark, recommend, reactionRows, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from '../web/meta';
-import { receiptStory, formatDamageNum, formatDuration, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
+import { CHEF_ACTIVE_SHORT, CHOICE_META, choiceMark, recommend, reactionRows, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE, HEX_TITLES, capacityHint, CARD_CROP } from '../web/meta';
+import { receiptStory, receiptRows, receiptDish, pauseSummary, formatDamageNum, formatDuration, RECEIPT_LOCATION, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
 import { getMetrics, IS_TT, sprite } from './env';
 import { G } from './gfx';
@@ -118,10 +115,9 @@ export function renderHud(a: Api) {
   const clockX = lvX + lvW + 10;
   const bossOn = !!(g.boss && g.boss.life > 0);
   const clockLabel = bossOn ? `决战 ${formatDuration(g.overtime)}` : g.endlessRound ? `${g.endlessRound}轮 ${formatDuration(g.endlessLeft)}` : formatDuration(Math.max(0, BOSS_SPAWN_TIME - g.time));
-  const clockW = measure(clockLabel, 28, 700) + 70;
-  fillRR(clockX, rowY + 2, clockW, 52, 26, bossOn ? 'rgba(196,42,30,0.94)' : C.glass);
-  drawImg(sprite('./sprites/guest_boss.png'), clockX + 12, rowY + 13, 30, 30);
-  text(clockLabel, clockX + 52, rowY + 29, { size: 28, weight: 700, color: '#fff' });
+  const clockW = measure(clockLabel, 28, 700) + 40;
+  fillRR(clockX, rowY + 2, clockW, 52, 26, bossOn ? '#af2d20' : '#8c3023');
+  text(clockLabel, clockX + 20, rowY + 29, { size: 28, weight: 700, color: '#fff' });
 
   // 右侧战绩胶囊
   const fedLabel = `${g.fed}`;
@@ -430,8 +426,8 @@ export function renderHud(a: Api) {
     bg.addColorStop(0, '#ffe066');
     bg.addColorStop(1, '#f26532');
   } else {
-    bg.addColorStop(0, '#f26532');
-    bg.addColorStop(1, '#d64518');
+    bg.addColorStop(0, '#c43d13');
+    bg.addColorStop(1, '#922113');
   }
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
@@ -442,8 +438,8 @@ export function renderHud(a: Api) {
   ctx.arc(dcx, dcy, r, 0, Math.PI * 2);
   ctx.fill();
   // 冷却环
-  dashCircle(dcx, dcy, r + 6, 'rgba(255,255,255,0.22)', 5);
   if (cooling) {
+    dashCircle(dcx, dcy, r + 6, 'rgba(255,255,255,0.22)', 5);
     const ratio = clamp(g.dashCd / Math.max(0.1, g.dashMaxCd), 0, 1);
     ctx.strokeStyle = '#ffd65a';
     ctx.lineWidth = 5;
@@ -452,14 +448,15 @@ export function renderHud(a: Api) {
     ctx.arc(dcx, dcy, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - ratio));
     ctx.stroke();
     ctx.lineCap = 'butt';
-  } else {
-    const glow = 0.6 + 0.4 * Math.sin(ui.now * 0.008);
-    ctx.globalAlpha = glow;
-    dashCircle(dcx, dcy, r + 6, perfect ? '#ffe066' : '#ffd65a', 5);
-    ctx.globalAlpha = 1;
   }
-  text(dashName, dcx, dcy - 12, { size: 31, weight: 700, family: 'display', color: perfect ? '#241218' : '#fff', align: 'center' });
-  text(cooling ? `${g.dashCd.toFixed(1)}s` : perfect ? '完美!' : '就绪', dcx, dcy + 24, { size: 22, weight: 600, color: perfect ? '#241218' : 'rgba(255,255,255,0.92)', align: 'center' });
+  if (!cooling && !perfect) {
+    iconCenter(G.iconSprites.ladle, dcx, dcy - 20, 50);
+    text(dashName, dcx, dcy + 24, { size: 31, weight: 700, family: 'display', color: '#fff', align: 'center' });
+  } else {
+    const color = perfect ? '#241218' : '#fff';
+    text(dashName, dcx, dcy - 12, { size: 31, weight: 700, family: 'display', color, align: 'center' });
+    text(cooling ? `${g.dashCd.toFixed(1)}s` : '完美!', dcx, dcy + 24, { size: 22, weight: 600, color, align: 'center' });
+  }
   ctx.restore();
 }
 
@@ -474,8 +471,7 @@ export function renderChoiceOverlay(a: Api) {
   hot(0, 0, W, H, () => {});
 
   const hasBranch = g.choices.some((c) => c >= BRANCH_BASE && c < BRANCH_BASE + WEAPON_COUNT * 2);
-  const hexTitle = g.hexTier === 'prism' ? '三棱彩绝活' : g.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
-  const title = g.nightEvent ? g.nightEvent.title : g.hexRound ? hexTitle : g.freeDishRound ? '多加一口灶 · 免费添菜' : g.chest ? g.giftTitle : hasBranch ? '秘方二选一' : '添菜上新';
+  const title = g.nightEvent ? g.nightEvent.title : g.hexRound ? HEX_TITLES[g.hexTier] : g.freeDishRound ? '多加一口灶 · 免费添菜' : g.chest ? g.giftTitle : hasBranch ? '秘方二选一' : '添菜上新';
 
   const safeTop = ui.safeTop;
   const titleY = safeTop + 44;
@@ -490,8 +486,7 @@ export function renderChoiceOverlay(a: Api) {
   const cells: { icon: string; lv: number; evo?: boolean; spice?: boolean }[] = [];
   for (const it of eqW) cells.push({ icon: DISH_ICONS[it.i], lv: it.lv, evo: it.lv === 6 });
   for (const it of eqP) cells.push({ icon: spiceIconPath(it.i), lv: it.lv, spice: true });
-  for (let k = eqW.length; k < g.weaponSlotMax; k++) cells.push({ icon: '', lv: 0 });
-  for (let k = eqP.length; k < MAX_SLOTS; k++) cells.push({ icon: '', lv: 0, spice: true });
+  const capacity = capacityHint(g);
   const cellSz = cells.length > 8 ? 44 : 48;
   const rowW = lvW + 12 + cells.length * (cellSz + 6);
   let rx = (W - rowW) / 2;
@@ -500,14 +495,12 @@ export function renderChoiceOverlay(a: Api) {
   text(lvLabel, rx + lvW / 2, rowY + 23, { size: 24, weight: 700, color: '#241218', align: 'center' });
   rx += lvW + 12;
   for (const cell of cells) {
-    fillRR(rx, rowY, cellSz, cellSz, 13, cell.icon ? (cell.evo ? 'rgba(232,120,42,0.55)' : cell.spice ? 'rgba(20,38,32,0.84)' : C.glass) : 'rgba(255,255,255,0.07)');
-    if (cell.icon) iconCenter(sprite(cell.icon), rx + cellSz / 2, rowY + cellSz / 2, cellSz * 0.64);
-    if (cell.icon) {
-      const bt = cell.evo ? '满' : String(cell.lv);
-      const bw = Math.max(24, measure(bt, 16, 700) + 10);
-      fillRR(rx + cellSz - bw + 3, rowY + cellSz - 24, bw, 24, 12, '#181818');
-      text(bt, rx + cellSz - bw / 2 + 3, rowY + cellSz - 11, { size: 16, weight: 700, color: C.gold, align: 'center' });
-    }
+    fillRR(rx, rowY, cellSz, cellSz, 13, cell.evo ? 'rgba(232,120,42,0.55)' : cell.spice ? 'rgba(20,38,32,0.84)' : C.glass);
+    iconCenter(sprite(cell.icon), rx + cellSz / 2, rowY + cellSz / 2, cellSz * 0.64);
+    const bt = cell.evo ? '满' : String(cell.lv);
+    const bw = Math.max(24, measure(bt, 20, 700) + 10);
+    fillRR(rx + cellSz - bw + 3, rowY + cellSz - 24, bw, 24, 12, '#181818');
+    text(bt, rx + cellSz - bw / 2 + 3, rowY + cellSz - 11, { size: 20, weight: 700, color: C.gold, align: 'center' });
     rx += cellSz + 6;
   }
 
@@ -516,10 +509,11 @@ export function renderChoiceOverlay(a: Api) {
   const cardW = g.nightEvent ? 278 : 226;
   const totalW = cardW * g.choices.length + gap * (g.choices.length - 1);
   const startX = (W - totalW) / 2;
-  const cardsTop = rowY + cellSz + 26;
+  if (capacity) text(capacity, W / 2, rowY + cellSz + 24, { size: 24, color: '#ffe7b5', align: 'center' });
+  const cardsTop = rowY + cellSz + (capacity ? 54 : 26);
   const rerollY = H - 164;
   const availH = rerollY - 26 - cardsTop;
-  const cardH = clamp(Math.min(availH, Math.round(cardW * 2.62)), 480, 620);
+  const cardH = clamp(Math.min(availH, Math.round(cardW * 2.32)), 480, 620);
   const cardsY = cardsTop + Math.max(0, (availH - cardH) / 2);
 
   const locked = ui.now < hudState.choiceUnlockAt;
@@ -535,12 +529,9 @@ export function renderChoiceOverlay(a: Api) {
     const frame = m.tier === 'prism' ? G.cardPrism : m.tier === 'gold' ? G.cardGold : G.cardSilver;
     const frameReady = frame && (frame.naturalWidth || frame.width) > 0;
     if (frameReady) {
-      // 背景框按等比铺满卡牌矩形（与 web 背景 100% 100% 一致）
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(x + cardW / 2, y + cardH + 4, cardW * 0.42, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.drawImage(frame, x, y, cardW, cardH);
+      // 裁去手绘素材上方的挂绳，棱彩框保留原来的冠饰。
+      const [left, top, width, height] = CARD_CROP[m.tier];
+      ctx.drawImage(frame, left * frame.width, top * frame.height, width * frame.width, height * frame.height, x, y, cardW, cardH);
     } else {
       fillRR(x, y, cardW, cardH, 20, 'rgba(32,24,20,0.96)');
       ui.ctx.strokeStyle = m.tier === 'prism' ? '#9ff0ff' : m.tier === 'gold' ? C.gold : '#cbd5e1';
@@ -549,25 +540,28 @@ export function renderChoiceOverlay(a: Api) {
       ui.ctx.roundRect(x, y, cardW, cardH, 20);
       ui.ctx.stroke();
     }
-    const innerX = x + cardW * 0.115;
-    const innerW = cardW * 0.77;
-    let ty = y + cardH * 0.245;
+    const innerW = cardW * (m.tier === 'silver' ? 0.83 : 0.77);
+    const innerX = x + (cardW - innerW) / 2;
+    let ty = y + cardH * 0.20;
     // 徽标
-    const mark=choiceMark(g,cid);
-    const badge=mark||m.badge;
-    if(best===cid) {
-      fillRR(innerX,y+cardH*.14,76,36,12,C.gold);
-      text('推荐',innerX+38,y+cardH*.14+18,{size:22,weight:700,color:'#35180a',align:'center'});
+    const mark = choiceMark(g, cid);
+    const badge = mark || m.badge;
+    if (best === cid) {
+      const top = y + cardH * 0.065;
+      fillRR(innerX, top, 76, 36, 12, C.gold);
+      text('推荐', innerX + 38, top + 18, { size: 22, weight: 700, color: '#35180a', align: 'center' });
     }
-    const badgeSize = 21;
-    const badges = badge.split('\n');
-    const badgeTw = Math.max(...badges.map(line => measure(line, badgeSize, 600)));
-    const badgeW = Math.min(innerW, badgeTw + 24);
-    const badgeBg = mark ? 'rgba(12,42,28,0.92)' : m.tier === 'gold' ? 'rgba(255,196,64,0.26)' : m.tier === 'prism' ? 'rgba(140,120,255,0.34)' : 'rgba(164,212,238,0.20)';
-    const badgeFg = mark ? '#a5f5c2' : m.tier === 'gold' ? '#ffe9a8' : C.ink;
-    const extra = (badges.length - 1) * 24;
-    fillRR(x + cardW / 2 - badgeW / 2, ty - extra / 2, badgeW, 38 + extra, 12, badgeBg);
-    badges.forEach((line, row) => text(line, x + cardW / 2, ty + 20 - extra / 2 + row * 24, { size: badgeSize, weight: 600, color: badgeFg, align: 'center', maxWidth: badgeW - 12 }));
+    if (badge) {
+      const badgeSize = 22;
+      const badges = badge.split('\n');
+      const badgeTw = Math.max(...badges.map(line => measure(line, badgeSize, 600)));
+      const badgeW = Math.min(innerW, badgeTw + 24);
+      const badgeBg = mark ? '#0c2a1c' : m.tier === 'gold' ? '#513214' : m.tier === 'prism' ? '#493263' : '#284056';
+      const badgeFg = mark ? '#a5f5c2' : m.tier === 'gold' ? '#ffe9a8' : C.ink;
+      const extra = (badges.length - 1) * 24;
+      fillRR(x + cardW / 2 - badgeW / 2, ty - extra / 2, badgeW, 38 + extra, 12, badgeBg);
+      badges.forEach((line, row) => text(line, x + cardW / 2, ty + 20 - extra / 2 + row * 24, { size: badgeSize, weight: 600, color: badgeFg, align: 'center', maxWidth: badgeW - 12 }));
+    }
     ty += 94;
     // 图标
     ctx.fillStyle = m.tier === 'gold' ? 'rgba(28,16,10,0.55)' : m.tier === 'prism' ? 'rgba(24,14,44,0.55)' : 'rgba(12,18,24,0.55)';
@@ -585,12 +579,14 @@ export function renderChoiceOverlay(a: Api) {
     ty += 8;
     // 描述
     const descColor = m.tier === 'gold' ? 'rgba(250,235,204,0.92)' : m.tier === 'prism' ? 'rgba(240,230,255,0.94)' : 'rgba(220,238,248,0.9)';
-    const maxDescY = y + cardH * 0.9;
-    const descLines = g.nightEvent || HEX_INDEX[cid] !== undefined ? m.desc.split('\n') : wrapLines(m.desc, innerW, 22, 500, 'sans');
+    // 已经分行的效果保留完整数字和单位，长说明按卡内余高分配行距。
+    const descSize = 25;
+    const descLines = g.nightEvent || HEX_INDEX[cid] !== undefined || m.desc.includes('\n')
+      ? m.desc.split('\n') : wrapLines(m.desc, innerW, descSize, 500, 'sans');
+    const lineH = Math.min(34, (y + cardH * 0.91 - ty) / descLines.length);
     for (const ln of descLines) {
-      if (ty + 16 > maxDescY) break;
-      text(ln, x + cardW / 2, ty + 14, { size: 22, weight: 500, color: descColor, align: 'center', maxWidth: innerW });
-      ty += 31;
+      text(ln, x + cardW / 2, ty + lineH / 2, { size: descSize, weight: 500, color: descColor, align: 'center', maxWidth: innerW });
+      ty += lineH;
     }
     if (picked) {
       fillRR(x, y, cardW, cardH, 20, 'rgba(255,214,90,0.22)');
@@ -663,7 +659,7 @@ export function renderPause(a: Api) {
   };
   fillRect(0, 0, W, ui.H, C.dim);
   hot(0, 0, W, ui.H, close);
-  const c = modalFrame({ ...box, title: '摊位暂歇中', onClose: close });
+  const c = modalFrame({ ...box, title: '暂停', onClose: close });
   // 头部静音按钮
   const mx = box.x + box.w - 36 - 56 - 62;
   const my = box.y + 24;
@@ -688,59 +684,45 @@ export function renderPause(a: Api) {
   const w = c.w;
   const chef = CHARACTERS[g.characterId] || CHARACTERS[0];
 
+  const half = (w - 12) / 2;
+  const third = (w - 24) / 3;
+  const option = { h: 84, kind: 'ghost', size: 26 } as const;
   button({
-    x, y: cy, w: (w - 12) / 2, h: 68, kind: 'ghost', size: 26,
+    ...option, x, y: cy, w: half,
     label: '快划冲刺 · ' + (a.prefs.swipeDash ? '已开' : '已关'),
-    onTap: () => {
-      a.prefs.swipeDash = !a.prefs.swipeDash;
-      a.persistPrefs();
-    },
+    onTap: () => { a.prefs.swipeDash = !a.prefs.swipeDash; a.persistPrefs(); },
   });
   button({
-    x: x + (w + 12) / 2, y: cy, w: (w - 12) / 2, h: 68, kind: 'ghost', size: 26,
-    label: '画质 · ' + (a.prefs.smooth ? '流畅' : '自动'),
-    onTap: () => {
-      a.prefs.smooth = !a.prefs.smooth;
-      a.persistPrefs();
-    },
-  });
-  cy += 82;
-  button({ x, y: cy, w, h: 68, kind: 'ghost', size: 26,
+    ...option, x: x + half + 12, y: cy, w: half,
     label: '震动反馈 · ' + (a.prefs.haptics !== false ? '已开' : '已关'),
     onTap: () => { a.prefs.haptics = a.prefs.haptics === false; a.persistPrefs(); },
   });
-  cy += 82;
+  cy += 96;
+  button({
+    ...option, x, y: cy, w: third,
+    label: '画质 · ' + (a.prefs.smooth ? '流畅' : '自动'),
+    onTap: () => { a.prefs.smooth = !a.prefs.smooth; a.persistPrefs(); },
+  });
   for (const key of ['music', 'effects'] as const) {
-    button({ x: key === 'music' ? x : x + (w + 12) / 2, y: cy, w: (w - 12) / 2, h: 68, kind: 'ghost', size: 26,
+    button({
+      ...option, x: x + (third + 12) * (key === 'music' ? 1 : 2), y: cy, w: third,
       label: (key === 'music' ? '音乐' : '音效') + ' · ' + ['关', '轻', '标准'][a.prefs[key] ?? 2],
       onTap: () => { a.prefs[key] = ((a.prefs[key] ?? 2) + 1) % 3; a.persistPrefs(); },
     });
   }
-  cy += 82;
+  cy += 100;
   // 摊主信息条
-  const passiveLines = wrapLines(chef.passive, w - 116, 21, 500, 'sans');
-  const chefBarH = Math.max(96, 34 + passiveLines.length * 28 + 30);
+  const passiveLines = wrapLines(chef.passive, w - 124, 25, 500, 'sans');
+  const chefBarH = Math.max(96, 34 + passiveLines.length * 32 + 30);
   fillRR(x, cy, w, chefBarH, 22, 'rgba(255,255,255,0.045)');
   fillRR(x + 14, cy + (chefBarH - 80) / 2, 80, 80, 20, 'rgba(0,0,0,0.28)');
   iconCenter(sprite(CHEF_ICONS[g.characterId] || CHEF_ICONS[0]), x + 54, cy + chefBarH / 2, 70);
   text(`${chef.name} · ${chef.title}（${chef.active}）`, x + 108, cy + 32, { size: 27, weight: 700, maxWidth: w - 124 });
-  passiveLines.forEach((ln, i) => text(ln, x + 108, cy + 66 + i * 28, { size: 21, weight: 500, color: C.muted, maxWidth: w - 124 }));
+  passiveLines.forEach((ln, i) => text(ln, x + 108, cy + 66 + i * 32, { size: 25, weight: 500, color: '#dbcbbc', maxWidth: w - 124 }));
   cy += chefBarH + 14;
 
-  // 三项统计
-  const stats: [string, string][] = [
-    [formatDuration(g.duration), '已营业'],
-    [`${g.fed} 人`, '已喂饱'],
-    [g.endlessRound ? '仅当局' : g.incomeText, '本局收入'],
-  ];
-  const statW = (w - 20) / 3;
-  stats.forEach(([v, k], i) => {
-    const sx = x + i * (statW + 10);
-    fillRR(sx, cy, statW, 96, 20, 'rgba(255,255,255,0.045)');
-    text(v, sx + statW / 2, cy + 38, { size: 31, weight: 700, color: C.gold, align: 'center' });
-    text(k, sx + statW / 2, cy + 72, { size: 21, weight: 500, color: C.muted, align: 'center' });
-  });
-  cy += 110;
+  text(pauseSummary(g), x + w / 2, cy + 24, { size: 27, weight: 600, color: '#ffe1a1', align: 'center', maxWidth: w - 16 });
+  cy += 66;
 
   text(hudState.formulas?'收起味觉反应':'查看味觉反应',x+w-8,cy+16,{size:25,weight:600,color:C.gold,align:'right'});
   hot(x+w-240,cy-8,240,48,()=>{hudState.formulas=!hudState.formulas;});
@@ -1201,19 +1183,7 @@ export function renderReceipt(a: Api) {
   cy += 14;
 
   // 明细行
-  const showDiff = DIFFICULTIES.filter((d) => isDifficultyUnlocked(save, d.id)).length > 1 || g.difficulty > 0;
-  const chef = CHARACTERS[g.characterId] || CHARACTERS[0];
-  const rows: [string, string][] = [];
-  if (showDiff) rows.push(['夜市档位', `${g.diffCfg.name} (${g.diffCfg.badge})`]);
-  rows.push(['出摊摊主', `${chef.name} · ${chef.title}`]);
-  rows.push(['营业结果', g.result]);
-  rows.push(['营业时长', formatDuration(g.duration)]);
-  rows.push(['喂饱食客', `${g.fed} 人`]);
-  rows.push(['最高连喂', `${g.maxCombo} 连`]);
-  if (g.perfectCount > 0) rows.push(['完美颠勺', `${g.perfectCount} 次`]);
-  if (g.bursts > 0) rows.push(['锅气爆发', `${g.bursts} 次`]);
-  rows.push(['王牌菜品', g.totalDamage ? g.ace : '暂无'],...story.build);
-  rows.push(['本局收入', g.incomeText]);
+  const rows = receiptRows(g, save);
   for (const [k, v] of rows) {
     text(k, viewX, cy + 18, { size: 25, weight: 500, color: muted });
     text(v, viewX + viewW, cy + 18, { size: 25, weight: 600, color: ink, align: 'right', maxWidth: viewW * 0.64 });
@@ -1224,11 +1194,12 @@ export function renderReceipt(a: Api) {
   cy += 20;
 
   // 本局阵容 chips
-  const chips: { icon: string; label: string }[] = [];
+  const dmgReport = g.getDamageReport();
+  const chips: { icon: string; label: string; ace?: boolean }[] = [];
   for (let i = 0; i < WEAPON_COUNT; i++) {
     const lv = g.weapons[i];
     if (!lv) continue;
-    chips.push({ icon: DISH_ICONS[i], label: lv === 6 ? packageNames[i] : `${DISH_SHORT_NAMES[i]} Lv.${lv}` });
+    chips.push({ icon: DISH_ICONS[i], ...receiptDish(i, lv, dmgReport[0]) });
   }
   for (let i = 0; i < WEAPON_COUNT + advancedSpices.length; i++) {
     const lv = g.passives[i];
@@ -1244,24 +1215,17 @@ export function renderReceipt(a: Api) {
         px = viewX;
         cy += 56;
       }
-      fillRR(px, cy, cw, 48, 16, isBlackGold ? 'rgba(255,214,90,0.12)' : 'rgba(24,24,24,0.055)');
+      fillRR(px, cy, cw, 48, 16, ch.ace ? accent : isBlackGold ? 'rgba(255,214,90,0.12)' : 'rgba(24,24,24,0.055)');
       drawImg(sprite(ch.icon), px + 10, cy + 10, 28, 28);
-      text(ch.label, px + 44, cy + 25, { size: 22, weight: 600, color: ink });
+      text(ch.label, px + 44, cy + 25, { size: 22, weight: 600, color: ch.ace ? badgeInk : ink });
       px += cw + 8;
     }
     cy += 62;
   }
 
   // 输出明细折叠
-  const dmgReport = g.getDamageReport();
   const totalDmg = g.totalDamage;
-  const topRow = dmgReport[0];
-  const summary =
-    topRow && totalDmg > 0
-      ? `${hudState.damageOpen ? '收起菜品输出明细' : '查看菜品输出明细'} · ${DISH_SHORT_NAMES[topRow.id]} ${Math.round(topRow.share)}%`
-      : hudState.damageOpen
-        ? '收起菜品输出明细'
-        : '查看菜品输出明细';
+  const summary = hudState.damageOpen ? '收起菜品输出明细' : '查看菜品输出明细';
   fillRR(viewX, cy, viewW, 58, 16, isBlackGold ? 'rgba(255,214,90,0.12)' : 'rgba(24,24,24,0.055)');
   text(summary, viewX + viewW / 2 - 14, cy + 30, { size: 23, weight: 600, color: ink, align: 'center', maxWidth: viewW - 56 });
   // 向下小箭头

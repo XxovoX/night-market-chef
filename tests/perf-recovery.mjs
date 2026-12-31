@@ -97,9 +97,10 @@ try {
         if (root === 'dist') {
           await page.locator('#btn-quality').click();
         } else {
-          await page.waitForFunction(() => __wxGame.ui.hot.some((h) => h.clip && h.h === 68 && h.x > 375));
+          // 画质是三列设置中最左侧的按钮。
+          await page.waitForFunction(() => __wxGame.ui.hot.some((h) => h.clip && h.x === h.clip.x && h.w < h.clip.w / 3));
           const [x, y] = await page.evaluate(() => {
-            const h = __wxGame.ui.hot.find((h) => h.clip && h.h === 68 && h.x > 375);
+            const h = __wxGame.ui.hot.find((h) => h.clip && h.x === h.clip.x && h.w < h.clip.w / 3);
             const rect = document.querySelector('canvas').getBoundingClientRect();
             if (h.clip && h.y + h.h > h.clip.y + h.clip.h) throw Error('画质按钮被遮挡');
             return [

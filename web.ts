@@ -1,4 +1,3 @@
-import { receiptStory } from './web/receipt';
 import { Steamer, drawStallDetails, lotus } from './web/steamer';
 import { stallLabel, stallRows } from './web/market';
 import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
@@ -17,7 +16,6 @@ import {
   Game,
   HEX_AUGMENTS,
   MAX_MOD_LEVEL,
-  MAX_SLOTS,
   MAX_WEAPON_LV,
   MILESTONES, visit, collect, refreshDay, gift, jar, closestMedal,
   SYNERGY_INFO,
@@ -80,11 +78,17 @@ import {
   DISH_SHORT_NAMES,
   DISH_SHORT_ROLES,
   GAME_TITLE,
+  menuGoal,
+  HEX_TITLES,
+  capacityHint,
   SPICE_DELTA_DESC,
   SPICE_MAX_DESC,
 } from './web/meta';
 import { STYLES } from './web/styles';
-import { buildReceiptDataUrl, drawRoundBar, formatDamageNum, formatDuration, receiptHeading } from './web/receipt';
+import {
+  buildReceiptDataUrl, drawRoundBar, formatDamageNum, formatDuration, pauseSummary,
+  receiptDish, receiptHeading, receiptStory, showReceiptResult,
+} from './web/receipt';
 import { platform } from './assets/scripts/platform';
 
 
@@ -783,9 +787,7 @@ export function mountWebGame() {
         <div class="pause-chef-sub">${chef.passive}</div>
       </div>
     `;
-    $('ps-time').textContent = formatDuration(game.duration);
-    $('ps-fed').textContent = `${game.fed} 人`;
-    $('ps-coins').textContent = game.endlessRound ? '仅当局' : game.incomeText;
+    $('ps-summary').textContent = pauseSummary(game);
     const settleBtn = $('btn-settle-pause');
     const canReceipt = game.fed > 0 || game.coins > 0 || game.time >= 10;
     settleBtn.classList.toggle('hidden', !canReceipt);
@@ -959,7 +961,7 @@ export function mountWebGame() {
     if (nextIdx >= 0) {
       const m = MILESTONES[nextIdx];
       const cur = Math.min(m.target, Math.max(0, m.progress(save)));
-      goalEl.textContent = `勋章 · ${m.title}（${cur}/${m.target}）`;
+      goalEl.textContent = menuGoal(m, cur);
       goalEl.classList.remove('hidden');
     } else {
       goalEl.textContent = '';
@@ -1458,12 +1460,8 @@ export function mountWebGame() {
     btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     if (willOpen) {
       summary.textContent = '收起菜品输出明细';
-    } else if (game) {
-      const topRow = game.getDamageReport()[0];
-      summary.textContent =
-        topRow && game.totalDamage > 0
-          ? `查看菜品输出明细 · ${DISH_SHORT_NAMES[topRow.id]} ${Math.round(topRow.share)}%`
-          : '查看菜品输出明细';
+    } else {
+      summary.textContent = '查看菜品输出明细';
     }
   };
   victoryOverlay.onclick = () => {
@@ -1770,8 +1768,8 @@ export function mountWebGame() {
     const afterReroll = () => {
       if (!game) return;
       if (game.hexPromotedThisReroll) {
-        const tierLabel = game.hexTier === 'prism' ? '三棱彩' : '三黄金';
-        showToast(`鸿运升阶！本轮绝活升至${tierLabel}！`);
+        const tierLabel = HEX_TITLES[game.hexTier];
+        showToast(`升阶为${tierLabel}！`);
       }
       const tiers = game.choices.map((c) => game!.tierOf(c));
       if (tiers.includes('prism')) {
@@ -2042,7 +2040,7 @@ export function mountWebGame() {
     hideEquipTip();
   });
 
-  function renderLoadoutIcons(target: HTMLElement, g: Game, interactive = false, showEmptySlots = false) {
+  function renderLoadoutIcons(target: HTMLElement, g: Game, interactive = false) {
     const eqW: { i: number; lv: number }[] = [];
     const eqP: { i: number; lv: number }[] = [];
     for (let i = 0; i < WEAPON_COUNT; i++) {
@@ -2091,28 +2089,12 @@ export function mountWebGame() {
       target.appendChild(cell);
     };
     for (const it of eqW) appendCell('w', it.i, it.lv);
-    if (showEmptySlots) {
-      for (let k = eqW.length; k < g.weaponSlotMax; k++) {
-        const emp = document.createElement('div');
-        emp.className = 'equip-cell empty';
-        emp.title = '空主菜槽位';
-        target.appendChild(emp);
-      }
-    }
-    if ((eqW.length || showEmptySlots) && (eqP.length || showEmptySlots)) {
+    if (eqW.length && eqP.length) {
       const div = document.createElement('span');
       div.className = 'equip-div';
       target.appendChild(div);
     }
     for (const it of eqP) appendCell('p', it.i, it.lv);
-    if (showEmptySlots) {
-      for (let k = eqP.length; k < MAX_SLOTS; k++) {
-        const emp = document.createElement('div');
-        emp.className = 'equip-cell spice empty';
-        emp.title = '空调料槽位';
-        target.appendChild(emp);
-      }
-    }
   }
 
   function setBarScale(el: HTMLElement, prev: number, ratio: number): number {
@@ -2163,7 +2145,7 @@ export function mountWebGame() {
     const slotKey = `${game.weapons.join(',')}|${game.passives.join(',')}|${game.hasHex(99)}`;
     if (slotKey !== lastSlotKey) {
       lastSlotKey = slotKey;
-      renderLoadoutIcons(hudSlots, game, true, false);
+      renderLoadoutIcons(hudSlots, game, true);
     }
 
     // 极简羁绊徽章（仅激活 2/3 件套时展示）
@@ -2355,10 +2337,8 @@ export function mountWebGame() {
         hideEquipTip();
         if (wasHidden || game.chest || game.nightEvent) choiceUnlockAt = performance.now() + 260;
         const hasBranchChoice = game.choices.some((c) => c >= BRANCH_BASE && c < BRANCH_BASE + WEAPON_COUNT * 2);
-        const hexTitle =
-          game.hexTier === 'prism' ? '三棱彩绝活' : game.hexTier === 'gold' ? '三黄金拿手' : '三白银巧手';
         $('level-title').textContent = game.nightEvent ? game.nightEvent.title : game.hexRound
-          ? hexTitle
+          ? HEX_TITLES[game.hexTier]
           : game.freeDishRound
             ? '多加一口灶 · 免费添菜'
             : game.chest
@@ -2367,7 +2347,8 @@ export function mountWebGame() {
                 ? '秘方二选一'
                 : '添菜上新';
         $('level-badge').textContent = `Lv.${game.level}`;
-        renderLoadoutIcons($('level-loadout'), game, false, true);
+        renderLoadoutIcons($('level-loadout'), game);
+        $('level-capacity').textContent = capacityHint(game);
 
         const rerollSvg =
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>';
@@ -2405,7 +2386,7 @@ export function mountWebGame() {
             <span class="card-sheen" aria-hidden="true"></span>
             ${keyHint}
             ${cid===best?'<div class="choice-recommended">推荐</div>':''}
-            <div class="choice-badge ${mark?'link':''}">${mark||m.badge}</div>
+            ${mark || m.badge ? `<div class="choice-badge ${mark ? 'link' : ''}">${mark || m.badge}</div>` : ''}
             <div class="choice-ico-wrap"><div class="choice-ico">${ico(m.icon, 'ico-lg')}</div></div>
             <div class="choice-name">${m.title}</div>
             <div class="choice-desc">${m.desc}</div>
@@ -2474,6 +2455,7 @@ export function mountWebGame() {
       $('rc-grade').textContent = game.grade;
       $('rc-diff').textContent = `${game.diffCfg.name} (${game.diffCfg.badge})`;
       $('rc-chef').textContent = `${runChef.name} · ${runChef.title}`;
+      $('rc-row-result').classList.toggle('hidden', !showReceiptResult(game.result));
       $('rc-result').textContent = game.result;
       $('rc-time').textContent = formatDuration(game.duration);
       $('rc-fed').textContent = `${game.fed} 人`;
@@ -2484,20 +2466,20 @@ export function mountWebGame() {
       $('rc-line').textContent=story.line;
       $('rc-challenge').textContent=story.challenge;
       $('rc-build').innerHTML=story.build.map(([key,value])=>`<div class="r-row"><span>${key}</span><span>${value}</span></div>`).join('');
-      $('rc-ace').textContent = game.totalDamage ? game.ace : '暂无';
       $('rc-coins').textContent = game.incomeText;
       $('rc-title').textContent = story.stamp;
 
       // 本局出摊阵容回显（主菜 + 调料）
+      const dmgReport = game.getDamageReport();
       const loadoutEl = $('rc-loadout');
       loadoutEl.innerHTML = '';
       for (let i = 0; i < WEAPON_COUNT; i++) {
         const lv = game.weapons[i];
         if (!lv) continue;
-        const isEvo = lv === 6;
+        const dish = receiptDish(i, lv, dmgReport[0]);
         const chip = document.createElement('span');
-        chip.className = 'r-dish-chip';
-        chip.innerHTML = `${ico(DISH_ICONS[i], 'ico-xs')} ${isEvo ? packageNames[i] : `${DISH_SHORT_NAMES[i]} Lv.${lv}`}`;
+        chip.className = dish.ace ? 'r-dish-chip ace' : 'r-dish-chip';
+        chip.innerHTML = `${ico(DISH_ICONS[i], 'ico-xs')} ${dish.label}`;
         loadoutEl.appendChild(chip);
       }
       for (let i = 0; i < WEAPON_COUNT + advancedSpices.length; i++) {
@@ -2510,7 +2492,6 @@ export function mountWebGame() {
       }
 
       // 菜品输出明细与占比（默认折叠保小票清爽，一键展开复盘各菜真实贡献）
-      const dmgReport = game.getDamageReport();
       const totalDmg = game.totalDamage;
       const dmgPanel = $('rc-damage-panel');
       const dmgToggle = $('btn-toggle-damage');
@@ -2518,12 +2499,7 @@ export function mountWebGame() {
       dmgPanel.classList.add('hidden');
       dmgToggle.classList.remove('open');
       dmgToggle.setAttribute('aria-expanded', 'false');
-      const topRow = dmgReport[0];
-      if (topRow && totalDmg > 0) {
-        dmgSummary.textContent = `查看菜品输出明细 · ${DISH_SHORT_NAMES[topRow.id]} ${Math.round(topRow.share)}%`;
-      } else {
-        dmgSummary.textContent = '查看菜品输出明细';
-      }
+      dmgSummary.textContent = '查看菜品输出明细';
       if (dmgReport.length > 0) {
         const itemsHtml = dmgReport
           .map((r) => {

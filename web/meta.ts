@@ -10,6 +10,7 @@ import {
   HEX_AUGMENTS,
   MASTERY_BASE,
   MAX_WEAPON_LV,
+  MAX_SLOTS,
   WEAPON_COUNT,
   advancedDelta,
   advancedMax,
@@ -23,6 +24,32 @@ import { ADV_SPICE_ICONS, BUFF_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_I
 
 /** 对外正式名。存档键与离线包文件名仍用 night-market-chef，避免清掉已有进度。 */
 export const GAME_TITLE = '真香幸存者';
+
+export function menuGoal(m: { id: number; title: string; target: number }, current: number) {
+  // 只省掉进度里已有的目标数，保留「500 万粉」等身份信息。
+  const title = m.id === 11 ? '摊主' : m.title.replace(/\s*(\d+)(?: (?:名|道|次|人|位|种|个))?\s*/, (part, n) =>
+    Number(n) === m.target ? '' : part);
+  return `勋章 · ${title} ${current}/${m.target}`;
+}
+
+export const HEX_TITLES = { silver: '白银巧手', gold: '黄金拿手', prism: '棱彩绝活' } as const;
+
+// 原图取样范围，依次为左、上、宽、高。两种渲染方式共用一套裁切位置。
+export const CARD_CROP = {
+  silver: [0.092, 0.198, 0.849, 0.77],
+  gold: [0.043, 0.16, 0.914, 0.835],
+  prism: [0.024, 0.07, 0.952, 0.93],
+} as const;
+
+export function capacityHint(g: Game) {
+  const dishes = g.weapons.filter(Boolean).length;
+  const spices = g.passives.filter(Boolean).length;
+  const hints: string[] = [];
+  if (dishes >= g.weaponSlotMax - 1) hints.push(`主菜 ${dishes}/${g.weaponSlotMax}`);
+  if (spices >= MAX_SLOTS - 1) hints.push(`调料 ${spices}/${MAX_SLOTS}`);
+  return hints.join(' · ');
+}
+
 export const PRIMARY_BUTTON = { top: '#c43d13', bottom: '#ad300e' } as const;
 
 export function recipeLabel(game: Game, id: number) {
@@ -276,19 +303,11 @@ export const CHOICE_META = (game: Game, id: number) => {
     104: BUFF_ICONS.buff_spice_pack, // 空投补给专线
   };
   const fit = hex ? hexAffinity(hex, game.hexContext()) : 0;
-  const tierBadge = hex?.gamble
-    ? '高危博弈'
-    : fit >= 2
-      ? hex?.tier === 'prism'
-        ? '契合·棱彩'
-        : hex?.tier === 'gold'
-          ? '契合·黄金'
-          : '契合·白银'
-      : hex?.tier === 'prism'
-        ? '棱彩绝活'
-        : hex?.tier === 'gold'
-          ? '黄金拿手'
-          : '白银巧手';
+  const tier = hex?.tier ?? 'silver';
+  const sameTier = game.hexRound && tier === game.hexTier;
+  const tierBadge = hex?.gamble ? '高危博弈'
+    : fit >= 2 ? (sameTier ? '契合' : '契合·' + HEX_TITLES[tier].slice(0, 2))
+    : sameTier ? '' : HEX_TITLES[tier];
   const rawDesc = hex?.desc || '';
   const fmtDesc = rawDesc
     .replace(' · ', '\n')
@@ -299,7 +318,7 @@ export const CHOICE_META = (game: Game, id: number) => {
     badge: tierBadge,
     title: hex?.name || '神秘绝活',
     desc: fmtDesc,
-    tier: hex?.tier || ('silver' as const),
+    tier,
   };
 };
 

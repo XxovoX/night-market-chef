@@ -2704,7 +2704,10 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
     format: 'esm',
     write: false,
   });
-  const { choiceMark, reactionRows, recommend, receiptStory, CHOICE_META, RECEIPT_LOCATION, PRIMARY_BUTTON, STYLES, C } = await import(
+  const {
+    choiceMark, reactionRows, recommend, receiptStory, CHOICE_META, RECEIPT_LOCATION, PRIMARY_BUTTON, STYLES, C,
+    menuGoal, HEX_TITLES, capacityHint, receiptRows, receiptDish, pauseSummary,
+  } = await import(
     'data:text/javascript;base64,' + Buffer.from(util.outputFiles[0].text).toString('base64')
   );
   const s = restore(null);
@@ -2715,8 +2718,53 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
   assert.ok(RECEIPT_LOCATION.includes(mod.CURRENT_CITY.mapName) && !/\d+:\d+/.test(RECEIPT_LOCATION));
   for (const src of [webSrc, wxSrc]) {
     assert.ok(src.includes('继续游戏') && !src.includes('继续颠勺'), '暂停主按钮只恢复游戏，请用「继续游戏」');
-    assert.ok(!/营业时刻|formatNightClock/.test(src) && src.includes('营业时长'), '屏显和保存小票只保留本局时长');
+    assert.ok(!/营业时刻|formatNightClock/.test(src), '屏显和保存小票都不要再展示虚拟钟点');
     assert.doesNotMatch(src, /\be\.taunt\b/, '交战时不要在普通食客头上绘制闲聊气泡');
+  }
+
+  // 主页仍可打开勋章。保留目标以外的数字，例如博主的粉丝数。
+  assert.equal(menuGoal(mod.MILESTONES[11], 2), '勋章 · 摊主 2/6');
+  assert.equal(menuGoal(mod.MILESTONES[0], 12), '勋章 · 累计喂饱食客 12/50');
+  assert.ok(menuGoal(mod.MILESTONES[3], 0).includes('500 万粉'));
+  assert.equal(mod.CURRENT_CITY.bossTauntStart, '5 分钟后直播打假！');
+  assert.doesNotMatch(webSrc, /start-cursor|menu-hero-rule|showEmptySlots|pause-stat-v/);
+  assert.doesNotMatch(wxSrc, /drawDiamond\(leftX \+ 10, startMidY|cells.push\(\{ icon: ''/);
+  assert.ok(webSrc.includes('rc-time') && webSrc.includes('营业时长'));
+  assert.ok(wxSrc.includes('receiptRows(g, save)') && wxSrc.includes('receiptRows(game, save)'));
+
+  const demo = new Game(restore(null));
+  demo.hexRound = true;
+  for (const h of mod.HEX_AUGMENTS) {
+    demo.hexTier = h.tier;
+    const badge = CHOICE_META(demo, h.id).badge;
+    assert.ok(HEX_TITLES[h.tier] && (h.gamble ? badge === '高危博弈' : ['', '契合'].includes(badge)), h.name + ' 同阶牌仅标契合或风险');
+  }
+  demo.hexRound = false;
+  assert.equal(CHOICE_META(demo, 94).badge, HEX_TITLES.silver, '混选仍需显示品阶');
+  assert.equal(capacityHint(demo), '');
+  demo.weapons = [6, 6, 4, 0, 0, 0, 0, 0];
+  demo.passives.fill(1, 0, 4);
+  assert.equal(capacityHint(demo), '主菜 3/4 · 调料 4/4');
+  demo.hexes[mod.HEX_AUGMENTS.findIndex(h => h.id === 98)] = true;
+  assert.equal(capacityHint(demo), '调料 4/4', '多加一口灶后不能误报只差一格');
+  demo.time = 300;
+  demo.overtime = 22;
+  demo.fed = 88;
+  demo.coins = 420;
+  assert.equal(pauseSummary(demo), '营业 05:22 · 喂饱 88 人 · 420 金币');
+  assert.equal(receiptDish(0, 6, demo.getDamageReport()[0]).ace, false);
+  demo.output = [9200, 7100, 3800, 0, 0, 0, 0, 0];
+  const lead = demo.getDamageReport()[0];
+  assert.equal(receiptDish(0, 6, lead).ace, true);
+  assert.equal(receiptDish(0, 6, lead).label, '招牌烤串 46%');
+  assert.equal(receiptDish(1, 6, lead).ace, false);
+  for (const result of ['夜市销冠', '提前打烊', '忙不过来']) {
+    const end = new Game(restore(null));
+    Object.assign(end, { result, time: 300, overtime: 22 });
+    const lines = Object.fromEntries(receiptRows(end, end.save));
+    assert.equal(lines['营业时长'], '05:22');
+    assert.equal(lines['营业结果'], result === '夜市销冠' ? undefined : result);
+    assert.ok(!('王牌菜品' in lines));
   }
 
   const luminance = (hex, brightness = 1) => {
