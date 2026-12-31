@@ -13,13 +13,13 @@ const fontsDist = join(distDir, 'fonts');
 const zipPath = join(distDir, 'night-market-chef-web-mobile.zip');
 
 mkdirSync(distDir, { recursive: true });
-mkdirSync(spritesDist, { recursive: true });
 
 const samples = Object.fromEntries(readdirSync(audioSrc)
   .filter(name => name.endsWith('.m4a'))
   .map(name => ['./audio/' + name, readFileSync(join(audioSrc, name), 'base64')]));
 
-await build({
+const bundle = await build({
+  write: false,
   define: { __PACKED_AUDIO__: JSON.stringify(samples) },
   entryPoints: ['web.ts'],
   bundle: true,
@@ -30,22 +30,38 @@ await build({
   outfile: join(distDir, 'app.js'),
 });
 
-if (existsSync(spritesSrc)) {
-  cpSync(spritesSrc, spritesDist, { recursive: true });
+// 只转网页中静态引用的透明贴图。按实际引用替换后缀，动态食客和摊车的路径保持不变。
+let script = bundle.outputFiles[0].text;
+const pngs = new Set(script.match(/\.\/sprites\/(?:icons\/[\w-]+|ui\/[\w-]+|combat|impact)\.png/g));
+rmSync(spritesDist, { recursive: true, force: true });
+cpSync(spritesSrc, spritesDist, { recursive: true });
+for (const src of pngs) {
+  const original = join(distDir, src);
+  const webp = src.replace(/\.png$/, '.webp');
+  const encoded = await sharp(original).webp({ lossless: true, effort: 5 }).toBuffer();
+  if (encoded.length >= statSync(original).size) continue;
+  // 透明像素的隐藏 RGB 允许被编码器清空，其余颜色和透明度必须逐像素一致。
+  const decode = input => sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const before = await decode(original);
+  const after = await decode(encoded);
+  if (before.info.width !== after.info.width || before.info.height !== after.info.height)
+    throw Error(src + ' 转换后尺寸变化，请保留原图');
+  const a = before.data, b = after.data;
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i + 3] !== b[i + 3] || (a[i + 3] && (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2])))
+      throw Error(src + ' 转换后颜色变化，请保留原图');
+  }
+  writeFileSync(join(distDir, webp), encoded);
+  script = script.replaceAll(src, webp);
+  rmSync(original);
 }
+writeFileSync(join(distDir, 'app.js'), script);
 if (existsSync(fontsSrc)) {
   mkdirSync(fontsDist, { recursive: true });
   cpSync(fontsSrc, fontsDist, { recursive: true });
 }
 
-// 离线包要同时带两座城。仅优化网页副本，小游戏分包直接使用源图。
-const wuhanDir = join(distDir, 'wuhan');
-mkdirSync(wuhanDir, { recursive: true });
-for (const name of ['home.jpg', 'market.jpg']) {
-  await sharp(join('assets', 'resources', 'wuhan', name))
-    .jpeg({ quality: 78, trellisQuantisation: true, overshootDeringing: true, quantisationTable: 3 })
-    .toFile(join(wuhanDir, name));
-}
+cpSync(join(process.cwd(), 'assets', 'resources', 'wuhan'), join(distDir, 'wuhan'), { recursive: true });
 const buildVer = Date.now().toString(36);
 const html = `<!doctype html>
 <html lang="zh-CN">
