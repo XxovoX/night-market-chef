@@ -1,3 +1,5 @@
+import { menuView } from '../web/meta';
+import type { CityId } from '../assets/scripts/game';
 import { makeTextCache } from '../web/battle-draw';
 /**
  * 微信端美术资源与离屏贴图：复用 assets/resources 下的手绘贴图、预烘焙光幕/彗尾/晶石贴图与飘字缓存。
@@ -233,7 +235,7 @@ export function initGfx(selected = 0, compact = false) {
     G.cardSilver = loadImg('sprites/ui/card_silver.png');
     G.cardGold = loadImg('sprites/ui/card_gold.png');
     G.cardPrism = loadImg('sprites/ui/card_prism.png');
-    G.dishSprites = DISH_ICONS.map((src) => loadImg(src));
+    if (!G.dishSprites.length) G.dishSprites = DISH_ICONS.map((src) => loadImg(src));
   });
 
   G.warmGlowTex = makeRadialTex(128, [
@@ -325,6 +327,11 @@ export function initGfx(selected = 0, compact = false) {
   G.coinOrbTex = makeOrbTex('coin_s');
   G.coinOrbBigTex = makeOrbTex('coin_l');
   [G.xpOrbTex, G.xpOrbMidTex, G.xpOrbBigTex, G.coinOrbTex, G.coinOrbBigTex].forEach(makeSheet(createOffscreenCanvas, 48, 1));
+}
+
+export function selectKitchen(source: { cityId: CityId }) {
+  battle.selectGuests(source.cityId === 'wuhan');
+  G.dishSprites = menuView(source).icons.map(src => sprite(src));
 }
 
 export function prepareBattle(compact: boolean) {

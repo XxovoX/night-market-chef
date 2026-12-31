@@ -80,6 +80,8 @@ export const UI_ICONS = {
 // 离线网页直接解码包内音频，避免 file 协议下读取相对路径被浏览器拦截。
 declare const __PACKED_AUDIO__: Record<string, string> | undefined;
 export const AUDIO_FILES = {
+  noodles: './audio/sfx_noodles.m4a',
+  master: './audio/sfx_master.m4a',
   ember: './audio/sfx_ember.m4a',
   bamboo: './audio/sfx_bamboo.m4a',
   oil: './audio/sfx_oil.m4a',
@@ -926,6 +928,13 @@ export class SoundEngine {
       }
     }
     switch (key) {
+      case 'mix_noodles':
+        this.playSample('noodles', 0.3, 1);
+        break;
+      case 'wuhan_enter':
+        this.playSample('master', 0.46, 1);
+        this.tone(190, 56, 0.24, 'triangle', 0.15);
+        break;
       case 'boss_enter':
       case 'boss_phase':
       case 'boss_finish': {

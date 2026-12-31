@@ -55,7 +55,7 @@ export function gameShell(): string {
             <div class="hud-msg-slot">
               <div class="notice hidden" id="hud-notice"></div>
               <div class="rival-banner hidden" id="rival-banner">
-                <img src="./sprites/guest_boss.png" alt="" />
+                <img id="rival-avatar" src="./sprites/guest_boss.png" alt="" />
                 <div class="rival-text"><span class="rival-name" id="rival-name"></span><span id="rival-text"></span></div>
               </div>
               <div class="danmaku-bar hidden" id="boss-danmaku"><div class="danmaku-item" id="danmaku-item"></div></div>

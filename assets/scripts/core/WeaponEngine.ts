@@ -157,7 +157,7 @@ export function stepWeapons(game: Game, dt: number) {
       e.power = game.clock + (up ? 0.25 : 0.3) / speed
       const base = up ? 34 : (game.starterWeapon === 1 ? 14 : 12) + (game.weapons[1] - 1) * 3.2
       game.hit(e, 1, e.kind === 7 ? base * 2 : base)
-      if (e.kind < 4 && e.life > 0 && !e.leave) game.knockback(e, aim(p, e), 18)
+      if (e.kind < 4 && e.life > 0 && !e.leave) game.knockback(e, aim(p, e), game.cityId === 'wuhan' && outer ? 28 : 18)
       if (hasB1(1)) {
         const splashR = (up ? 104 : 94) * areaHexMul
         const splashDmg = up ? 18 : base * 0.72
@@ -411,6 +411,7 @@ export function stepWeapons(game: Game, dt: number) {
         const splashR = hasB2(2) ? q.r * 1.3 : q.r
         game.grid.around(q, splashR, (e) => {
           if (isWhiteBroth && e.life > 0) game.applySlow(e, 2.0)
+          if (game.cityId === 'wuhan') game.applySlow(e, up ? 1.6 : 0.75)
           const bossSplash = e.kind === 5 || e.kind === 7 ? 1.25 : 1
           game.hit(e, 2, splashDmg * bossSplash, false, isWhiteBroth ? 'fresh' : undefined)
         })
@@ -496,7 +497,10 @@ export function stepWeapons(game: Game, dt: number) {
         if (hasB2(4) && q.power) baseDmg *= 1.55
         if (route === 1 && q.power) baseDmg *= 1.15
         game.hit(e, 4, baseDmg * q.volleyMul, q.volleyMul < 1)
-        if (up && q.power && e.life > 0) game.applySlow(e, 1.5)
+        if (q.power && e.life > 0) {
+          if (up) game.applySlow(e, 1.5)
+          else if (game.cityId === 'wuhan') game.applySlow(e, 0.5)
+        }
       })
       continue
     }
@@ -537,6 +541,7 @@ export function stepWeapons(game: Game, dt: number) {
               route === 2 && (e.slow > 0 || e.sweat > 0 || e.fragile > 0) ? 1.1 : 1
             game.hit(e, 5, (up ? 36 : 12 + (l - 1) * 4.2) * rampMul * teaBonus)
             if (hasB1(5)) game.applySlow(e, 2)
+            else if (game.cityId === 'wuhan') game.applySlow(e, up ? 0.9 : 0.4)
           }
         }
         if (hasB2(5) && !hitLocked) q.power = 0
@@ -601,6 +606,10 @@ export function stepWeapons(game: Game, dt: number) {
         : mainBallBase
       if (i === 3 && hasB2(3) && !isSataySub && !isBranchSub) {
         baseHit *= 1 + 0.15 * Math.min(4, q.power)
+      }
+      if (game.cityId === 'wuhan') {
+        if (i === 0 && !isSplit) game.applySlow(e, up ? 0.65 : 0.28)
+        if (i === 3 && !isBranchSub && !isSataySub && q.power >= 2) game.applyFragile(e, 1, 0.08)
       }
       baseHit *= q.volleyMul
       game.hit(e, i, baseHit, isSplit || isSataySub || isBranchSub || q.volleyMul < 1)

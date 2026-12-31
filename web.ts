@@ -1,5 +1,7 @@
 import { cityArt } from './web/city-art';
 import { drawWuhan } from './web/wuhan';
+import { cityBook } from './assets/scripts/game';
+import { menuView } from './web/meta';
 import { Steamer, drawStallDetails, lotus } from './web/steamer';
 import { cityRows, stallLabel, stallRows } from './web/market';
 import { afterPaint, makeSheet, drawTile, drawPlaza, makeVignette, requestImage, makeBattleAssets, webSurface } from './web/battle-assets';
@@ -8,7 +10,6 @@ import { lowEndDevice } from './web/frame-budget';
 import { setupUpdates } from './web/updates';
 import { dashGesture } from './web/dash';
 import {
-  BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
   BRANCH_BASE,
   BUFF_DROPS,
@@ -20,7 +21,6 @@ import {
   MAX_MOD_LEVEL,
   MAX_WEAPON_LV,
   MILESTONES, visit, collect, refreshDay, gift, jar, closestMedal,
-  SYNERGY_INFO,
   Save,
   SynergyId,
   TAU,
@@ -30,7 +30,6 @@ import {
   advancedSpices,
   buy,
   claimMilestone,
-  dishes,
   effects,
   isAdvancedSpiceUnlocked,
   canChooseChef, dailyChef, modNodes,
@@ -39,12 +38,8 @@ import {
   prepBansOpen,
   stampId,
   syncCharacterUnlocks,
-  lore,
   modCost,
   mods,
-  names,
-  packageEffects,
-  packageNames,
   refundMods,
   restore,
   serializeSave,
@@ -60,7 +55,6 @@ import {
   BUFF_ICONS,
   CHEF_CARTS,
   CHEF_ICONS,
-  DISH_ICONS,
   FxPool,
   MOD_ICONS,
   NightMarketBGM,
@@ -75,10 +69,6 @@ import {
   choiceMark, recommend, reactionRows, CHOICE_META,
   recipeLabel,
   DIFF_SHORT,
-  DISH_CARD_ROLES,
-  DISH_ROLES,
-  DISH_SHORT_NAMES,
-  DISH_SHORT_ROLES,
   GAME_TITLE,
   menuGoal,
   HEX_TITLES,
@@ -296,12 +286,20 @@ export function mountWebGame() {
   }
   clearDrawCaches();
   const buffSprites: Record<string, HTMLImageElement> = {};
-  const dishSprites: HTMLImageElement[] = [];
+  let dishSprites: HTMLImageElement[] = [];
+  let activeIcons: string[] | undefined;
+  function selectArt(source: Save | Game) {
+    const icons = menuView(source).icons;
+    if (activeIcons === icons) return;
+    activeIcons = icons;
+    battle.selectGuests(source.cityId === 'wuhan');
+    dishSprites = icons.map(loadImg);
+  }
   afterPaint(() => {
     for (const [bid, src] of Object.entries(BUFF_ICONS)) buffSprites[bid] = loadImg(src);
     ['./sprites/ui/card_silver.png', './sprites/ui/card_gold.png', './sprites/ui/card_prism.png', UI_ICONS.stamp].forEach(loadImg);
     CHEF_ICONS.forEach(loadImg);
-    dishSprites.push(...DISH_ICONS.map(loadImg));
+    selectArt(game ?? save);
   });
 
   // 预渲染一次性发光贴图：替代后期战斗里每帧成百上千次 createRadialGradient（光晕、红油池、臭豆腐香气波、聚光灯、经验/金币球）
@@ -824,7 +822,7 @@ export function mountWebGame() {
       const row = document.createElement('div');
       row.className = 'build-row';
       row.innerHTML = `
-        <div class="build-left">${ico(DISH_ICONS[i], 'ico-md')}<span>${isEvo ? packageNames[i] : dishes[i]}${branchTag}</span></div>
+        <div class="build-left">${ico(menuView(game).icons[i], 'ico-md')}<span>${isEvo ? menuView(game).packageNames[i] : menuView(game).dishes[i]}${branchTag}</span></div>
         <div class="build-right${isEvo ? ' evo' : ''}">${rightLabel}</div>
       `;
       wEl.appendChild(row);
@@ -870,7 +868,7 @@ export function mountWebGame() {
       const lv = game.synergyLevel(tag);
       if (!lv) continue;
       hasAnySyn = true;
-      const info = SYNERGY_INFO[tag];
+      const info = menuView(game).bonds[tag];
       const row = document.createElement('div');
       row.className = 'build-row';
       row.innerHTML = `
@@ -971,6 +969,7 @@ export function mountWebGame() {
     const city = selectedCity(save);
     $('city-open').textContent = `${city.city} · ${city.mapName}   换城 ›`;
     $('city-dish').textContent = city.dish;
+    if (activeIcons) selectArt(save);
     refreshDay(save);
     refreshArt();
     $('jar').textContent = jar(save) ? '收小费 +'+jar(save) : '小费罐';
@@ -997,7 +996,7 @@ export function mountWebGame() {
 
     coinChip.innerHTML = `${ico(UI_ICONS.coin, 'ico-sm')}<span class="menu-coin-val">${save.coins}</span>`;
     coinChip.setAttribute('aria-label', `当前金币 ${save.coins}`);
-    const unlocked = save.book.filter(Boolean).length;
+    const unlocked = cityBook(save).filter(Boolean).length;
     const bookCountEl = $('menu-book-count');
     bookCountEl.textContent = unlocked > 0 ? `${unlocked} / ${WEAPON_COUNT}` : '';
     bookCountEl.classList.toggle('hidden', unlocked <= 0);
@@ -1048,7 +1047,7 @@ export function mountWebGame() {
     for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) unlockedWeapons.push(i);
     const selectedFresh = freshUnlockedWeapons.has(starterIdx);
     const anyFresh = unlockedWeapons.some((i) => freshUnlockedWeapons.has(i));
-    $('starter-pick-ico').innerHTML = `<img class="starter-ico" src="${DISH_ICONS[starterIdx]}" alt="" />${selectedFresh ? '<span class="starter-new">新</span>' : ''}`;
+    $('starter-pick-ico').innerHTML = `<img class="starter-ico" src="${menuView(save).icons[starterIdx]}" alt="" />${selectedFresh ? '<span class="starter-new">新</span>' : ''}`;
     if (!canChooseChef(save, save.chef || 0)) save.chef = 0;
     const chefIdx = save.chef || 0;
     const chef = CHARACTERS[chefIdx];
@@ -1058,12 +1057,12 @@ export function mountWebGame() {
     $('chef-sub').textContent = free === chefIdx ? '今日限免' : free >= 0 ? CHARACTERS[free].name + '限免' : '';
     $('chef-sub').classList.toggle('hidden', free < 0);
     $('btn-chef-pick').setAttribute('aria-label', `更换摊主：当前 ${chef.name}，${chef.title}，${chef.blurb}`);
-    $('starter-desc').textContent = dishes[starterIdx];
-    $('starter-sub').textContent = DISH_SHORT_ROLES[starterIdx];
+    $('starter-desc').textContent = menuView(save).dishes[starterIdx];
+    $('starter-sub').textContent = menuView(save).brief[starterIdx];
     $('starter-pick-go').innerHTML = `${!selectedFresh && anyFresh ? '<span class="starter-fresh-dot" title="有新解锁主菜"></span>' : ''}<i class="starter-chev" aria-hidden="true">›</i>`;
     $('btn-starter-pick').setAttribute(
       'aria-label',
-      `更换主菜：当前 ${dishes[starterIdx]}，${DISH_ROLES[starterIdx]}，${starterTraits[starterIdx]}`
+      `更换主菜：当前 ${menuView(save).dishes[starterIdx]}，${menuView(save).roles[starterIdx]}，${starterTraits[starterIdx]}`
     );
   }
 
@@ -1082,9 +1081,9 @@ export function mountWebGame() {
       btn.className = `starter-card${selected ? ' on' : ''}${unlocked ? '' : ' locked'}`;
       btn.disabled = !unlocked;
       btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      btn.setAttribute('aria-label', unlocked ? `${selected ? '当前主菜 ' : '选择主菜 '}${dishes[i]}：${DISH_ROLES[i]}，${starterTraits[i]}` : `${dishes[i]}未解锁：${WEAPON_UNLOCK_HINTS[i]}`);
+      btn.setAttribute('aria-label', unlocked ? `${selected ? '当前主菜 ' : '选择主菜 '}${menuView(save).dishes[i]}：${menuView(save).roles[i]}，${starterTraits[i]}` : `${menuView(save).dishes[i]}未解锁：${WEAPON_UNLOCK_HINTS[i]}`);
       const fresh = unlocked && freshUnlockedWeapons.has(i) ? '<span class="starter-new">新</span>' : '';
-      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img src="${DISH_ICONS[i]}" alt="" />${fresh}</span><span class="starter-card-body"><span class="starter-card-name">${dishes[i]}</span><span class="starter-card-role">${unlocked ? DISH_ROLES[i] : WEAPON_UNLOCK_HINTS[i]}</span><span class="starter-card-trait">${unlocked ? starterTraits[i] : '尚未解锁'}</span></span>`;
+      btn.innerHTML = `${selected ? '<span class="starter-card-tag">当前</span>' : ''}<span class="starter-card-ico"><img src="${menuView(save).icons[i]}" alt="" />${fresh}</span><span class="starter-card-body"><span class="starter-card-name">${menuView(save).dishes[i]}</span><span class="starter-card-role">${unlocked ? menuView(save).roles[i] : WEAPON_UNLOCK_HINTS[i]}</span><span class="starter-card-trait">${unlocked ? starterTraits[i] : '尚未解锁'}</span></span>`;
       btn.onclick = () => {
         if (!unlocked) return;
         sound.play('ui_tap');
@@ -1222,7 +1221,7 @@ export function mountWebGame() {
       return;
     }
     const chips: { id: number; name: string }[] = [];
-    for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) chips.push({ id: i, name: dishes[i] });
+    for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) chips.push({ id: i, name: menuView(save).dishes[i] });
     for (let i = 0; i < WEAPON_COUNT; i++) chips.push({ id: 8 + i, name: spices[i] });
     for (let i = 0; i < advancedSpices.length; i++) {
       if (isAdvancedSpiceUnlocked(save, i)) chips.push({ id: 60 + i, name: advancedSpices[i] });
@@ -1268,13 +1267,13 @@ export function mountWebGame() {
       const got = (save.stamps || []).includes(stampId(index, city.id));
       return `<div class="stamp-seal${got ? ' on' : ''}"><span class="stamp-mark">${chef.mark}</span><span class="stamp-name">${got ? `${chef.name} · 已真香` : chef.name}</span></div>`;
     }).join('');
-    const unlocked = save.book.filter(Boolean).length;
+    const unlocked = cityBook(save).filter(Boolean).length;
     const bookPct = Number((unlocked * 1.5).toFixed(1));
     $('book-progress').textContent = `${unlocked} / ${WEAPON_COUNT} · +${bookPct}% 投喂`;
     const list = $('book-list');
     list.innerHTML = '';
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      const has = save.book[i];
+      const has = cityBook(save)[i];
       const weaponOpen = isWeaponUnlocked(save, i);
       const item = document.createElement('div');
       item.className = `book-item${has ? '' : ' locked'}`;
@@ -1282,18 +1281,18 @@ export function mountWebGame() {
         // 已点亮：三段配方各自成行，图标与文字不会挤压换行；效果与描述分层呈现
         const recipeHtml = `
           <div class="book-recipe-grid">
-            <span class="book-ing">${ico(DISH_ICONS[i], 'ico-sm')}<span>${dishes[i]} Lv.${MAX_WEAPON_LV}</span></span>
+            <span class="book-ing">${ico(menuView(save).icons[i], 'ico-sm')}<span>${menuView(save).dishes[i]} Lv.${MAX_WEAPON_LV}</span></span>
             <span class="book-ing">${ico(SPICE_ICONS[i], 'ico-sm')}<span>${spices[i]}</span></span>
             <span class="book-ing">${ico(ADV_SPICE_ICONS[i], 'ico-sm')}<span>${advancedSpices[i]}（同味/2件羁绊可替代）</span></span>
           </div>`;
         item.innerHTML = `
           <div class="book-head">
-            <span class="book-name">${ico(DISH_ICONS[i], 'ico-md')} ${packageNames[i]}</span>
+            <span class="book-name">${ico(menuView(save).icons[i], 'ico-md')} ${menuView(save).packageNames[i]}</span>
             <span class="book-status lit">已点亮 +1.5%</span>
           </div>
           ${recipeHtml}
-          <div class="book-effect">${packageEffects[i]}</div>
-          <div class="book-lore">${lore[i]}</div>
+          <div class="book-effect">${menuView(save).packageEffects[i]}</div>
+          <div class="book-lore">${menuView(save).lore[i]}</div>
         `;
       } else {
         // 未点亮：一行状态 + 一个锁图标的解锁条件；不再重复显示锁图标与配方，避免杂乱
@@ -1303,7 +1302,7 @@ export function mountWebGame() {
           : `主菜解锁：${WEAPON_UNLOCK_HINTS[i]}${unlockExtra}`;
         item.innerHTML = `
           <div class="book-head">
-            <span class="book-name">${packageNames[i]}</span>
+            <span class="book-name">${menuView(save).packageNames[i]}</span>
             <span class="book-status">未点亮 +1.5%</span>
           </div>
           <div class="book-unlock-pill">${ico(UI_ICONS.lock, 'ico-xs')}<span>${reason}</span></div>
@@ -1333,7 +1332,7 @@ export function mountWebGame() {
     hideEquipTip();
     shopFromReceipt = false;
     save = loadSave();
-    runStartBookCount = save.book.filter(Boolean).length;
+    runStartBookCount = cityBook(save).filter(Boolean).length;
     game = next ?? new Game(
       save,
       (ev) => sound.play(ev),
@@ -1345,7 +1344,9 @@ export function mountWebGame() {
     );
     battle.setPlaza(game.marketMap ? art.market : undefined);
     steamer.reset();
+    selectArt(game);
     $('rival-name').textContent = game.rivalName;
+    ($('rival-avatar') as HTMLImageElement).src = menuView(game).portrait;
     game.onMoment = event => {
       if (prefs.haptics !== false) platform.haptic(event);
     };
@@ -2113,18 +2114,18 @@ export function mountWebGame() {
       const cell = document.createElement(interactive ? 'button' : 'div');
       if (interactive) (cell as HTMLButtonElement).type = 'button';
       cell.className = `equip-cell${kind === 'p' ? ' spice' : ''}${isEvo ? ' evo' : ''}`;
-      const name = kind === 'w' ? (isEvo ? packageNames[id] : dishes[id]) : spiceLabel(id);
+      const name = kind === 'w' ? (isEvo ? menuView(g).packageNames[id] : menuView(g).dishes[id]) : spiceLabel(id);
       const branch = kind === 'w' ? recipeLabel(g, id) : '';
       const branchTxt = branch ? ` · 秘方：${branch}` : '';
       const goldenTxt = kind === 'w' && g.golden[id] ? ` · 黄金配方 · ${g.goldenText(id)}` : '';
       const detail =
         kind === 'w'
-          ? (isEvo ? packageEffects[id] : DISH_ROLES[id]) + branchTxt + goldenTxt
+          ? (isEvo ? menuView(g).packageEffects[id] : menuView(g).roles[id]) + branchTxt + goldenTxt
           : id < WEAPON_COUNT
             ? spiceTotalEffect(id, lv)
             : advancedSpiceTotal(id - WEAPON_COUNT, lv);
       cell.title = `${name} · ${detail}`;
-      cell.innerHTML = `${ico(kind === 'w' ? DISH_ICONS[id] : spiceIcon(id), kind === 'w' ? 'ico-sm' : 'ico-xs')}<span class="equip-lv">${isEvo ? '满' : lv}</span>`;
+      cell.innerHTML = `${ico(kind === 'w' ? menuView(g).icons[id] : spiceIcon(id), kind === 'w' ? 'ico-sm' : 'ico-xs')}<span class="equip-lv">${isEvo ? '满' : lv}</span>`;
       if (interactive) {
         const key = `${kind}_${id}`;
         cell.addEventListener('pointerdown', (ev) => ev.stopPropagation());
@@ -2211,7 +2212,7 @@ export function mountWebGame() {
     for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
       const lv = game.synergyLevel(tag);
       if (lv > 0) {
-        const info = SYNERGY_INFO[tag];
+        const info = menuView(game).bonds[tag];
         synHtml += `<span class="syn-pill">${info.name} ${lv}</span>`;
       }
     }
@@ -2373,10 +2374,10 @@ export function mountWebGame() {
         hudNoticeEl.classList.add('hidden');
         if (game.boss && game.boss.life > 0 && game.bossPhase === 2) {
           bossDanmakuEl.classList.remove('hidden');
-          const idx = Math.floor(game.overtime * 0.45) % BOSS_DANMAKU.length;
+          const idx = Math.floor(game.overtime * 0.45) % game.menu.comments.length;
           if (idx !== lastDanmakuIdx) {
             lastDanmakuIdx = idx;
-            danmakuItemEl.textContent = BOSS_DANMAKU[idx];
+            danmakuItemEl.textContent = game.menu.comments[idx];
           }
           const shiftPct = ((game.overtime * 42) % 130) - 20;
           danmakuItemEl.style.transform = `translate3d(${(-shiftPct).toFixed(1)}%, -50%, 0)`;
@@ -2537,10 +2538,10 @@ export function mountWebGame() {
       for (let i = 0; i < WEAPON_COUNT; i++) {
         const lv = game.weapons[i];
         if (!lv) continue;
-        const dish = receiptDish(i, lv, dmgReport[0]);
+        const dish = receiptDish(i, lv, dmgReport[0], game);
         const chip = document.createElement('span');
         chip.className = dish.ace ? 'r-dish-chip ace' : 'r-dish-chip';
-        chip.innerHTML = `${ico(DISH_ICONS[i], 'ico-xs')} ${dish.label}`;
+        chip.innerHTML = `${ico(menuView(game).icons[i], 'ico-xs')} ${dish.label}`;
         loadoutEl.appendChild(chip);
       }
       for (let i = 0; i < WEAPON_COUNT + advancedSpices.length; i++) {
@@ -2562,6 +2563,7 @@ export function mountWebGame() {
       dmgToggle.setAttribute('aria-expanded', 'false');
       dmgSummary.textContent = '查看菜品输出明细';
       if (dmgReport.length > 0) {
+        const receiptIcons = menuView(game).icons;
         const itemsHtml = dmgReport
           .map((r) => {
             const pctStr = totalDmg > 0 ? `${r.share.toFixed(1).replace(/\.0$/, '')}%` : '0%';
@@ -2574,7 +2576,7 @@ export function mountWebGame() {
             return `
               <div class="r-dmg-item">
                 <div class="r-dmg-top">
-                  <span class="r-dmg-name">${ico(DISH_ICONS[r.id], 'ico-xs')}<span>${r.name}</span>${badge}</span>
+                  <span class="r-dmg-name">${ico(receiptIcons[r.id], 'ico-xs')}<span>${r.name}</span>${badge}</span>
                   <span class="r-dmg-val">${formatDamageNum(r.damage)}<span class="r-dmg-pct">${pctStr}</span></span>
                 </div>
                 <div class="r-dmg-track"><div class="r-dmg-fill${r.isAce ? ' ace' : ''}" style="width:${barW}%"></div></div>
@@ -2592,10 +2594,10 @@ export function mountWebGame() {
       }
 
       // 新点亮图鉴 / 首通喜报徽章
-      const newBooks = game.endlessRound ? 0 : save.book.filter(Boolean).length - runStartBookCount;
+      const newBooks = game.endlessRound ? 0 : cityBook(save).filter(Boolean).length - runStartBookCount;
       const bonusTags = game.settlementTags;
       if (newBooks > 0) bonusTags.push(`新点亮 ${newBooks} 道图鉴`);
-      for (const nw of game.newlyUnlocked) bonusTags.push(`解锁新主菜：${DISH_SHORT_NAMES[nw]}`);
+      for (const nw of game.newlyUnlocked) bonusTags.push(`解锁新主菜：${menuView(game).short[nw]}`);
       const bonusEl = $('rc-bonuses');
       if (bonusTags.length) {
         bonusEl.innerHTML = bonusTags.map((t) => `<span class="r-bonus-tag">${t}</span>`).join('');
@@ -2615,7 +2617,7 @@ export function mountWebGame() {
       $('btn-upgrade-receipt').classList.toggle('hidden', !hasAffordableUpgrade());
       syncXhsRewardEntry();
 
-      const allBook = save.book.every(Boolean);
+      const allBook = cityBook(save).every(Boolean);
       $('replay-actions').classList.toggle('btn-row', game.canContinue);
       $('btn-endless').classList.toggle('hidden', !game.canContinue);
       $('rc-foot').textContent = game.nightHint || game.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');
@@ -2988,7 +2990,7 @@ export function mountWebGame() {
         ctx.fillStyle = e.kind === 9 ? '#ffd65a' : '#fff5d6';
         ctx.font = 'bold 12px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        const tag = e.kind === 9 ? `金冠VIP探子 ${Math.ceil(e.life)}s` : names[e.kind];
+        const tag = e.kind === 9 ? `金冠VIP探子 ${Math.ceil(e.life)}s` : game.menu.guests[e.kind];
         ctx.fillText(tag, e.x, e.y - e.r - 19);
       }
     }

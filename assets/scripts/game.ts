@@ -19,3 +19,4 @@ export * from './save/migration'
 export { Game } from './core/Engine'
 
 export * from './save/market'
+export * from './data/cityMenu'

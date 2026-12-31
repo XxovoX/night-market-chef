@@ -1,3 +1,4 @@
+import { learnedRecipes, cityMenu } from './cityMenu'
 import { CHARACTER_IDS } from './ids'
 import { ADV_SPICE_BASE } from './recipes'
 import { CHARACTERS } from './characters'
@@ -29,7 +30,7 @@ export function isAdvancedSpiceUnlocked(save: Save, index: number, runBuff = 0, 
   if (index === 2) return (save.tasteReactions || 0) + runReactions >= 15
   if (index === 3) return weaponOpen(save, 3)
   if (index === 4) return (save.buffPicked || 0) + runBuff >= 5
-  if (index === 5) return save.book.filter(Boolean).length >= 2
+  if (index === 5) return learnedRecipes(save) >= 2
   if (index === 6) return weaponOpen(save, 6)
   if (index === 7) return (save.bestCoins || 0) >= 350 || save.chefs?.[5] === true
   return false
@@ -79,8 +80,8 @@ function progressLine(save: Save): string {
     { label: '爆香麻椒油', cur: save.tasteReactions || 0, max: 15, done: isAdvancedSpiceUnlocked(save, 2) },
     { label: '臭豆腐螺蛳粉', cur: save.totalFed || 0, max: 200, done: weaponOpen(save, 6) },
     { label: '郭帅', cur: save.totalFed || 0, max: 300, done: save.chefs?.[2] === true },
-    { label: '糖画转盘', cur: save.book.filter(Boolean).length, max: 1, done: weaponOpen(save, 7) },
-    { label: '翔叔', cur: save.book.filter(Boolean).length, max: 2, done: save.chefs?.[4] === true },
+    { label: '糖画转盘', cur: learnedRecipes(save), max: 1, done: weaponOpen(save, 7) },
+    { label: '翔叔', cur: learnedRecipes(save), max: 2, done: save.chefs?.[4] === true },
     { label: '橘猫老板', cur: save.bestCoins || 0, max: 350, done: save.chefs?.[5] === true },
     { label: '万顺', cur: prepBansOpen(save) ? 1 : 0, max: 1, done: save.chefs?.[3] === true },
   ]
@@ -95,9 +96,9 @@ function progressLine(save: Save): string {
     }
   }
   if (best && bestRatio > 0) return `下局进度 · ${best.label}（${Math.min(best.cur, best.max)}/${best.max}）`
-  if (!weaponOpen(save, 2)) return '下局目标 · 单局锅气爆发 2 次解锁牛油火锅'
-  if (!weaponOpen(save, 5)) return '下局目标 · 单局喂饱 1 只大胃王解锁工夫茶'
-  if (!weaponOpen(save, 3)) return '下局目标 · 单局 30 连喂解锁手打牛肉丸'
+  if (!weaponOpen(save, 2)) return '下局目标 · 单局锅气爆发 2 次解锁' + cityMenu(save).dishes[2]
+  if (!weaponOpen(save, 5)) return '下局目标 · 单局喂饱 1 只大胃王解锁' + cityMenu(save).dishes[5]
+  if (!weaponOpen(save, 3)) return '下局目标 · 单局 30 连喂解锁' + cityMenu(save).dishes[3]
   if (!isAdvancedSpiceUnlocked(save, 4)) return '下局目标 · 累计拾取 5 个增益解锁快手铁板油'
   return save.cityId === 'wuhan' ? '换位摊主来盖武汉章' : '六位摊主菜单齐了 · 换人再盖一枚西湖章'
 }
@@ -114,7 +115,7 @@ export function nextRunHook(save: Save, fresh: string[]): string {
     return `${found?.name || '摊主'} · ${stamp.endsWith('@wuhan') ? '武汉' : '西湖'}已真香`
   }
   const item = fresh.find((key) => LABELS[key])
-  if (item) return `刚解锁：${LABELS[item]}`
+  if (item) return `刚解锁：${item.startsWith('weapon:') ? cityMenu(save).dishes[Number(item.slice(7))] : LABELS[item]}`
   return progressLine(save)
 }
 

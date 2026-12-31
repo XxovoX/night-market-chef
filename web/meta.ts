@@ -1,12 +1,9 @@
 import {
-  WEAPON_TASTE, SYNERGY_INFO, pairReaction,
+  cityMenu, type CityId, pairReaction,
   ADV_SPICE_BASE,
   BRANCH_BASE,
-  BRANCH_DESC,
   DIFFICULTIES,
-  BRANCH_NAME,
   Game,
-  GOLDEN_PERKS,
   HEX_AUGMENTS,
   MASTERY_BASE,
   MAX_WEAPON_LV,
@@ -15,9 +12,7 @@ import {
   advancedDelta,
   advancedMax,
   advancedSpices,
-  dishes,
   hexAffinity,
-  packageNames,
   spices,
 } from '../assets/scripts/game';
 import { ADV_SPICE_ICONS, BUFF_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
@@ -55,7 +50,7 @@ export const PRIMARY_BUTTON = { top: '#c43d13', bottom: '#ad300e' } as const;
 export function recipeLabel(game: Game, id: number) {
   if (game.hasBranch(id, 1) && game.hasBranch(id, 2)) return '双秘方';
   const branch = game.weaponBranch[id];
-  return branch ? BRANCH_NAME[id][branch - 1] : '';
+  return branch ? game.menu.branches[id][branch - 1] : '';
 }
 
 export const DISH_SHORT_NAMES = ['烤串', '蒸笼', '火锅', '牛肉丸', '烤冷面', '工夫茶', '臭豆腐', '糖画'];
@@ -97,6 +92,32 @@ export const DISH_CARD_ROLES = [
   '糖兽自动寻敌\n减速普通食客',
 ];
 
+const standard = {
+  ...cityMenu({cityId: 'hangzhou'}), icons: DISH_ICONS, short: DISH_SHORT_NAMES,
+  roles: DISH_ROLES, brief: DISH_SHORT_ROLES, cards: DISH_CARD_ROLES,
+  portrait: './sprites/guest_boss.png',
+}
+const local = cityMenu({cityId: 'wuhan'})
+const wh = {
+  ...local,
+  icons: [
+    './sprites/icons/wh_noodles.png', './sprites/icons/wh_ring.png', './sprites/icons/wh_soup.png',
+    './sprites/icons/wh_duck.png', './sprites/icons/wh_doupi.png', './sprites/icons/wh_eggwine.png',
+    ...DISH_ICONS.slice(6),
+  ],
+  short: [...local.dishes.slice(0,6), ...DISH_SHORT_NAMES.slice(6)],
+  roles: ['面束穿透缠脚','酥圈环绕护身','落汤减速久煨','弹射叠辣易伤','往返横扫减速','酒花锁敌减速', ...DISH_ROLES.slice(6)],
+  brief: ['穿透减速','环绕护体','落汤减速','弹射易伤','回旋横扫','酒花锁敌', ...DISH_SHORT_ROLES.slice(6)],
+  cards: [
+    '面束扇形穿透\n缠住沿途食客','酥圈环绕护体\n推开近身食客','汤罐落地减速\n持续范围投喂',
+    '鸭脖连弹\n第三击起附易伤','豆皮来回横扫\n返程减速','酒花远距穿透\n命中减速', ...DISH_CARD_ROLES.slice(6),
+  ],
+  portrait: './sprites/wh_master.png',
+}
+export function menuView(source: { cityId: CityId }) {
+  return source.cityId === 'wuhan' ? wh : standard
+}
+
 export const SPICE_DELTA_DESC = [
   '全菜冷却\u00A0-8%',
   '投喂范围\u00A0+12%',
@@ -127,8 +148,8 @@ function partnerBadge(game: Game, i: number, route: 1 | 2) {
   const nextLv = (route === 1 ? cur1 : cur2) + 1
   const otherLv = route === 1 ? cur2 : cur1
   if (nextLv < otherLv) return ''
-  if (otherLv === 0) return DISH_SHORT_NAMES[i] + (game.weapons[i] === 6 ? '黄金配方' : '进化')
-  return nextLv > otherLv ? `切${DISH_SHORT_NAMES[i]}金方` : ''
+  if (otherLv === 0) return menuView(game).short[i] + (game.weapons[i] === 6 ? '黄金配方' : '进化')
+  return nextLv > otherLv ? `切${menuView(game).short[i]}金方` : ''
 }
 
 export const CHOICE_META = (game: Game, id: number) => {
@@ -142,9 +163,9 @@ export const CHOICE_META = (game: Game, id: number) => {
     const idx = id - MASTERY_BASE;
     const next = (game.weaponMastery[idx] || 0) + 1;
     return {
-      icon: DISH_ICONS[idx],
+      icon: menuView(game).icons[idx],
       badge: `大师突破 +${next}`,
-      title: packageNames[idx],
+      title: game.menu.packageNames[idx],
       desc: '本菜投喂\u00A0+12%\n只强化这道菜',
       tier: 'prism' as const,
     };
@@ -154,10 +175,10 @@ export const CHOICE_META = (game: Game, id: number) => {
     const weapon = Math.floor(local / 2);
     const branch = local % 2;
     return {
-      icon: DISH_ICONS[weapon],
-      badge: `${DISH_SHORT_NAMES[weapon]} · ${branch === 0 ? '清场' : '爆发'}`,
-      title: BRANCH_NAME[weapon][branch],
-      desc: BRANCH_DESC[weapon][branch],
+      icon: menuView(game).icons[weapon],
+      badge: `${menuView(game).short[weapon]} · ${branch === 0 ? '清场' : '爆发'}`,
+      title: game.menu.branches[weapon][branch],
+      desc: game.menu.descriptions[weapon][branch],
       tier: 'gold' as const,
     };
   }
@@ -171,7 +192,7 @@ export const CHOICE_META = (game: Game, id: number) => {
       icon: ADV_SPICE_ICONS[idx],
       badge: hitsMax ? 'Lv.2→满' : lv === 0 ? (partner || '新调料') : partner || `Lv.${lv}→${next}`,
       title: advancedSpices[idx],
-      desc: hitsMax ? advancedMax[idx] : advancedDelta[idx] + (partner ? '\n' + GOLDEN_PERKS[idx][1] : ''),
+      desc: hitsMax ? advancedMax[idx] : advancedDelta[idx] + (partner ? '\n' + game.menu.perks[idx][1] : ''),
       tier: 'silver' as const,
     };
   }
@@ -180,7 +201,17 @@ export const CHOICE_META = (game: Game, id: number) => {
     const next = lv + 1;
     let desc = '';
     if (lv === 0) {
-      desc = DISH_CARD_ROLES[id] || DISH_ROLES[id];
+      desc = menuView(game).cards[id];
+    } else if (game.cityId === 'wuhan' && id < 6) {
+      const extra = next === 3 || next === 5
+      desc = [
+        '多挑一束面\n投喂与攻速提升' + (next % 2 ? '' : '\n穿透 +1'),
+        next <= 3 ? '面窝 +1 只\n转速与投喂提升' : '转速加快\n投喂大幅提升',
+        (extra ? '多一罐藕汤' : '煨汤时间延长') + '\n范围与投喂提升',
+        (next === 4 ? '多一节鸭脖' : '投喂与攻速提升') + (next <= 4 ? '\n弹射 +1 次' : ''),
+        (next <= 4 ? '豆皮 +1 张' : '投喂与攻速提升') + '\n豆皮加宽',
+        (extra ? '酒花 +1 道' : '持续时间延长') + '\n射程与投喂提升',
+      ][id]
     } else if (id === 0) {
       desc = next === 2 || next === 4 ? '齐射\u00A0+1\u00A0根\n穿透\u00A0+1\n投喂与攻速提升' : '齐射\u00A0+1\u00A0根\n投喂与攻速提升';
     } else if (id === 1) {
@@ -206,9 +237,9 @@ export const CHOICE_META = (game: Game, id: number) => {
 
     const evoTarget = game.hasHex(100) ? 4 : MAX_WEAPON_LV;
     return {
-      icon: DISH_ICONS[id],
+      icon: menuView(game).icons[id],
       badge: lv === 0 ? '新主菜' : next === evoTarget ? `Lv.${lv}→满` : `Lv.${lv}→${next}`,
-      title: dishes[id],
+      title: game.menu.dishes[id],
       desc,
       tier: 'gold' as const,
     };
@@ -224,13 +255,16 @@ export const CHOICE_META = (game: Game, id: number) => {
       icon: SPICE_ICONS[idx],
       badge,
       title: spices[idx],
-      desc: hitsMax ? SPICE_MAX_DESC[idx] : SPICE_DELTA_DESC[idx] + (partner ? '\n' + GOLDEN_PERKS[idx][0] : ''),
+      desc: hitsMax ? SPICE_MAX_DESC[idx] : SPICE_DELTA_DESC[idx] + (partner ? '\n' + game.menu.perks[idx][0] : ''),
       tier: 'silver' as const,
     };
   }
   if (id < WEAPON_COUNT * 3) {
     const idx = id - WEAPON_COUNT * 2;
-    const shortEvo = [
+    const shortEvo = game.cityId === 'wuhan' && idx < 6 ? [
+      '环射面束缠脚\n聚焦首领','双圈加力推开\n命中回复耐心','九罐煨汤齐沸\n落地减速更久',
+      '弹射叠辣\n第五弹爆香掉金','四张豆皮横扫\n回程高伤减速','三道桂花酒瀑\n对首领 +20%',
+    ][idx] : [
       '360°烤串暴雨\n聚焦首领',
       '双环蒸笼减速\n命中回复耐心',
       '九宫格连片沸腾\n高额热油灼烧',
@@ -242,9 +276,9 @@ export const CHOICE_META = (game: Game, id: number) => {
     ][idx];
     const isGolden = game.isGoldenPartnerReady(idx);
     return {
-      icon: DISH_ICONS[idx],
+      icon: menuView(game).icons[idx],
       badge: isGolden ? '黄金配方' : '招牌套餐',
-      title: packageNames[idx],
+      title: game.menu.packageNames[idx],
       desc: isGolden ? `${game.goldenText(idx)}\n${shortEvo}` : shortEvo,
       tier: 'prism' as const,
     };
@@ -264,21 +298,21 @@ export const CHOICE_META = (game: Game, id: number) => {
     28: MOD_ICONS[5], // 加量不加价
     29: BUFF_ICONS.buff_plum_juice, // 备用酸梅汤
     30: BUFF_ICONS.buff_wok_ember, // 旺火煤气罐
-    31: DISH_ICONS[4], // 铁板重击
+    31: menuView(game).icons[4], // 铁板重击
     32: UI_ICONS.fire, // 连喂上头
     33: BUFF_ICONS.buff_chili_oil, // 加辣不手软
     34: MOD_ICONS[2], // 旋风吸摊
-    35: DISH_ICONS[2], // 吃饱二次爆香
-    36: DISH_ICONS[0], // 飞签一分二
+    35: menuView(game).icons[2], // 吃饱二次爆香
+    36: menuView(game).icons[0], // 飞签一分二
     37: SPICE_ICONS[0], // 全街辣味传染
     38: BUFF_ICONS.buff_wok_ember, // 锅气永动机
     39: BUFF_ICONS.buff_iron_lid, // 铁锅热得快
     40: MOD_ICONS[4], // 双灶并炒
-    70: DISH_ICONS[0], // 利落透穿
-    71: DISH_ICONS[1], // 寒气锁鲜
+    70: menuView(game).icons[0], // 利落透穿
+    71: menuView(game).icons[1], // 寒气锁鲜
     72: BUFF_ICONS.buff_chili_oil, // 余温焦香
-    73: DISH_ICONS[2], // 滚油烈焰
-    74: DISH_ICONS[5], // 冰镇破防
+    73: menuView(game).icons[2], // 滚油烈焰
+    74: menuView(game).icons[5], // 冰镇破防
     75: SPICE_ICONS[3], // 暴击火星链
     76: ADV_SPICE_ICONS[2], // 反应扩音
     77: ADV_SPICE_ICONS[6], // 余味留存
@@ -296,7 +330,7 @@ export const CHOICE_META = (game: Game, id: number) => {
     97: BUFF_ICONS.buff_iron_lid, // 保鲜冰袋
     98: MOD_ICONS[0], // 多加一口灶
     99: UI_ICONS.book, // 秘方全开
-    100: DISH_ICONS[7], // 满汉全席
+    100: menuView(game).icons[7], // 满汉全席
     101: CHEF_ICONS[game.characterId] || CHEF_ICONS[0], // 食神分身
     102: ADV_SPICE_ICONS[4], // 猛火颠锅大师
     103: ADV_SPICE_ICONS[2], // 百味炼丹炉
@@ -330,7 +364,7 @@ export const formulas = [
 ] as const;
 
 export function reactionRows(g: Game) {
-  const has = (t: string) => g.weapons.some((lv, i) => lv > 0 && WEAPON_TASTE[i] === t);
+  const has = (t: string) => g.weapons.some((lv, i) => lv > 0 && g.menu.tastes[i] === t);
   return formulas.map(
     ([a, b, formula, name]) => (has(a) && has(b) ? '已配齐' : '未配齐') + ' · ' + formula + '  ' + name,
   );
@@ -338,14 +372,14 @@ export function reactionRows(g: Game) {
 
 export function choiceMark(g: Game, id: number) {
   if (id < WEAPON_COUNT && !g.weapons[id]) {
-    const bonds = g.newBonds(id).map(({tag, level}) => SYNERGY_INFO[tag].name.slice(0, 2) + level);
+    const bonds = g.newBonds(id).map(({tag, level}) => g.menu.bonds[tag].name.slice(0, 2) + level);
     const links = bonds.length ? [bonds.join('·') + '件'] : [];
     const reactions: string[] = [];
-    const taste = WEAPON_TASTE[id];
-    if (!g.weapons.some((lv, i) => lv && WEAPON_TASTE[i] === taste)) {
+    const taste = g.menu.tastes[id];
+    if (!g.weapons.some((lv, i) => lv && g.menu.tastes[i] === taste)) {
       for (const [a, b, , name] of formulas) {
         const other = a === taste ? b : b === taste ? a : '';
-        if (other && pairReaction(taste, other) && g.weapons.some((lv, i) => lv && WEAPON_TASTE[i] === other))
+        if (other && pairReaction(taste, other) && g.weapons.some((lv, i) => lv && g.menu.tastes[i] === other))
           reactions.push(name);
       }
     }
@@ -355,13 +389,13 @@ export function choiceMark(g: Game, id: number) {
   }
   const spice =
     id >= 8 && id < 16 ? id - 8 : id >= ADV_SPICE_BASE && id < ADV_SPICE_BASE + 8 ? id - ADV_SPICE_BASE : -1;
-  if (spice >= 0 && !g.hasSpiceOfTaste(WEAPON_TASTE[spice])) {
+  if (spice >= 0 && !g.hasSpiceOfTaste(g.menu.tastes[spice])) {
     let best = -1;
     for (let w = 0; w < 8; w++) {
       const lv = g.weapons[w];
-      if (lv >= 3 && lv <= 5 && WEAPON_TASTE[w] === WEAPON_TASTE[spice] && (best < 0 || lv > g.weapons[best])) best = w;
+      if (lv >= 3 && lv <= 5 && g.menu.tastes[w] === g.menu.tastes[spice] && (best < 0 || lv > g.weapons[best])) best = w;
     }
-    if (best >= 0) return '助' + DISH_SHORT_NAMES[best] + '进化';
+    if (best >= 0) return '助' + menuView(g).short[best] + '进化';
   }
   return '';
 }

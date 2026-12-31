@@ -1,3 +1,4 @@
+import { learnedRecipes } from './cityMenu'
 import type { Save } from '../core/types'
 
 export const XP_PICKUP_PER_LEVEL = 3
@@ -68,15 +69,15 @@ export interface IMilestone {
 export const MILESTONES: IMilestone[] = [
   { id: 0, title: '累计喂饱 50 名食客', reward: 50, target: 50, progress: (s) => s.totalFed },
   { id: 1, title: '累计触发 2 次锅气爆发', reward: 80, target: 2, progress: (s) => s.totalBursts },
-  { id: 2, title: '合成点亮 1 道招牌套餐', reward: 120, target: 1, progress: (s) => s.book.filter(Boolean).length },
+  { id: 2, title: '合成点亮 1 道招牌套餐', reward: 120, target: 1, progress: (s) => learnedRecipes(s) },
   { id: 3, title: '喂服 500 万粉毒舌博主', reward: 200, target: 1, progress: (s) => s.wins },
   { id: 4, title: '累计喂饱 500 人', target: 500, reward: 80, progress: (s) => s.totalFed },
   { id: 5, title: '累计喂饱 2000 人', target: 2000, reward: 100, progress: (s) => s.totalFed },
   { id: 6, title: '累计喂饱 10000 人', target: 10000, reward: 150, progress: (s) => s.totalFed },
   { id: 7, title: '累计锅气爆发 10 次', target: 10, reward: 100, progress: (s) => s.totalBursts },
   { id: 8, title: '累计锅气爆发 30 次', target: 30, reward: 100, progress: (s) => s.totalBursts },
-  { id: 9, title: '点亮 4 道招牌套餐', target: 4, reward: 120, progress: (s) => s.book.filter(Boolean).length },
-  { id: 10, title: '点亮 8 道招牌套餐', target: 8, reward: 120, progress: (s) => s.book.filter(Boolean).length },
+  { id: 9, title: '点亮 4 道招牌套餐', target: 4, reward: 120, progress: (s) => learnedRecipes(s) },
+  { id: 10, title: '点亮 8 道招牌套餐', target: 8, reward: 120, progress: (s) => learnedRecipes(s) },
   { id: 11, title: '解锁 6 位摊主', target: 6, reward: 120, progress: (s) => s.chefs.filter(Boolean).length },
   { id: 12, title: '通关进阶档', target: 1, reward: 180, progress: (s) => +(s.clears[1] || s.wuhanClears[1]) },
   { id: 13, title: '通关地狱档', target: 1, reward: 240, progress: (s) => +(s.clears[2] || s.wuhanClears[2]), stamp: '不夜城销冠' },

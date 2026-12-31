@@ -1,3 +1,5 @@
+import { cityBook } from '../assets/scripts/game';
+import { menuView } from '../web/meta';
 /**
  * 局内界面：HUD、颠勺按钮、触屏引导、三选一卡牌、暂停、倒地续摊、关底胜利演出、结算小票与小票预览。
  */
@@ -5,7 +7,6 @@ import { ttVideoLabel } from './tt-platform';
 import { feedbackArea } from './updates';
 import { dashButton } from '../web/dash';
 import {
-  BOSS_DANMAKU,
   BOSS_SPAWN_TIME,
   BRANCH_BASE,
   BUFF_DROPS,
@@ -13,20 +14,16 @@ import {
   HEX_AUGMENTS,
   HEX_INDEX,
   MAX_WEAPON_LV,
-  SYNERGY_INFO,
   WEAPON_COUNT,
   advancedSpiceTotal,
   advancedSpices,
-  dishes,
-  packageEffects,
-  packageNames,
   spiceTotalEffect,
   type Game,
   type SynergyId,
 } from '../assets/scripts/game';
 import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { platform } from '../assets/scripts/platform';
-import { CHEF_ACTIVE_SHORT, CHOICE_META, choiceMark, recommend, reactionRows, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE, HEX_TITLES, capacityHint, CARD_CROP } from '../web/meta';
+import { CHEF_ACTIVE_SHORT, CHOICE_META, choiceMark, recommend, reactionRows, recipeLabel, GAME_TITLE, HEX_TITLES, capacityHint, CARD_CROP } from '../web/meta';
 import { receiptStory, receiptRows, receiptDish, pauseSummary, formatDamageNum, formatDuration, receiptLocation, receiptHeading } from '../web/receipt';
 import type { Api } from './api';
 import { getMetrics, IS_TT, sprite } from './env';
@@ -213,7 +210,7 @@ export function renderHud(a: Api) {
       ui.ctx.roundRect(eqX, cy, size, size, 14);
       ui.ctx.stroke();
     }
-    const iconSrc = kind === 'w' ? DISH_ICONS[i] : spiceIconPath(i);
+    const iconSrc = kind === 'w' ? menuView(g).icons[i] : spiceIconPath(i);
     iconCenter(sprite(iconSrc), eqX + size / 2, cy + size / 2, size * 0.62);
     // 等级角标
     const badgeTxt = isEvo ? '满' : String(lv);
@@ -221,13 +218,13 @@ export function renderHud(a: Api) {
     fillRR(eqX + size - bw + 4, cy + size - 26, bw, 26, 13, '#181818');
     text(badgeTxt, eqX + size - bw / 2 + 4, cy + size - 12, { size: 18, weight: 700, color: C.gold, align: 'center' });
     // 点击显示详情
-    const name = kind === 'w' ? (isEvo ? packageNames[i] : dishes[i]) : spiceLabel(i);
+    const name = kind === 'w' ? (isEvo ? menuView(g).packageNames[i] : menuView(g).dishes[i]) : spiceLabel(i);
     const branch = kind === 'w' ? recipeLabel(g, i) : '';
     const branchTxt = branch ? ` · 秘方：${branch}` : '';
     const goldenTxt = kind === 'w' && g.golden[i] ? ` · 黄金配方 · ${g.goldenText(i)}` : '';
     const detail =
       kind === 'w'
-        ? (isEvo ? packageEffects[i] : '') + branchTxt + goldenTxt
+        ? (isEvo ? menuView(g).packageEffects[i] : '') + branchTxt + goldenTxt
         : i < WEAPON_COUNT
           ? spiceTotalEffect(i, lv)
           : advancedSpiceTotal(i - WEAPON_COUNT, lv);
@@ -253,7 +250,7 @@ export function renderHud(a: Api) {
   const synBadges: { label: string }[] = [];
   for (const tag of ['street', 'fresh', 'spicy'] as SynergyId[]) {
     const lv = g.synergyLevel(tag);
-    if (lv > 0) synBadges.push({ label: `${SYNERGY_INFO[tag].name} ${lv}` });
+    if (lv > 0) synBadges.push({ label: `${menuView(g).bonds[tag].name} ${lv}` });
   }
   for (const sb of synBadges) {
     const bw = measure(sb.label, 20, 600) + 24;
@@ -341,7 +338,7 @@ export function renderHud(a: Api) {
     const tw = Math.min(W - 72, measure(msg, 22, 600) + 80);
     const x = (W - tw) / 2;
     fillRR(x, msgY - 24, tw, 50, 25, 'rgba(22,17,15,0.92)');
-    drawImg(sprite('./sprites/guest_boss.png'), x + 10, msgY - 15, 30, 30);
+    drawImg(sprite(menuView(g).portrait), x + 10, msgY - 15, 30, 30);
     text(msg, x + 50, msgY + 1, { size: 22, weight: 600, color: '#ffd0c2', maxWidth: tw - 64 });
   } else {
     let noticeText = '';
@@ -357,8 +354,8 @@ export function renderHud(a: Api) {
       fillRR(x, msgY - 24, tw, 48, 24, 'rgba(232,90,42,0.94)');
       text(noticeText, W / 2, msgY + 1, { size: 22, weight: 600, color: '#fff', align: 'center', maxWidth: tw - 24 });
     } else if (bossOn && g.bossPhase === 2) {
-      const idx = Math.floor(g.overtime * 0.45) % BOSS_DANMAKU.length;
-      const msg = BOSS_DANMAKU[idx] || '';
+      const idx = Math.floor(g.overtime * 0.45) % g.menu.comments.length;
+      const msg = g.menu.comments[idx] || '';
       const strip = 100 - ((g.overtime * 42) % 130);
       const tw = measure(msg, 23, 700) + 40;
       const x = (W * strip) / 100 - tw / 2;
@@ -483,7 +480,7 @@ export function renderChoiceOverlay(a: Api) {
   for (let i = 0; i < WEAPON_COUNT; i++) if (g.weapons[i] > 0) eqW.push({ i, lv: g.weapons[i] });
   for (let i = 0; i < WEAPON_COUNT + advancedSpices.length; i++) if (g.passives[i] > 0) eqP.push({ i, lv: g.passives[i] });
   const cells: { icon: string; lv: number; evo?: boolean; spice?: boolean }[] = [];
-  for (const it of eqW) cells.push({ icon: DISH_ICONS[it.i], lv: it.lv, evo: it.lv === 6 });
+  for (const it of eqW) cells.push({ icon: menuView(g).icons[it.i], lv: it.lv, evo: it.lv === 6 });
   for (const it of eqP) cells.push({ icon: spiceIconPath(it.i), lv: it.lv, spice: true });
   const capacity = capacityHint(g);
   const cellSz = cells.length > 8 ? 44 : 48;
@@ -745,8 +742,8 @@ export function renderPause(a: Api) {
     const rightLabel = isEvo ? `${g.golden[i] ? '黄金配方' : '招牌套餐'}${mastery > 0 ? ` +${mastery}` : ''}` : `Lv.${lv}/${g.hasHex(100) ? Math.max(lv, 4) : MAX_WEAPON_LV}`;
     const rowH = 72;
     fillRR(x, cy, w, rowH, 18, 'rgba(255,255,255,0.04)');
-    drawImg(sprite(DISH_ICONS[i]), x + 14, cy + 14, 44, 44);
-    text(`${isEvo ? packageNames[i] : dishes[i]}${branchTag}`, x + 70, cy + 37, { size: 25, weight: 600, maxWidth: w - 260 });
+    drawImg(sprite(menuView(g).icons[i]), x + 14, cy + 14, 44, 44);
+    text(`${isEvo ? menuView(g).packageNames[i] : menuView(g).dishes[i]}${branchTag}`, x + 70, cy + 37, { size: 25, weight: 600, maxWidth: w - 260 });
     text(rightLabel, x + w - 16, cy + 37, { size: 23, weight: 700, color: isEvo ? C.gold : C.muted, align: 'right' });
     cy += rowH + 8;
   }
@@ -796,7 +793,7 @@ export function renderPause(a: Api) {
   const synRows: { name: string; desc: string; lv: number }[] = [];
   for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
     const lv = g.synergyLevel(tag);
-    if (lv) synRows.push({ name: `${SYNERGY_INFO[tag].name} ${lv}件套`, desc: lv >= 3 ? SYNERGY_INFO[tag].desc3 : SYNERGY_INFO[tag].desc2, lv });
+    if (lv) synRows.push({ name: `${menuView(g).bonds[tag].name} ${lv}件套`, desc: lv >= 3 ? menuView(g).bonds[tag].desc3 : menuView(g).bonds[tag].desc2, lv });
   }
   if (synRows.length) {
     section('菜系羁绊', () => {
@@ -1198,7 +1195,7 @@ export function renderReceipt(a: Api) {
   for (let i = 0; i < WEAPON_COUNT; i++) {
     const lv = g.weapons[i];
     if (!lv) continue;
-    chips.push({ icon: DISH_ICONS[i], ...receiptDish(i, lv, dmgReport[0]) });
+    chips.push({ icon: menuView(g).icons[i], ...receiptDish(i, lv, dmgReport[0], g) });
   }
   for (let i = 0; i < WEAPON_COUNT + advancedSpices.length; i++) {
     const lv = g.passives[i];
@@ -1300,7 +1297,7 @@ export function renderReceipt(a: Api) {
   text(story.challenge,cxMid,cy+8,{size:24,weight:600,color:ink,align:'center'});
   cy+=36;
   // 结语
-  const allBook = save.book.every(Boolean);
+  const allBook = cityBook(save).every(Boolean);
   const foot = (a.continueNight && g.nightHint) || g.hookLine || (allBook ? '全图鉴认证金印 · 感谢光临' : '感谢光临 · 欢迎明天继续来吃');
   const footLines = wrapLines(foot, viewW - 20, 22, 500, 'sans');
   for (const ln of footLines) {
@@ -1355,9 +1352,9 @@ export function renderReceiptPreview(a: Api) {
 // 供 main 使用：结算小票元信息
 export function buildBonusTags(g: Game, save: Api['save'], runStartBookCount: number): string[] {
   const tags = g.settlementTags;
-  const newBooks = save.book.filter(Boolean).length - runStartBookCount;
+  const newBooks = cityBook(save).filter(Boolean).length - runStartBookCount;
   if (newBooks > 0) tags.push(`新点亮 ${newBooks} 道图鉴`);
-  for (const nw of g.newlyUnlocked) tags.push(`解锁新主菜：${DISH_SHORT_NAMES[nw]}`);
+  for (const nw of g.newlyUnlocked) tags.push(`解锁新主菜：${menuView(g).short[nw]}`);
   return tags;
 }
 

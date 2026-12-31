@@ -1,3 +1,4 @@
+import { cityBook } from '../assets/scripts/game';
 import { receiptStory } from '../web/receipt';
 import { Steamer } from '../web/steamer';
 /**
@@ -13,7 +14,7 @@ import { createImage, IS_MINIGAME, IS_TT, IS_WX, miniHost, bindTouch, bindVisibi
 import { hot, beginFrame, drawToast, getSafe, initUI, setViewport, toast, ui, uiDown, uiMove, uiUp, uiCancel } from './ui';
 import { lowEndDevice } from '../web/frame-budget';
 import { cityArt } from '../web/city-art';
-import { G, initGfx, prepareBattle, releaseBattle } from './gfx';
+import { G, initGfx, selectKitchen, prepareBattle, releaseBattle } from './gfx';
 import { clearDrawCaches, drawWorld, type JoyState } from './render';
 import {
   CHARACTERS,
@@ -206,7 +207,7 @@ function startRun(next?: Game) {
   sound.play('ui_tap');
   clearChoiceTimer();
   save = loadSave();
-  runStartBookCount = save.book.filter(Boolean).length;
+  runStartBookCount = cityBook(save).filter(Boolean).length;
   game = next ?? new Game(
     save,
     (ev) => sound.play(ev),
@@ -217,6 +218,7 @@ function startRun(next?: Game) {
     save.chef || 0
   );
   G.setPlaza(game.marketMap ? art.market : undefined);
+  selectKitchen(game);
   steamer.reset();
   game.onMoment = event => {
     if (prefs.haptics !== false) platform.haptic(event);

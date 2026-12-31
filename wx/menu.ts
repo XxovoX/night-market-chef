@@ -1,3 +1,5 @@
+import { cityBook } from '../assets/scripts/game';
+import { menuView } from '../web/meta';
 import { cityRows, stallLabel, stallRows } from '../web/market';
 /**
  * 主菜单与局外弹窗：摊主/主菜选择、难度、小吃车改造（含备菜台禁选/无损退回）、
@@ -16,18 +18,14 @@ import {
   WEAPON_UNLOCK_HINTS,
   advancedSpices,
   buy,
-  dishes,
   formatPickupLine,
   formatStoveLine,
   isAdvancedSpiceUnlocked,
   canChooseChef, dailyChef, modNodes,
   isDifficultyUnlocked,
   isWeaponUnlocked,
-  lore,
   modCost,
   mods,
-  packageEffects,
-  packageNames,
   prepBansOpen,
   refundMods,
   spices,
@@ -36,11 +34,11 @@ import {
   starterTraits,
   syncCharacterUnlocks,
 } from '../assets/scripts/game';
-import { ADV_SPICE_ICONS, CHEF_ICONS, DISH_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
+import { ADV_SPICE_ICONS, CHEF_ICONS, MOD_ICONS, SPICE_ICONS, UI_ICONS } from '../assets/scripts/polish';
 import { feedbackArea } from './updates';
 import { globalBoard, type Board } from './global-rank';
 import { ttOpenRank, ttOpenSidebar, ttSidebarAvailable } from './tt-platform';
-import { DISH_ROLES, DISH_SHORT_ROLES, DIFF_SHORT, GAME_TITLE, menuGoal } from '../web/meta';
+import { DIFF_SHORT, GAME_TITLE, menuGoal } from '../web/meta';
 import type { Api } from './api';
 import { IS_TT, sprite } from './env';
 import { G } from './gfx';
@@ -250,7 +248,7 @@ export function renderMenu(a: Api, fresh: Set<number>) {
 
   // 3. 竖排无框主菜单项：小吃车改造 / 夜市图鉴 / 销冠榜
   const canUp = hasAffordableUpgrade(save);
-  const unlockedBook = save.book.filter(Boolean).length;
+  const unlockedBook = cityBook(save).filter(Boolean).length;
   const links: { label: string; count?: string; dot?: boolean; onTap: () => void }[] = [
     { label: '小吃车改造', dot: canUp, onTap: () => { a.play('ui_tap'); menuState.shopFromReceipt = false; a.openModal('shop'); } },
     { label: '夜市图鉴', count: unlockedBook > 0 ? `${unlockedBook} / 8` : undefined, onTap: () => { a.play('ui_tap'); a.openModal('book'); } },
@@ -301,11 +299,11 @@ export function renderMenu(a: Api, fresh: Set<number>) {
   text('·', lx + 6, loadMidY, { size: 24, weight: 600, color: 'rgba(255,232,196,0.48)', align: 'center' });
   lx += 20;
 
-  drawImg(sprite(DISH_ICONS[starterIdx]), lx, loadMidY - icoSz / 2, icoSz, icoSz);
+  drawImg(sprite(menuView(save).icons[starterIdx]), lx, loadMidY - icoSz / 2, icoSz, icoSz);
   if (!selFresh && anyFresh) {
     drawDiamond(lx + icoSz - 2, loadMidY - icoSz / 2 + 2, 5, '#e85a2a', '#e85a2a');
   }
-  const dishName = dishes[starterIdx];
+  const dishName = menuView(save).dishes[starterIdx];
   const dishW = measure(dishName, 25, 500, 'sans');
   text(dishName, lx + icoSz + 10, loadMidY, { size: 25, weight: 500, color: 'rgba(255,244,228,0.88)', shadow: true });
   chevron(lx + icoSz + 10 + dishW + 16, loadMidY, 16, '#ffd65a');
@@ -533,9 +531,9 @@ export function renderStarterPicker(a: Api) {
       y: cy,
       w: c.w,
       h: 156,
-      icon: DISH_ICONS[i],
-      name: dishes[i],
-      line1: unlocked ? DISH_ROLES[i] : `未解锁：${WEAPON_UNLOCK_HINTS[i]}`,
+      icon: menuView(save).icons[i],
+      name: menuView(save).dishes[i],
+      line1: unlocked ? menuView(save).roles[i] : `未解锁：${WEAPON_UNLOCK_HINTS[i]}`,
       line2: unlocked ? starterTraits[i] : '尚未解锁',
       selected,
       locked: !unlocked,
@@ -675,7 +673,7 @@ export function renderShopModal(a: Api) {
     cy += para('点一下禁选，再点一次收回。至少留一道主菜。', x + 4, cy, w - 8, { size: 22, weight: 500, color: C.muted, lineH: 32 });
     cy += 12;
     const chips: { id: number; name: string }[] = [];
-    for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) chips.push({ id: i, name: dishes[i] });
+    for (let i = 0; i < WEAPON_COUNT; i++) if (isWeaponUnlocked(save, i)) chips.push({ id: i, name: menuView(save).dishes[i] });
     for (let i = 0; i < WEAPON_COUNT; i++) chips.push({ id: 8 + i, name: spices[i] });
     for (let i = 0; i < advancedSpices.length; i++) if (isAdvancedSpiceUnlocked(save, i)) chips.push({ id: ADV_SPICE_BASE + i, name: advancedSpices[i] });
     const bans = save.bans || [];
@@ -788,7 +786,7 @@ export function renderBook(a: Api) {
     a.closeModal();
   };
   drawDim(close);
-  const unlocked = save.book.filter(Boolean).length;
+  const unlocked = cityBook(save).filter(Boolean).length;
   const pct = Number((unlocked * 1.5).toFixed(1));
   const c = modalFrame({
     ...box,
@@ -828,21 +826,21 @@ export function renderBook(a: Api) {
   let cy = bodyY;
   if (menuState.bookTab === 'recipes') {
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      const has = save.book[i];
+      const has = cityBook(save)[i];
       const weaponOpen = isWeaponUnlocked(save, i);
       if (has) {
-        const effectLines = wrapLines(packageEffects[i], c.w - 48, 21, 500, 'sans');
-        const loreLines = wrapLines(lore[i] || '', c.w - 48, 20, 500, 'sans');
+        const effectLines = wrapLines(menuView(save).packageEffects[i], c.w - 48, 21, 500, 'sans');
+        const loreLines = wrapLines(menuView(save).lore[i] || '', c.w - 48, 20, 500, 'sans');
         const h = 34 + 44 + 44 * 3 + 12 + effectLines.length * 30 + 10 + loreLines.length * 28 + 28;
         fillRR(c.x, cy, c.w, h, 24, 'rgba(255,255,255,0.045)');
         // 标题行
-        drawImg(sprite(DISH_ICONS[i]), c.x + 20, cy + 18, 44, 44);
-        text(packageNames[i], c.x + 74, cy + 42, { size: 31, weight: 700, color: C.gold });
+        drawImg(sprite(menuView(save).icons[i]), c.x + 20, cy + 18, 44, 44);
+        text(menuView(save).packageNames[i], c.x + 74, cy + 42, { size: 31, weight: 700, color: C.gold });
         text('已点亮 +1.5%', c.x + c.w - 22, cy + 42, { size: 21, weight: 600, color: C.okInk, align: 'right' });
         // 三段配方
         let ry = cy + 82;
         const recipeRows: [string, string][] = [
-          [DISH_ICONS[i], `${dishes[i]} Lv.${MAX_WEAPON_LV}`],
+          [menuView(save).icons[i], `${menuView(save).dishes[i]} Lv.${MAX_WEAPON_LV}`],
           [SPICE_ICONS[i], spices[i]],
           [ADV_SPICE_ICONS[i], `${advancedSpices[i]}（同味/2件羁绊可替代）`],
         ];
@@ -865,7 +863,7 @@ export function renderBook(a: Api) {
       } else {
         const h = 146;
         fillRR(c.x, cy, c.w, h, 24, 'rgba(255,255,255,0.028)');
-        text(packageNames[i], c.x + 24, cy + 42, { size: 30, weight: 700, color: C.faint });
+        text(menuView(save).packageNames[i], c.x + 24, cy + 42, { size: 30, weight: 700, color: C.faint });
         text('未点亮 +1.5%', c.x + c.w - 22, cy + 42, { size: 21, weight: 600, color: C.muted, align: 'right' });
         const unlockExtra = i === 6 ? `（${Math.min(200, save.totalFed)}/200）` : '';
         const reason = weaponOpen ? '组合主菜与调料即可点亮套餐' : `主菜解锁：${WEAPON_UNLOCK_HINTS[i]}${unlockExtra}`;

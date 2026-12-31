@@ -16,6 +16,7 @@ function emptySave(): Save {
     totalFed: 0,
     totalBursts: 0,
     mods: MOD_IDS.map(() => 0),
+    wuhanBook: WEAPON_IDS.map(() => false),
     book: Array.from({ length: WEAPON_COUNT }, () => false),
     unlocked: Array.from({ length: WEAPON_COUNT }, () => false),
     claimed: MILESTONE_IDS.map(() => false),
@@ -100,6 +101,7 @@ export function restore(raw: string | null): Save {
   // 单城老档可能只留下胜场或印章。只补普通通关，不补发印章、胜场和奖励。
   if (save.wins || save.stamps.some(x => x.endsWith('@hangzhou')) || save.clears.some(Boolean)) save.clears[0] = true
   if (isCityUnlocked(save, 'wuhan')) {
+    save.wuhanBook = readIdFlags(data.wuhanBook, WEAPON_IDS, v2)
     save.wuhanClears = readIdFlags(data.wuhanClears, DIFF_IDS, v2)
     if (data.cityId === 'wuhan') save.cityId = 'wuhan'
   } else save.stamps = save.stamps.filter(x => !x.endsWith('@wuhan'))
@@ -144,6 +146,7 @@ export function serializeSave(s: Save): string {
     chef: CHARACTER_IDS[s.chef] || CHARACTER_IDS[0],
     mods: modMap,
     book,
+    wuhanBook: WEAPON_IDS.filter((_, i) => s.wuhanBook[i]),
     unlocked,
     claimed,
     cityId: s.cityId,

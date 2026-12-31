@@ -281,6 +281,7 @@ export interface Save {
   totalFed: number
   totalBursts: number
   mods: number[]
+  wuhanBook: boolean[]
   book: boolean[]
   unlocked: boolean[]
   claimed: boolean[]
@@ -318,6 +319,7 @@ export type SoundEvent =
   | 'crit'
   | 'fed'
   | 'finish_heavy'
+  | 'mix_noodles' | 'wuhan_enter'
   | 'boss_enter'
   | 'boss_phase'
   | 'boss_finish'

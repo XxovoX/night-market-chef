@@ -1,3 +1,4 @@
+import { learnedRecipes } from './cityMenu'
 import type { Save } from '../core/types'
 
 export interface CharacterDef {
@@ -121,7 +122,7 @@ export function syncCharacterUnlocks(save: Save) {
   save.chefs[1] = true
   if (save.totalFed >= 300) save.chefs[2] = true
   if (save.wins > 0 || save.clears.some(Boolean)) save.chefs[3] = true
-  if (save.book.filter(Boolean).length >= 2) save.chefs[4] = true
+  if (learnedRecipes(save) >= 2) save.chefs[4] = true
   if ((save.bestCoins || 0) >= 350) save.chefs[5] = true
 }
 

@@ -1,5 +1,5 @@
-import { pairReaction, SYNERGY_INFO, MILESTONES, HEX_AUGMENTS, CHARACTERS, DIFFICULTIES, Game, Save, isDifficultyUnlocked, packageNames } from '../assets/scripts/game';
-import { formulas, recipeLabel, DISH_SHORT_NAMES, GAME_TITLE } from './meta';
+import { pairReaction, MILESTONES, HEX_AUGMENTS, CHARACTERS, DIFFICULTIES, Game, Save, isDifficultyUnlocked } from '../assets/scripts/game';
+import { menuView, formulas, recipeLabel, GAME_TITLE } from './meta';
 
 export function receiptLocation({ city }: Game) {
   return `${city.station}${city.city} · ${city.mapName}`;
@@ -16,12 +16,13 @@ export function receiptHeading(result: string): string {
   return '夜市打烊小票';
 }
 
-export function receiptDish(id: number, lv: number, top?: ReturnType<Game['getDamageReport']>[number]) {
+export function receiptDish(id: number, lv: number, top?: ReturnType<Game['getDamageReport']>[number], game?: Game) {
+  const view = menuView(game ?? {cityId:'hangzhou'});
   if (top?.isAce && top.id === id) {
-    const name = lv === 6 ? '招牌' + DISH_SHORT_NAMES[id] : `${DISH_SHORT_NAMES[id]} Lv.${lv}`;
+    const name = lv === 6 ? '招牌' + view.short[id] : `${view.short[id]} Lv.${lv}`;
     return { ace: true, label: `${name} ${Math.round(top.share)}%` };
   }
-  return { ace: false, label: lv === 6 ? packageNames[id] : `${DISH_SHORT_NAMES[id]} Lv.${lv}` };
+  return { ace: false, label: lv === 6 ? view.packageNames[id] : `${view.short[id]} Lv.${lv}` };
 }
 
 export function pauseSummary(game: Game) {
@@ -223,7 +224,7 @@ export function receiptStory(game: Game) {
 function makeStory(game: Game) {
   const won = game.result === '夜市销冠';
   const ace = game.getDamageReport().find((r) => r.isAce);
-  const lead = ace ? DISH_SHORT_NAMES[ace.id] : DISH_SHORT_NAMES[game.starterWeapon];
+  const lead = ace ? menuView(game).short[ace.id] : menuView(game).short[game.starterWeapon];
   const branch = ace && recipeLabel(game, ace.id);
   const skills = HEX_AUGMENTS.filter((h, i) => game.hexes[i] && h.tier !== 'silver')
     .sort((a, b) => Number(b.tier === 'prism') - Number(a.tier === 'prism'))
@@ -232,7 +233,7 @@ function makeStory(game: Game) {
   const traits: string[] = [];
   for (const tag of ['spicy', 'fresh', 'street'] as const) {
     const lv = game.synergyLevel(tag);
-    if (lv) traits.push(SYNERGY_INFO[tag].name.slice(0, 2) + lv + '件');
+    if (lv) traits.push(game.menu.bonds[tag].name.slice(0, 2) + lv + '件');
   }
   for (const [a, b, , name] of formulas) {
     const reaction = pairReaction(a, b);

@@ -22,8 +22,9 @@ import { selectedCity, cityClears, type ICityChapter } from '../data/chapters'
 import { BARREL_BUFF_CHANCE, BUFF_PICKUP_RATIO, LOOT_BUFF, RIDER_BARREL_BUFF_COUNT } from '../data/buffDrops'
 import { DIFFICULTIES, WUHAN_DIFFICULTIES, ITEM_PICKUP_PER_LEVEL, XP_PICKUP_PER_LEVEL, type IDifficulty } from '../data/meta'
 import { CHARACTERS, syncCharacterUnlocks } from '../data/characters'
-import { ADV_SPICE_BASE, BRANCH_BASE, GOLDEN_PERKS, MASTERY_BASE } from '../data/recipes'
-import { WEAPON_TASTE, dishes, packageNames, SYNERGY_INFO, type SynergyId, type TasteId } from '../data/weapons'
+import { ADV_SPICE_BASE, BRANCH_BASE, MASTERY_BASE } from '../data/recipes'
+import { cityMenu, cityBook } from '../data/cityMenu'
+import { type SynergyId, type TasteId } from '../data/weapons'
 import { EffectBus } from './EffectBus'
 import { fireBonusWeaponVolley, stepWeapons } from './WeaponEngine'
 import {
@@ -112,7 +113,7 @@ export class Game {
     const gained: { tag: SynergyId; level: number }[] = []
     if (id < 0 || id >= WEAPON_COUNT || this.weapons[id]) return gained
     for (const tag of ['spicy', 'fresh', 'street'] as const) {
-      if (!SYNERGY_INFO[tag].weapons.includes(id)) continue
+      if (!this.menu.bonds[tag].weapons.includes(id)) continue
       const level = this.synergyCount(tag) + 1
       if (level === 2 || level === 3) gained.push({ tag, level })
     }
@@ -403,6 +404,7 @@ export class Game {
   volleyAim?: number
   private volleySide = 1
   get phaseLabel() {
+    if (this.cityId === 'wuhan') return this.enraged ? '飞面连发' : this.bossPhase === 2 ? '二阶段挑面' : '一阶段试味'
     return this.enraged ? '狂暴连拍' : this.bossPhase === 2 ? '二阶段追光' : '一阶段挑刺'
   }
 
@@ -420,7 +422,7 @@ export class Game {
     if (pinch) this.say('两翼夹击！躲开冲锋')
   }
 
-  get volleySpread() { return this.difficulty === 2 && this.bossPhase === 2 ? 0.46 : 0.26 }
+  get volleySpread() { return this.difficulty === 2 && this.bossPhase === 2 ? 0.46 : this.cityId === 'wuhan' ? 0.34 : 0.26 }
   bossInvuln = 0
   bossSecDmg = 0
   bossBulletCd = 4.5
@@ -488,6 +490,9 @@ export class Game {
   hurt = 0
   /** 城市限定招牌菜的倒计时（秒）：首站杭州为龙井虾仁茶香回甘 */
   cityDishCd = 7
+  mixRadius = 0
+  mixTime = 0
+  readonly menu: ReturnType<typeof cityMenu>
   readonly city: ICityChapter
   get cityId() { return this.city.id }
   get rivalName() { return this.cityId === 'wuhan' ? this.city.bossName : '毒舌博主' }
@@ -513,6 +518,7 @@ export class Game {
     characterId = -1
   ) {
     this.city = selectedCity(save)
+    this.menu = cityMenu(this)
     const sw = Math.max(0, Math.min(WEAPON_COUNT - 1, starterWeapon | 0))
     this.starterWeapon = sw
     if (this.cityId === 'wuhan') this.marketMap = new WuhanMarket()
@@ -648,7 +654,7 @@ export class Game {
 
   private get bookCount() {
     let n = 0
-    for (const unlocked of this.save.book) if (unlocked) n++
+    for (const unlocked of cityBook(this.save, this.cityId)) if (unlocked) n++
     return n
   }
 
@@ -658,7 +664,7 @@ export class Game {
 
   synergyCount(tag: SynergyId): number {
     let n = 0
-    for (const w of SYNERGY_INFO[tag].weapons) if (this.weapons[w] > 0) n++
+    for (const w of this.menu.bonds[tag].weapons) if (this.weapons[w] > 0) n++
     return n
   }
 
@@ -713,7 +719,7 @@ export class Game {
 
   goldenText(i: number) {
     const route = this.resolvePartnerRoute(i)
-    return route ? GOLDEN_PERKS[i][route - 1] : ''
+    return route ? this.menu.perks[i][route - 1] : ''
   }
 
   isGoldenPartnerReady(i: number): boolean {
@@ -832,7 +838,7 @@ export class Game {
     return this.passives.filter((lv) => lv > 0).length
   }
   get ace() {
-    return this.getDamageReport()[0]?.name || dishes[this.starterWeapon]
+    return this.getDamageReport()[0]?.name || this.menu.dishes[this.starterWeapon]
   }
   get totalDamage() {
     let sum = 0
@@ -849,7 +855,7 @@ export class Game {
         sum += dmg
         rows.push({
           id: i,
-          name: lv > 5 ? packageNames[i] : dishes[i],
+          name: lv > 5 ? this.menu.packageNames[i] : this.menu.dishes[i],
           lv,
           isEvo: lv > 5,
           damage: dmg,
@@ -868,9 +874,9 @@ export class Game {
     if (this.result === '夜市销冠' && this.difficulty === 1) return '黄金周销冠'
     if (this.result === '夜市销冠' && this.gotCat) return '猫猫守护神'
     if (this.perfectCount >= 5) return '极限颠勺影帝'
-    const spicyOut = this.output[0] + this.output[2] + this.output[4] + this.output[6]
+    const spicyOut = this.output[0] + this.output[this.cityId === 'wuhan' ? 3 : 2] + this.output[4] + this.output[6]
     const totalOut = this.output.reduce((a, b) => a + b, 0)
-    if (spicyOut > totalOut * 0.6 && this.fed >= 20) return '川渝辣椒终结者'
+    if (spicyOut > totalOut * 0.6 && this.fed >= 20) return this.cityId === 'wuhan' ? '江城嗜辣王' : '川渝辣椒终结者'
     if (this.output[7] > totalOut * 0.45 && this.fed >= 20) return '非遗糖画传人'
     if (this.bursts >= 3) return '满街锅气王'
     if (this.gotCat) return '橘猫御用厨神'
@@ -1185,7 +1191,7 @@ export class Game {
     const starterHeatMul = this.starterWeapon === 0 ? 1.1 : 1
     let spicyDishes = this.spicyReaction > 0 ? 1 : 0
     if (this.characterId === 1) {
-      for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i] > 0 && WEAPON_TASTE[i] === 'spicy') spicyDishes++
+      for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i] > 0 && this.menu.tastes[i] === 'spicy') spicyDishes++
     }
     const chefHeat = this.characterId === 1 ? 1 + 0.12 * Math.min(3, spicyDishes) : 1
     const gain =
@@ -1201,7 +1207,7 @@ export class Game {
 
   hasSpiceOfTaste(taste: string): boolean {
     for (let i = 0; i < WEAPON_COUNT; i++) {
-      if (WEAPON_TASTE[i] !== taste) continue
+      if (this.menu.tastes[i] !== taste) continue
       if ((this.passives[i] || 0) > 0 || (this.passives[WEAPON_COUNT + i] || 0) > 0) return true
     }
     return false
@@ -1211,7 +1217,7 @@ export class Game {
     const reqLv = this.hasHex(100) ? 4 : MAX_WEAPON_LV
     const cur = this.weapons[i] || 0
     if (cur < reqLv || cur >= 6) return false
-    const taste = WEAPON_TASTE[i]
+    const taste = this.menu.tastes[i]
     if (this.hasSpiceOfTaste(taste)) return true
     if (taste === 'stinky') return this.synergyLevel('spicy') >= 2
     if (taste === 'sweet') return this.synergyLevel('street') >= 2
@@ -1225,7 +1231,7 @@ export class Game {
     for (const tag of ['spicy', 'fresh', 'street'] as SynergyId[]) {
       if (this.synergyCount(tag) > 0) tags.add(tag)
     }
-    for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i] > 0) tastes.add(WEAPON_TASTE[i])
+    for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i] > 0) tastes.add(this.menu.tastes[i])
     return {
       exclude,
       owned: this.hexes,
@@ -1363,7 +1369,7 @@ export class Game {
     const chef = CHARACTERS[this.characterId]
     const pool = [...priority, ...normal].filter(id => !exclude.includes(id) && !out.includes(id))
     const heldTastes = new Set<TasteId>()
-    for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i]) heldTastes.add(WEAPON_TASTE[i])
+    for (let i = 0; i < WEAPON_COUNT; i++) if (this.weapons[i]) heldTastes.add(this.menu.tastes[i])
     const upgrades: number[] = [], fits: number[] = [], pivots: number[] = []
     const ready: number[] = []
     const weighted: number[] = []
@@ -1377,7 +1383,7 @@ export class Game {
       // 主菜满级却还缺进化条件时，至少给一条直达路线，避免连续发无关新菜。
       if (partner && this.weapons[idx] === maxNormalLv && !this.evoReady(idx)) ready.push(id)
       const preferred = dish ? chef.preferredDishes.includes(idx) : !mastery && chef.preferredSpices.includes(slot)
-      const same = heldTastes.has(WEAPON_TASTE[idx])
+      const same = heldTastes.has(this.menu.tastes[idx])
       const weight = 1 + Number(held) + Number(same) + 2 * Number(partner) + 2 * Number(preferred)
       for (let k = 0; k < weight; k++) {
         weighted.push(id)
@@ -1455,7 +1461,7 @@ export class Game {
     this.persist()
     this.sound('hex_reveal_gold')
     this.onEffect('evo', this.player.x, this.player.y)
-    this.say(`解锁新主菜：${dishes[w]}！（已加入卡池）`)
+    this.say(`解锁新主菜：${this.menu.dishes[w]}！（已加入卡池）`)
   }
 
   checkWeaponUnlocks() {
@@ -1464,7 +1470,7 @@ export class Game {
     if (this.maxCombo >= 30) this.unlockWeapon(3) // 手打牛肉丸
     if (this.elitesFed >= 1) this.unlockWeapon(5) // 长嘴壶工夫茶
     if (this.save.totalFed + this.fed >= 200) this.unlockWeapon(6) // 臭豆腐螺蛳粉
-    if (this.save.book.some(Boolean)) this.unlockWeapon(7) // 糖画转盘
+    if (this.save.book.some(Boolean) || this.save.wuhanBook.some(Boolean)) this.unlockWeapon(7) // 糖画转盘
   }
 
   grantAdReroll(): boolean {
@@ -1596,7 +1602,7 @@ export class Game {
       const idx = i - MASTERY_BASE
       this.weaponMastery[idx] = (this.weaponMastery[idx] || 0) + 1
       this.onEffect('evo', this.player.x, this.player.y, idx)
-      this.say(`大师突破 · ${packageNames[idx]} +15%！`)
+      this.say(`大师突破 · ${this.menu.packageNames[idx]} +15%！`)
     } else if (i >= BRANCH_BASE && i < BRANCH_BASE + WEAPON_COUNT * 2) {
       const local = i - BRANCH_BASE
       const w = Math.floor(local / 2)
@@ -1610,13 +1616,13 @@ export class Game {
         this.hp += 14
       }
       const lit = this.syncGoldenRecipes()
-      if (lit.length) this.say(`亮起黄金配方：${packageNames[lit[0]]}！`)
+      if (lit.length) this.say(`亮起黄金配方：${this.menu.packageNames[lit[0]]}！`)
     } else if (i < WEAPON_COUNT) {
       const gains = this.newBonds(i)
       // 「多加一口灶」赠送的新菜直接从 Lv.2 起步，不再拖慢全队进化节奏
       this.weapons[i] = this.freeDishRound && this.weapons[i] === 0 ? 2 : this.weapons[i] + 1
       for (const { tag, level } of gains) {
-        const group = SYNERGY_INFO[tag]
+        const group = this.menu.bonds[tag]
         const effect = (level === 2 ? group.desc2 : group.desc3).split('：')[0]
         this.bonds.push({ label: `${group.name} ${level}件 · ${effect}`, dishes: group.weapons.filter(w => this.weapons[w]) })
       }
@@ -1627,7 +1633,7 @@ export class Game {
     } else if (i < WEAPON_COUNT * 2) {
       this.passives[i - WEAPON_COUNT]++
       const lit = this.syncGoldenRecipes()
-      if (lit.length) this.say(`亮起黄金配方：${packageNames[lit[0]]}！`)
+      if (lit.length) this.say(`亮起黄金配方：${this.menu.packageNames[lit[0]]}！`)
     } else if (i < WEAPON_COUNT * 3) {
       const idx = i - WEAPON_COUNT * 2
       this.weapons[idx] = 6
@@ -1640,7 +1646,7 @@ export class Game {
         }
       }
       this.syncGoldenRecipes()
-      this.save.book[idx] = true
+      cityBook(this.save, this.cityId)[idx] = true
       this.checkWeaponUnlocks()
       this.persist()
       this.evoFlash = 0.45
@@ -1650,7 +1656,7 @@ export class Game {
       this.sound('evolve')
       this.pulse(2.1)
       this.onEffect('evo', this.player.x, this.player.y)
-      this.say((this.golden[idx] ? '黄金配方 · 招牌套餐：' : '招牌套餐：') + packageNames[idx] + '！')
+      this.say((this.golden[idx] ? '黄金配方 · 招牌套餐：' : '招牌套餐：') + this.menu.packageNames[idx] + '！')
     } else if (i === WEAPON_COUNT * 3) this.heal(35)
     else if (i === WEAPON_COUNT * 3 + 1) this.coins += 20
     else if (i === WEAPON_COUNT * 3 + 2) this.ignite()
@@ -1677,7 +1683,7 @@ export class Game {
         this.say(`获得强化：${HEX_AUGMENTS[h].name}！`)
       }
     }
-    if (i < WEAPON_COUNT && this.weapons[i] === 4 && !this.hasSpiceOfTaste(WEAPON_TASTE[i]) && !this.evoReady(i)) this.hint(4)
+    if (i < WEAPON_COUNT && this.weapons[i] === 4 && !this.hasSpiceOfTaste(this.menu.tastes[i]) && !this.evoReady(i)) this.hint(4)
     this.freeDishRound = false
     this.choices = []
     this.offer()
@@ -1777,12 +1783,13 @@ export class Game {
     e.r = ENEMY_STATS[k][5]
     e.angle = aim(e, p)
     if (k < 5 && rand(1) < 0.2) e.taunt = TAUNTS[Math.floor(rand(TAUNTS.length))]
+    if (this.cityId === 'wuhan' && e.taunt && k < 2) e.taunt = k ? '来碗鲜藕汤！' : '边走边吃！'
     if (k === 5) e.source = String(this.damageSerial)
     if (k === 4) e.wait = 1
     if (k === 9) e.life = 18
     if (k === 7) {
       this.boss = e
-      this.sound('boss_enter')
+      this.sound(this.cityId === 'wuhan' ? 'wuhan_enter' : 'boss_enter')
       this.pulse(2.2)
       this.bossPhase = 1
       this.bossBulletCd = 4.0
@@ -2195,7 +2202,7 @@ export class Game {
     d.angle = baseA
     d.r = 24 * this.range
     d.hp = 99
-    this.popup(p, '街头绝活·巅峰出餐！', '#ffe066')
+    this.popup(p, this.cityId === 'wuhan' ? '过早三样 · 趁热拌！' : '街头绝活·巅峰出餐！', '#ffe066')
   }
 
   private noteTaste(e: Thing, taste: TasteId, weaponIdx = -1) {
@@ -2302,16 +2309,16 @@ export class Game {
   hit(e: Thing, i: number, value: number, isSecondary = false, tasteOverride?: TasteId, dishDamage = true) {
     if (e.life <= 0 || e.leave > 0 || this.result) return
     if (e.kind === 7 && this.bossInvuln > 0) return
-    const taste: TasteId = tasteOverride ?? (i >= 0 && i < WEAPON_COUNT ? WEAPON_TASTE[i] : 'spicy')
+    const taste: TasteId = tasteOverride ?? (i >= 0 && i < WEAPON_COUNT ? this.menu.tastes[i] : 'spicy')
     const spicy = taste === 'spicy'
     const fresh = taste === 'fresh'
     const sweet = taste === 'sweet'
     if (!isSecondary && i === 0 && this.hasBranch(0, 2) && (e.kind === 5 || e.kind === 7)) value *= 1.25
     if (!isSecondary && i >= 0 && i < WEAPON_COUNT && this.golden[i]) value *= 1.06
     const match =
-      (spicy && (e.kind === 1 || e.kind === 5 || e.mark === 2)) ||
+      (spicy && ((this.cityId !== 'wuhan' && e.kind === 1) || e.kind === 5 || e.mark === 2)) ||
       (sweet && (e.kind === 2 || e.mark === 3)) ||
-      (fresh && e.mark === 4)
+      (fresh && (e.mark === 4 || (this.cityId === 'wuhan' && e.kind === 1)))
     const comboCrit = this.comboTier === 3 ? 0.1 : this.comboTier === 2 ? 0.05 : 0
     const shieldCrit = this.shield > 0 && this.synergyLevel('fresh') >= 3 ? 0.15 : 0
     const critChance =
@@ -3024,12 +3031,28 @@ export class Game {
     this.bossSecDmg = Math.max(0, this.bossSecDmg - elasticLeak * dt)
     this.evoFlash = Math.max(0, this.evoFlash - dt)
     // 城市限定招牌菜
+    if (this.mixTime > 0) this.mixTime = Math.max(0, this.mixTime - dt)
     this.cityDishCd -= dt
     if (this.cityDishCd <= 0) {
       this.cityDishCd = this.city.dishInterval
-      if (this.hp < this.max) {
+      if (this.cityId === 'wuhan') {
+        const radius = this.synergyLevel('street') === 3 ? 320 : 230
+        this.mixRadius = radius
+        this.mixTime = 0.55
+        this.sound('mix_noodles')
         this.heal(this.city.dishHeal)
-        this.popup(this.player, `${this.city.dish} · ${this.cityId === 'wuhan' ? '拌面' : '回甘'} +${this.city.dishHeal}`, '#86efac')
+        this.popup(this.player, '热干面 · 趁热拌！', '#ffd65a')
+        // 把外圈普通食客聚到内圈，保留车身安全距离和骑手预警方向。
+        for (const e of this.guests.items) {
+          if (e.life <= 0 || e.leave > 0 || e.kind >= 4 || e.mark || e.fire > 0) continue
+          const d = dist(e, this.player)
+          if (d > radius * radius) continue
+          this.applySlow(e, 1.5)
+          if (d > 150 * 150) this.knockback(e, aim(e, this.player), 32)
+        }
+      } else if (this.hp < this.max) {
+        this.heal(this.city.dishHeal)
+        this.popup(this.player, `${this.city.dish} · 回甘 +${this.city.dishHeal}`, '#86efac')
       }
     }
     for (const q of this.shots.items) {
@@ -3282,7 +3305,7 @@ export class Game {
           this.pulse(3.2)
           this.bossInvuln = 1.5 // 1.5 秒狂暴转场无敌保护，防止高爆发直接蒸发跳过二阶段演出
           this.rivalSay(this.city.bossTauntPhase2)
-          this.say(this.rivalName + '二阶段！躲聚光灯打辣油桶')
+          this.say(this.cityId === 'wuhan' ? '挑面连拍！从亮线间穿过' : this.rivalName + '二阶段！躲聚光灯打辣油桶')
           this.spotlights = [
             { x: e.x - 160, y: e.y, r: 68 },
             { x: e.x + 160, y: e.y, r: 68 },
@@ -3306,7 +3329,7 @@ export class Game {
           this.sound('boss_phase')
         }
         // 最后一刻提前锁住扇面，左右错位轮换。已来不及给足预警的旧一轮仍按原瞄准发射。
-        if (this.enraged && this.volleyAim === undefined && this.bossBulletCd > 0.45 && this.bossBulletCd <= 0.65) {
+        if ((this.enraged || (this.cityId === 'wuhan' && this.bossPhase === 2)) && this.volleyAim === undefined && this.bossBulletCd > 0.45 && this.bossBulletCd <= 0.65) {
           this.volleyAim = aim(e, p) + this.volleySide * this.volleySpread * 0.5
           this.volleySide *= -1
         }
@@ -3417,7 +3440,14 @@ export class Game {
           }
         } else if (!kbSliding) {
           const slowMul = e.slow > 0 ? 0.72 : 1
-          move(e, aim(e, p), dt * ENEMY_STATS[k][1] * waveSpeedScale * slowMul)
+          let heading = aim(e, p)
+          let pace = ENEMY_STATS[k][1]
+          if (this.cityId === 'wuhan' && !e.mark) {
+            // 赶路人边跑边停下吃面，晨练客绕扇步切入。排队长龙和评审团保持原路线。
+            if (k === 0) pace *= e.age % 2.4 < 1.8 ? 1.2 : 0.4
+            if (k === 1 && d > 100 ** 2) heading += (e.id % 2 ? 1 : -1) * (e.age % 2 < 1 ? 0.58 : -0.58)
+          }
+          move(e, heading, dt * pace * waveSpeedScale * slowMul)
           if (d > 720 ** 2 && k !== 7) {
             // 远怪实时回收到当前视口边缘，绝不浪费怪池配额
             this.placeOnViewportRing(e, rand(TAU))

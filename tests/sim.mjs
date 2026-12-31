@@ -111,7 +111,7 @@ function runOne(difficulty, characterId, starterWeapon, seed, growth = 8, revive
     save.unlocked.fill(true)
     save.chefs.fill(true)
     save.mods.fill(growth)
-    if (growth === 8) save.book.fill(true)
+    if (growth === 8) { save.book.fill(true); save.wuhanBook.fill(true) }
   }
   if (process.argv[2] === 'cities') {
     save.wins = 1

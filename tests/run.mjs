@@ -227,8 +227,8 @@ for (let round = 0; round < 10; round++) {
 }
 
 // 5. 8 把武器定位互补平衡、零进化倒挂与「严禁 Lv.1 满改一击秒怪」守卫
-function simDps(w, lv, isBoss = false, branch = 0) {
-  const gw = new Game(restore(null), () => {}, () => {}, () => {}, w, 0);
+function simDps(w, lv, isBoss = false, branch = 0, cityId = 'hangzhou') {
+  const gw = new Game(restore(cityId === 'wuhan' ? '{"wins":1,"cityId":"wuhan"}' : null), () => {}, () => {}, () => {}, w, 0);
   gw.seeded = true;
   gw.spawnIn = 999; // 单靶木桩测试不混入波次刷怪
   gw.weapons[w] = lv;
@@ -247,11 +247,11 @@ function simDps(w, lv, isBoss = false, branch = 0) {
 
 const AOE_WEAPONS = new Set([1, 2, 6]); // 小笼包/火锅/臭豆腐：AOE 清杂折价定位（强群伤、温和单体）
 const maxMetaSave = restore(JSON.stringify({ mods: [8, 8, 8, 8, 8, 8], book: Array(8).fill(true) }));
-for (let w = 0; w < WEAPON_COUNT; w++) {
-  const dps1 = simDps(w, 1);
-  const dpsMax = simDps(w, MAX_WEAPON_LV);
-  const dps6 = simDps(w, 6);
-  const dps6Boss = simDps(w, 6, true);
+for (const city of CITY_CHAPTERS) for (let w = 0; w < WEAPON_COUNT; w++) {
+  const dps1 = simDps(w, 1, false, 0, city.id);
+  const dpsMax = simDps(w, MAX_WEAPON_LV, false, 0, city.id);
+  const dps6 = simDps(w, 6, false, 0, city.id);
+  const dps6Boss = simDps(w, 6, true, 0, city.id);
   if (AOE_WEAPONS.has(w)) {
     assert.ok(dps1 >= 7 && dps1 <= 36, `AOE 武器 ${w} Lv.1 单体过高或过低: ${Math.round(dps1)}`);
     assert.ok(dpsMax >= 30 && dpsMax <= 105, `AOE 武器 ${w} Lv.${MAX_WEAPON_LV} 单体应低于狙击武器: ${Math.round(dpsMax)}`);
@@ -265,7 +265,7 @@ for (let w = 0; w < WEAPON_COUNT; w++) {
   }
 
   // 严禁满改造 Lv.1 单次攻击一击秒杀基础怪（大学生 38 HP / 打工人 48 HP）
-  const gOne = new Game(restore(JSON.stringify(maxMetaSave)), () => {}, () => {}, () => {}, w, 0);
+  const gOne = new Game(restore(JSON.stringify({ ...maxMetaSave, cityId: city.id, wins: 1, wuhanBook: maxMetaSave.book })), () => {}, () => {}, () => {}, w, 0);
   gOne.seeded = true;
   gOne.spawnIn = 999;
   const mob = gOne.spawn(1, 0, 0); // 大学生 38 HP（最脆怪）
@@ -608,8 +608,8 @@ assert.equal(sMile.coins, 60);
 assert.equal(claimMilestone(sMile, 0), false);
 
 // 11.4 8 把主菜全量防挂机与开局新手保护红线：前 15 秒原地不动不得直接暴毙；0 改造全程站桩不得存活超过 180 秒
-for (let w = 0; w < WEAPON_COUNT; w++) {
-  const gZero = new Game(restore(null), () => {}, () => {}, () => {}, w, 0);
+for (const city of CITY_CHAPTERS) for (let w = 0; w < WEAPON_COUNT; w++) {
+  const gZero = new Game(restore(city.id === 'wuhan' ? '{"cityId":"wuhan","wins":1}' : null), () => {}, () => {}, () => {}, w, 0);
   for (let s = 0; s < 3600; s++) {
     if (gZero.choices.length) gZero.choose(gZero.choices[0]);
     gZero.tick(0.05, 0, 0);
@@ -2816,6 +2816,63 @@ assert.ok(mod.MEDAL_BUDGET < singleMaxCost * 0.15, '里程碑一次性金币不�
   assert.equal(ladle.desc.replace(/\s/g, ''), '全菜范围+15%');
   assert.ok(receiptLocation(run).includes(mod.CURRENT_CITY.mapName) && !/\d+:\d+/.test(receiptLocation(run)));
   const wh = new Game(restore(JSON.stringify({ wins: 1, cityId: 'wuhan' })));
+  const localDishes = ['热干面','面窝','藕汤','鸭脖','豆皮','蛋酒'];
+  assert.deepEqual(wh.menu.dishes.slice(0, 6), localDishes);
+  const book = wh.save;
+  for (const [i, name] of localDishes.entries()) {
+    const local = new Game(book, undefined, undefined, undefined, i);
+    const card = CHOICE_META(local, i);
+    assert.equal(card.title, name);
+    assert.ok(card.icon.includes('wh_') && existsSync('assets/resources/' + card.icon));
+    for (const choice of [41+i*2,42+i*2,16+i,86+i]) {
+      assert.equal(CHOICE_META(local, choice).icon, card.icon);
+      assert.notEqual(CHOICE_META(local, choice).title, CHOICE_META(run, choice).title);
+    }
+    local.weapons[i] = 5;
+    local.passives[i] = 1;
+    local.xp = local.need;
+    local.offer();
+    assert.ok(local.choices.includes(16+i), name + '与调料搭档必须能进化');
+    local.choose(16+i);
+    local.output[i] = 100;
+    assert.equal(local.getDamageReport()[0].name, local.menu.packageNames[i]);
+    assert.equal(receiptDish(i,6,undefined,local).label,local.menu.packageNames[i]);
+  }
+  const again = restore(serializeSave(book));
+  assert.equal(mod.learnedRecipes(again), 6);
+  assert.deepEqual(again.wuhanBook, [true,true,true,true,true,true,false,false]);
+  assert.ok(!again.book.some(Boolean));
+  assert.ok(mod.selectCity(again,'hangzhou'));
+  assert.equal(new Game(again).bookDamageMul, 1);
+  assert.equal(CHOICE_META(run,0).title,'炭火烤串签');
+  assert.equal(wh.menu.guests[7],wh.city.bossName);
+  assert.notEqual(wh.menu.guests[0],run.menu.guests[0]);
+  assert.notEqual(wh.menu.guests[1],run.menu.guests[1]);
+  const cues = [];
+  const mix = new Game(book, id => cues.push(id));
+  mix.seeded = true;
+  mix.spawnIn = 999;
+  mix.cool.fill(999);
+  const target = mix.spawn(0);
+  target.x = 275; target.y = 0;
+  mix.cityDishCd = .01;
+  mix.tick(.05,0,0);
+  assert.ok(target.slow <= 0 && mix.mixRadius === 230);
+  mix.weapons[1] = 1;
+  assert.ok(choiceMark(mix,4).includes('过早'));
+  mix.weapons[4] = 1;
+  assert.equal(mix.synergyLevel('street'),3);
+  mix.cityDishCd = .01;
+  mix.tick(.05,0,0);
+  assert.ok(target.slow > 0 && target.kbx < 0 && mix.mixRadius === 320, '过早三样扩大拌面聚拢范围');
+  assert.equal(cues.filter(x=>x==='mix_noodles').length, 2);
+  mix.time = 299.95;
+  mix.tick(.1,0,0);
+  assert.ok(mix.boss && cues.includes('wuhan_enter'));
+  mix.boss.hp *= .49;
+  mix.bossBulletCd = .6;
+  mix.tick(.05,0,0);
+  assert.ok(Number.isFinite(mix.volleyAim), '宗师半血即预告挑面扇形方向');
   wh.finish('夜市销冠');
   assert.match(receiptLocation(wh), /武汉.*江汉路/);
   assert.match(receiptStory(wh).content, /江汉路/);

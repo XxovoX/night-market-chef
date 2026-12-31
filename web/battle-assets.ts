@@ -279,7 +279,7 @@ export function makeBattleAssets(
   }
 
   function queue(entry: (typeof entries)[number]) {
-    if (!active || !entry.loaded) return;
+    if (!active || !entry.loaded || (entry.guest >= 0 && guestPacks[entry.guest] !== entry.pack)) return;
     if (entry.guest >= 0) {
       addGuest ??= makeSheet(allocate, compact ? 72 : 144, 2, 144);
       addGuest(entry.pack.base, entry.guest);
@@ -349,10 +349,30 @@ export function makeBattleAssets(
     'prop_barrel',
     'guest_vip',
   ];
-  const guestPacks = guests.map((name, i) =>
-    loadSpritePack('./sprites/' + name + '.png', i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i),
-  );
+  const guestPacks: SpritePack[] = [];
+  for (const [i, name] of guests.entries()) {
+    guestPacks.push(loadSpritePack('./sprites/' + name + '.png', i === 8 ? ['flash'] : ['flash', 'fire', 'slow', 'fed'], i));
+  }
   const guestSprites = guestPacks.map((pack) => pack.base);
+  const original = guestPacks.slice();
+  let local: SpritePack[] | undefined;
+  function selectGuests(wuhan: boolean) {
+    if (wuhan === (guestPacks[0] !== original[0])) return;
+    // 旧画面可能仍在烘焙。先撤销离屏任务，再给当前城市的食客分配同一组图集槽位。
+    const resume = active;
+    if (resume) release();
+    if (wuhan && !local) {
+      local = original.slice();
+      local[0] = loadSpritePack('./sprites/wh_runner.png', ['flash','fire','slow','fed'], 0);
+      local[1] = loadSpritePack('./sprites/wh_dancer.png', ['flash','fire','slow','fed'], 1);
+      local[7] = loadSpritePack('./sprites/wh_master.png', ['flash','fire','slow','fed'], 7);
+    }
+    for (const i of [0,1,7]) {
+      guestPacks[i] = wuhan ? local![i] : original[i];
+      guestSprites[i] = guestPacks[i].base;
+    }
+    if (resume) prepare(compact);
+  }
   // 普通步态只有两帧、两种朝向。直接从原图按当前屏幕像素绘制，受击和变色仍逐帧处理。
   let steps: HTMLCanvasElement | undefined;
   const sizes: number[] = [];
@@ -423,6 +443,7 @@ export function makeBattleAssets(
   return {
     cartPacks,
     guestPacks,
+    selectGuests,
     guestSprites,
     drawWalker,
     catSprite: guestSprites[6],

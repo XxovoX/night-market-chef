@@ -390,7 +390,7 @@ export function drawWorld(o: SceneOpts) {
       ctx.fillStyle = e.kind === 9 ? '#ffd65a' : '#fff5d6';
       ctx.font = 'bold 12px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      const tag = e.kind === 9 ? `金冠VIP探子 ${Math.ceil(e.life)}s` : ['打工人', '大学生', '打卡拍客', '怕辣星人', '催单骑手', '深夜大胃王', '流浪橘猫', '毒舌探店博主', '爆香辣油桶', '美食探子'][e.kind] || '';
+      const tag = e.kind === 9 ? `金冠VIP探子 ${Math.ceil(e.life)}s` : game.menu.guests[e.kind] || '';
       ctx.fillText(tag, e.x, e.y - e.r - 19);
     }
   }

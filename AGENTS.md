@@ -38,6 +38,7 @@ assets/scripts/game.ts        兼容入口：重导出 data / core / save，Game
   ├── assets/scripts/data/buffDrops.ts
   ├── assets/scripts/data/chapters.ts
   ├── assets/scripts/data/weapons.ts
+  ├── assets/scripts/data/cityMenu.ts       城市主菜、进化、羁绊、食客与分城图鉴
   ├── assets/scripts/data/passives.ts
   ├── assets/scripts/data/characters.ts
   ├── assets/scripts/data/recipes.ts
@@ -159,7 +160,7 @@ assets/resources/
 | **`Game.hexes` 下标** | 布尔数组与 `HEX_AUGMENTS` 顺序一一对应（41 张：14 银 / 14 金 / 13 彩，零金币与单武器锁）。品阶按 `Lv.2 / Lv.7 / Lv.12` 整轮抽取，遇进化顺延一级，宝箱单独抽一张 | `assets/scripts/game.ts`, `web/meta.ts`, `wx/hud.ts` |
 | **`guests.mark`** | `0` 普通；`1` 排队长龙（直线、血量和经验 0.75）；`2/3/4` 评审团嗜辣/甜党/怕辣 | `assets/scripts/core/Engine.ts`, `web.ts`, `wx/render.ts` |
 | **槽位与等级** | 上限 4 主菜 + 4 调料；`weapons[i]`: `0` 未装、`1..5` 常规、`6` 招牌进化；`passives[i]`: `0..3` | `assets/scripts/game.ts`, `web.ts`, `wx/hud.ts`、`wx/menu.ts` |
-| **`guests.kind`** | `0`打工人 `1`大学生 `2`打卡拍客 `3`怕辣星人 `4`催单骑手 `5`深夜大胃王(精英) `6`流浪橘猫 `7`毒舌探店博主(Boss) `8`爆香辣油桶 `9`神秘美食探子 | `assets/scripts/game.ts` (`names`/`spawn`), `web.ts`, `wx/render.ts` |
+| **`guests.kind`** | `0`打工人或过早赶路人 `1`大学生或江滩晨练客 `2`打卡拍客 `3`怕辣星人 `4`催单骑手 `5`深夜大胃王(精英) `6`流浪橘猫 `7`毒舌探店博主或热干面宗师(Boss) `8`爆香辣油桶 `9`神秘美食探子 | `assets/scripts/game.ts` (`names`/`spawn`), `web.ts`, `wx/render.ts` |
 | **`shots.kind`** | `0..7` 对应 8 把主菜（`1` 小笼包由 `Game.orbit()` 实时算位置，不进 `shots`）；`8` 为颠勺锅气浪 | `assets/scripts/game.ts` (`attack`/`dash`), `web.ts`, `wx/render.ts` |
 | **`loot.kind`** | `0`经验球 `1`金币 `2`大胃王礼盒 `3`全屏吸金磁铁 `5`增益掉落（`magnetic: false`，走近才捡） | `assets/scripts/game.ts` (`tick`), `web/renderer.ts`, `wx/render.ts` |
 | **吃饱离场状态** | `e.leave > 0` 表示已喂饱正开心离场，不可再锁定、受击或伤害玩家 | `assets/scripts/game.ts`, `web.ts`, `wx/render.ts` |

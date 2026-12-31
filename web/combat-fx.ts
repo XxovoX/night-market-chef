@@ -794,7 +794,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     ctx.drawImage(canvas, Math.round(base.e + q.tx * base.a) - side / 2,
       Math.round(base.f + q.ty * base.d) - side / 2);
   }
-  function toss(ctx: Brush, q: Thing, evo: boolean, l: number, t: number, r: number, b: number, base?: DOMMatrix) {
+  function toss(ctx: Brush, q: Thing, evo: boolean, l: number, t: number, r: number, b: number, base?: DOMMatrix, soup?: HTMLImageElement) {
     const u = q.age / HOTPOT_FLIGHT;
     const cool = q.mark === 1;
     const pad = q.r * 1.52 + 8;
@@ -817,8 +817,11 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
     ctx.rotate(Math.atan2(dy, dx));
     (cool ? jet : fire)(ctx, 14 - len / 2, 0, len, evo ? 91 : 139);
     oval(ctx, cool ? '#47f7d4' : '#ff7315', 0, 0, 16, 14);
-    oval(ctx, cream, 2, -2, 12, 10);
-    oval(ctx, '#fff', 5, -6, 6, 3, 0.32);
+    if (soup?.width) ctx.drawImage(soup, -21, -21, 42, 42);
+    else {
+      oval(ctx, cream, 2, -2, 12, 10);
+      oval(ctx, '#fff', 5, -6, 6, 3, 0.32);
+    }
     ctx.restore();
   }
   const [sx, sy, sw, sh] = combatRects[11];
@@ -987,6 +990,21 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
       reduced = false,
     ) {
       tasteBursts(ctx, g, l, t, r, b);
+      if (g.mixTime > 0) {
+        const u = 1 - g.mixTime / 0.55;
+        ctx.save();
+        ctx.translate(g.player.x, g.player.y);
+        ctx.globalAlpha = 1 - u * u;
+        ctx.strokeStyle = '#ffdb78';
+        ctx.lineWidth = 5;
+        for (let j = 0; j < 3; j++) {
+          const a = u * 4 + j * TAU / 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, g.mixRadius * (1 - u * 0.68), a, a + 1.8);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       g.orbit((pt, outer) => {
         const dx = pt.x - g.player.x,
           dy = pt.y - g.player.y;
@@ -1011,7 +1029,7 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           batch = false;
         }
         if (q.kind === 2) {
-          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b, base);
+          if (q.age < HOTPOT_FLIGHT) toss(ctx, q, g.weapons[2] === 6, l, t, r, b, base, g.cityId === 'wuhan' ? icons[2] : undefined);
           continue;
         }
         const pad = q.kind === 0 ? 96 : q.kind === 4 ? q.r * 1.9 + 8 : q.r + 116;
@@ -1025,7 +1043,18 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
         if (q.kind === 0) {
           // 密集齐射时留出车身轮廓。
           ctx.globalAlpha = min(1, 0.24 + q.age * 7);
-          skewer(ctx, evo);
+          if (g.cityId === 'wuhan') {
+            ctx.strokeStyle = evo ? '#fff4a5' : '#ffb43b';
+            ctx.lineWidth = evo ? 5 : 3;
+            ctx.beginPath();
+            for (let j = -1; j <= 1; j++) {
+              const h = j * 6, wobble = sin(q.age * 28 + j) * 11;
+              ctx.moveTo(-58, h);
+              ctx.bezierCurveTo(-44, h + wobble, -25, h - wobble, 6, h);
+            }
+            ctx.stroke();
+            if (evo) star(ctx, 6, 0, 9, cream);
+          } else skewer(ctx, evo);
         } else if (q.kind === 3 || q.kind === 4) {
           if (q.kind === 3) {
             fire(ctx, -27, 0, 78, 106);
@@ -1045,14 +1074,20 @@ export function makeCombatFx(createSurface?: (w: number, h: number) => HTMLCanva
           ctx.globalAlpha = min(1, q.life * 12, q.age * 25);
           ctx.translate(27, 0);
           const length = max(1, q.r - 27);
-          jet(ctx, length * 0.5, 0, length, w * 6);
-          paint(ctx, 5, length / 2, 0, length, w * (2.1 + 0.3 * sin(flow)));
+          const egg = g.cityId === 'wuhan';
+          if (egg) {
+            ctx.fillStyle = '#ffba4b88';
+            ctx.fillRect(0, -w * 0.65, length, w * 1.3);
+          } else {
+            jet(ctx, length * 0.5, 0, length, w * 6);
+            paint(ctx, 5, length / 2, 0, length, w * (2.1 + 0.3 * sin(flow)));
+          }
           if (evo) paint(ctx, 9, length, 0, w * (1.7 + 0.15 * sin(flow)));
           for (let i = -1; i <= 1; i += 2) {
             ctx.beginPath();
             ctx.moveTo(0, 0);
             ctx.bezierCurveTo(length * 0.28, i * w * sin(flow), length * 0.72, -i * w * cos(flow), length, 0);
-            ctx.strokeStyle = i === 1 ? '#d2ffff' : '#64eaff';
+            ctx.strokeStyle = egg ? (i === 1 ? '#fff6de' : '#ffe275') : i === 1 ? '#d2ffff' : '#64eaff';
             ctx.lineWidth = evo ? 4 : 2;
             ctx.stroke();
           }
